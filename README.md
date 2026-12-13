@@ -482,8 +482,15 @@ To show it, add `data-teaching-cat` to the `embed.js` script tag in the uploaded
 ```
 
 The cat then follows `catCompanion` in [js/config.js](js/config.js), as on
-`syllabase.al`. It never appears on `?manage`. Downloaded files leave the
+`syllabase.al`. It is the pixel cat, as on `syllabase.al`;
+`data-teaching-cat="vector"` shows the vector one instead (as `egoga/` does). It never appears on `?manage`. Downloaded files leave the
 attribute out, and a page without it never shows the cat, even briefly.
+
+The cat itself (its drawing, bubble and behaviour) is shared with the other
+websites and has one copy, `https://bredliplaku.com/js/cat-companion.js`, in the
+bredliplaku.github.io repository; change it there. What it says on the course
+pages is in [js/course-page.js](js/course-page.js), and during exams in
+[exam/js/cat.js](exam/js/cat.js).
 
 Icons come from the Font Awesome kit, which loads only on the domains listed in
 the kit's settings. On any other website the loader uses the same free icons from

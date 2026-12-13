@@ -235,10 +235,12 @@
     <div id="fab-overlay" class="fab-overlay"></div>
     <div id="mobile-fab-menu" class="mobile-fab-menu"></div>
 
-    <div id="cat-companion">
-        <div id="cat-speech-bubble"></div>
-        <div id="cat-image" data-cat-mascot></div>
-    </div>
+    <!-- The cat companion (shared with the other websites; see the top of
+         bredliplaku.com/js/cat-companion.js). It slides in once a course is shown, and below
+         1400px perches on a module instead (js/course-page.js), which also sets what it says.
+         Lecturer websites without data-teaching-cat get no cat: embed.js removes this, and
+         data-teaching-cat="vector" swaps the drawing. -->
+    <div id="cat-companion" data-style="pixel" data-show="manual" data-min-width="1400"></div>
 
     <script src="../js/config.js"></script>
     <script src="../js/notify.js"></script>
@@ -250,8 +252,9 @@
     <!-- Edge fades for rows that scroll sideways. -->
     <script src="../js/rows.js"></script>
     <script src="../js/pick.js"></script>
-    <!-- Draws and animates the cat companion (#cat-image). -->
-    <script src="../js/cat-mascot.js"></script>
+    <!-- The cat companion (#cat-companion), from its one copy on bredliplaku.com. Optional:
+         the page works without it, and a lecturer website's loader carries on if it fails. -->
+    <script src="https://bredliplaku.com/js/cat-companion.js" data-teaching-optional></script>
     <script src="../js/course-page.js"></script>
 </body>
 

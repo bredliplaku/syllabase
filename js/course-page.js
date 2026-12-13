@@ -286,11 +286,11 @@ function init() {
     applyThemeDefaults();
     updateYear();
     applyOwnerBranding();
-    // Opt-out kill switch: config.catCompanion === false removes the element,
-    // after which every cat function no-ops on its null getElementById lookup.
+    // Opt-out kill switch: config.catCompanion === false takes the cat away (the element too,
+    // in case the shared script did not load).
     if (window.TEACHING_CONFIG && window.TEACHING_CONFIG.catCompanion === false) {
-        const catEl = document.getElementById('cat-companion');
-        if (catEl) catEl.remove();
+        window.CatCompanion?.configure({ enabled: false });
+        document.getElementById('cat-companion')?.remove();
     }
     initContainers();
     setupMobileFab();
@@ -341,13 +341,7 @@ function handleArchiveToggle(e) {
     const courseButtons = document.getElementById('course-buttons-container');
 
     if (courseContent) {
-        // A perched cat lives inside the content about to be replaced: move it to <body>,
-        // hidden until positionCatCompanion() re-perches it.
-        const perchedCat = document.getElementById('cat-companion');
-        if (perchedCat && perchedCat.parentElement === courseContent) {
-            perchedCat.classList.remove('cat-perched');
-            document.body.appendChild(perchedCat);
-        }
+        unperchCatFrom(courseContent);
 
         courseContent.style.minHeight = courseContent.offsetHeight + 'px';
         // The loading skeleton's modules, so there is one shape to keep up to date.
@@ -434,13 +428,7 @@ function resetForModeSwitch() {
 
     document.getElementById('course-buttons-container').innerHTML = '';
     const contentEl = document.getElementById('course-content');
-    const perchedCat = document.getElementById('cat-companion');
-    if (perchedCat && perchedCat.parentElement === contentEl) {
-        // Out of the content about to be replaced, hidden until positionCatCompanion()
-        // re-perches it.
-        perchedCat.classList.remove('cat-perched');
-        document.body.appendChild(perchedCat);
-    }
+    unperchCatFrom(contentEl);
     contentEl.innerHTML = '';
 
     initBackend();
@@ -472,19 +460,10 @@ function applySideNavState() {
     }
 }
 
+// What the cat companion says on the course pages. The cat itself, its bubble, and where and
+// when it shows come from bredliplaku.com/js/cat-companion.js (shared with the other websites)
+// and #cat-companion in courses/index.html.
 function setupCatCompanion() {
-    const cat = document.getElementById('cat-companion');
-    const bubble = document.getElementById('cat-speech-bubble');
-    if (!cat || !bubble) return;
-
-    cat.setAttribute('role', 'button');
-    cat.setAttribute('tabindex', '0');
-    cat.setAttribute('aria-label', 'Cat Companion: Click for a message');
-
-    let bubbleTimeout;
-    let animationTimeout;
-    let lastIndex = -1; // Track the last message to avoid repeats
-
     const messages = [
         // --- Study "Encouragement" ---
         "That's a lot of reading material. Have you considered just absorbing it through osmosis while you nap? 😴",
@@ -542,79 +521,18 @@ function setupCatCompanion() {
         "Po vjen koha e kafes. ☕"
     ];
 
-    const triggerCatInteraction = () => {
-        // --- Easter Egg Logic ---
-        const chance = 10000;
-        const randomNumber = Math.floor(Math.random() * chance);
-
-        if (randomNumber === 0) {
-            window.open('https://youtu.be/dQw4w9WgXcQ', '_blank');
-            return;
-        }
-
-        // A different message from the last one.
-        let randomIndex;
-        do {
-            randomIndex = Math.floor(Math.random() * messages.length);
-        } while (randomIndex === lastIndex && messages.length > 1);
-        lastIndex = randomIndex;
-
-        if (bubble.classList.contains('visible')) {
-            // If already visible, just swap text immediately and reset the "hide" timer
-            bubble.textContent = messages[randomIndex];
-            clearTimeout(bubbleTimeout);
-
-            bubbleTimeout = setTimeout(() => {
-                bubble.classList.remove('visible');
-            }, 6000);
-        } else {
-            // If hidden, perform the standard pop-in animation
-            clearTimeout(animationTimeout);
-
-            animationTimeout = setTimeout(() => {
-                bubble.textContent = messages[randomIndex];
-                bubble.classList.add('visible');
-            }, 50);
-
-            bubbleTimeout = setTimeout(() => {
-                bubble.classList.remove('visible');
-            }, 6000);
-        }
-    };
-
-    cat.addEventListener('click', (event) => {
-        event.stopPropagation();
-        triggerCatInteraction();
-    });
-
-    cat.addEventListener('keydown', (event) => {
-        if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault(); // Prevent page scroll on Space
-            event.stopPropagation();
-            triggerCatInteraction();
-        }
-    });
-
-    // A click elsewhere closes the bubble.
-    document.addEventListener('click', (event) => {
-        if (bubble.classList.contains('visible') && !cat.contains(event.target)) {
-            bubble.classList.remove('visible');
-        }
-    });
+    window.CatCompanion?.configure({ messages });
 }
 
 // Below 1400px the mobile menu button takes the cat's corner, so it perches on a module
-// header instead: a zero-height sibling before that module (.cat-perched in main.css)
-// that moves with the modules as they open, close or re-sort.
+// header instead (CatCompanion.perch: a zero-height anchor just before that module), and moves
+// with the modules as they open, close or re-sort.
 function positionCatCompanion() {
-    const cat = document.getElementById('cat-companion');
-    if (!cat) return;
+    const companion = window.CatCompanion;
+    if (!companion?.element) return;
 
     if (!window.matchMedia('(max-width: 1400px)').matches) {
-        if (cat.classList.contains('cat-perched')) {
-            cat.classList.remove('cat-perched');
-            document.body.appendChild(cat); // restore fixed positioning's normal containing block
-        }
+        companion.unperch();
         return;
     }
 
@@ -632,15 +550,17 @@ function positionCatCompanion() {
     });
     if (!targetModule) targetModule = modules[modules.length - 1]; // no numeric ids at all
 
-    if (!targetModule) {
-        // No module to perch on (empty search results, etc.) — fall back to hidden.
-        cat.classList.remove('cat-perched');
-        document.body.appendChild(cat);
-        return;
-    }
+    // No module to perch on (empty search results, etc.): back to its corner, which has no
+    // room for it at this width.
+    if (targetModule) companion.perch(targetModule);
+    else companion.unperch();
+}
 
-    cat.classList.add('cat-perched');
-    targetModule.parentNode.insertBefore(cat, targetModule);
+// A perched cat lives inside the content about to be replaced: back to its corner first
+// (hidden there below 1400px) until positionCatCompanion() perches it again.
+function unperchCatFrom(container) {
+    const cat = document.getElementById('cat-companion');
+    if (cat && container?.contains(cat)) window.CatCompanion?.unperch();
 }
 
 /* Theme selector logic */
@@ -1242,8 +1162,7 @@ function showSiteMessage(title, message, retry = false, action = null) {
     decoration.replaceChildren();
     delete decoration.dataset.currentIcon;
     const content = document.getElementById('course-content');
-    const cat = document.getElementById('cat-companion');
-    if (cat && content.contains(cat)) document.body.appendChild(cat);
+    unperchCatFrom(content);
     const detail = document.createElement('p'); detail.className = 'teaching-site-message'; detail.textContent = message;
     const button = document.createElement('button'); button.textContent = action?.label || (retry ? 'Try again' : 'Course list');
     button.onclick = action?.onclick || (() => {
@@ -1951,8 +1870,7 @@ function selectCourse(sheetName) {
 
             setTimeout(() => {
                 if (sequence !== courseViewSequence || archive !== isArchiveMode) return;
-                const cat = document.getElementById('cat-companion');
-                if (cat) cat.classList.add('visible');
+                window.CatCompanion?.show();
 
                 const fab = document.getElementById('mobile-fab');
                 if (fab && !fab.classList.contains('nav-hidden')) fab.classList.add('fab-visible');
@@ -2001,12 +1919,8 @@ function setupSortAndRender() {
 
     const renderContent = () => {
         const contentDiv = document.getElementById('course-content');
-        // A perched cat lives inside contentDiv, about to be replaced: move it out first;
-        // positionCatCompanion() re-perches it below.
-        const perchedCat = document.getElementById('cat-companion');
-        if (perchedCat && perchedCat.parentElement === contentDiv) {
-            document.body.appendChild(perchedCat);
-        }
+        // A perched cat lives in contentDiv: out first; positionCatCompanion() perches it again below.
+        unperchCatFrom(contentDiv);
         contentDiv.innerHTML = generateCourseContentHtml(courseData.modules);
         document.querySelectorAll('.module-header').forEach(header => {
             // toggleModule() saves the new state itself. Saving again here would still see

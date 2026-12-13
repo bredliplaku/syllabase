@@ -104,9 +104,7 @@ button,
 .theme-toggle,
 .material-card,
 .project-group-card,
-.social-links a,
-#cat-image,
-#cat-speech-bubble {
+.social-links a {
     transition: transform 0.3s ease, box-shadow 0.3s ease, background-color 0.3s ease, opacity 0.3s ease;
 }
 
@@ -3103,46 +3101,6 @@ body.no-scroll>*:not(#mobile-fab):not(#fab-overlay):not(#mobile-fab-menu) {
 /* Responsive: 1400px */
 @media (max-width: 1400px) {
 
-    /* No room for the cat's corner here: hidden, unless JS perches it before a module. */
-    #cat-companion:not(.cat-perched) {
-        display: none;
-    }
-
-    /* Zero-height anchor just before a module: the cat straddles the line without taking
-       space or needing JS offsets. */
-    #cat-companion.cat-perched {
-        position: relative;
-        height: 0;
-        overflow: visible;
-        pointer-events: none;
-        z-index: 3;
-        opacity: 1;
-    }
-
-    #cat-companion.cat-perched.visible {
-        transform: none;
-    }
-
-    #cat-companion.cat-perched #cat-image {
-        position: absolute;
-        right: 16px;
-        bottom: -25px;
-        width: 120px;
-        pointer-events: auto;
-    }
-
-    #cat-companion.cat-perched #cat-speech-bubble {
-        right: 8px;
-        left: auto;
-        bottom: 58px;
-        pointer-events: auto;
-    }
-
-    #cat-companion.cat-perched #cat-speech-bubble::after {
-        right: 24px;
-        left: auto;
-    }
-
     #side-nav-toggle,
     .side-nav-container {
         display: none !important;
@@ -4956,106 +4914,6 @@ body.is-switching #course-header {
     }
 }
 
-/* --- Cat Companion ---
-   The cat itself is drawn and animated by js/cat-mascot.js (into #cat-image). */
-#cat-companion {
-    position: fixed;
-    bottom: 0;
-    right: 20px;
-    bottom: env(safe-area-inset-bottom, 0);
-    z-index: 1000;
-    cursor: pointer;
-    opacity: 0;
-    transform: translateY(100%);
-    pointer-events: none;
-    transform-origin: bottom center;
-    transition: transform 0.6s cubic-bezier(.34, 1.56, .64, 1), opacity 0.4s ease;
-}
-
-#cat-companion.visible {
-    opacity: 1;
-    transform: translateY(0);
-    pointer-events: auto;
-}
-
-#cat-image {
-    width: 150px;
-    height: auto;
-    filter: drop-shadow(2px 2px 4px rgba(0, 0, 0, 0.15));
-    transition: transform 0.2s ease;
-}
-
-#cat-speech-bubble {
-    position: absolute;
-    bottom: 100px;
-    -webkit-hyphens: auto;
-    hyphens: auto;
-    right: 0;
-    width: 200px;
-    border-radius: 16px;
-    padding: 15px;
-    background: var(--card-background, #fff);
-    border: 1px solid #e0e0e0;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
-    font-size: 0.9em;
-    font-weight: 500;
-    opacity: 0;
-    transform: translateY(10px) scale(0.9);
-    pointer-events: none;
-    transition: all 0.2s cubic-bezier(.68, -.55, .265, 1.55);
-}
-
-#cat-speech-bubble::after {
-    content: '';
-    position: absolute;
-    bottom: -8px;
-    right: 24px;
-    width: 14px;
-    height: 14px;
-    background: var(--card-background, #fff);
-    border-right: 1px solid #e0e0e0;
-    border-bottom: 1px solid #e0e0e0;
-    transform: rotate(45deg);
-}
-
-#cat-speech-bubble.visible {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-}
-
-html[data-theme="dark"] #cat-speech-bubble {
-    background: var(--dark-surface);
-    color: var(--dark-text);
-    border-color: var(--dark-border);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-}
-
-html[data-theme="dark"] #cat-speech-bubble::after {
-    background: var(--dark-surface);
-    border-color: var(--dark-border);
-}
-
-html[data-theme="dark"] #cat-image {
-    filter: drop-shadow(2px 2px 4px rgba(0, 0, 0, 0.4));
-}
-
-@media (prefers-color-scheme: dark) {
-    html:not([data-theme="light"]) #cat-speech-bubble {
-        background: var(--dark-surface);
-        color: var(--dark-text);
-        border-color: var(--dark-border);
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-    }
-
-    html:not([data-theme="light"]) #cat-speech-bubble::after {
-        background: var(--dark-surface);
-        border-color: var(--dark-border);
-    }
-
-    html:not([data-theme="light"]) #cat-image {
-        filter: drop-shadow(2px 2px 4px rgba(0, 0, 0, 0.4));
-    }
-}
 
 
 /* ==========================================================================

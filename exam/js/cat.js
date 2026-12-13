@@ -1,7 +1,8 @@
-/* The cat companion of the course pages (js/course-page.js), here only while an exam is
-   taken, with lines about exams to pass the time. A press shows a line in its bubble.
-   It never opens anything (no easter-egg link, unlike the course page's): a new tab would
-   count as leaving the page (js/integrity.js). config.catCompanion === false removes it. */
+/* The cat companion of the course pages (bredliplaku.com/js/cat-companion.js, shared with the
+   other websites), here only while an exam is taken, with lines about exams to pass the time.
+   A press shows a line in its bubble. It never opens anything (data-easter-egg="false" in
+   index.html): a new tab would count as leaving the page (js/integrity.js).
+   config.catCompanion === false takes it away. */
 const examCat = (() => {
     // Emojis sparingly: only two of the Albanian cheers have one.
     const LINES = [
@@ -60,10 +61,6 @@ const examCat = (() => {
         "Mund t'ia dalësh! 💪",
     ];
 
-    let lastLine = '';
-    let hideTimer = 0;
-    let wired = false;
-
     // A line about this exam now: the whole minutes left (19:59 is 19, by the server's clock),
     // or how many questions have an answer.
     function liveLine() {
@@ -80,49 +77,19 @@ const examCat = (() => {
         return options[Math.floor(Math.random() * options.length)] || '';
     }
 
-    function nextLine() {
-        let line;
-        do {
-            line = Math.random() < 0.25 && liveLine() || LINES[Math.floor(Math.random() * LINES.length)];
-        } while (line === lastLine);
-        return (lastLine = line);
-    }
-
-    function speak() {
-        const bubble = document.getElementById('cat-speech-bubble');
-        if (!bubble) return;
-        bubble.textContent = nextLine();
-        bubble.classList.add('visible');
-        clearTimeout(hideTimer);
-        hideTimer = setTimeout(() => bubble.classList.remove('visible'), 6000);
-    }
-
-    function wire(cat) {
-        if (wired) return;
-        wired = true;
-        cat.setAttribute('role', 'button');
-        cat.setAttribute('tabindex', '0');
-        cat.setAttribute('aria-label', 'Cat companion: press for a message');
-        cat.addEventListener('click', event => { event.stopPropagation(); speak(); });
-        cat.addEventListener('keydown', event => {
-            if (event.key !== 'Enter' && event.key !== ' ') return;
-            event.preventDefault();
-            speak();
-        });
-        // A press elsewhere closes the bubble.
-        document.addEventListener('click', event => {
-            if (!cat.contains(event.target)) document.getElementById('cat-speech-bubble')?.classList.remove('visible');
-        });
-    }
+    // One time in four a line about the exam (when there is one), otherwise one of the lines.
+    window.CatCompanion?.configure({
+        messages: () => Math.random() < 0.25 && liveLine() || LINES[Math.floor(Math.random() * LINES.length)],
+    });
 
     // Shown while an exam is taken (showView), gone otherwise.
     function toggle(on) {
-        const cat = document.getElementById('cat-companion');
-        if (!cat) return;
-        if (window.TEACHING_CONFIG?.catCompanion === false) { cat.remove(); return; }
-        wire(cat);
-        cat.classList.toggle('visible', on);
-        if (!on) document.getElementById('cat-speech-bubble')?.classList.remove('visible');
+        if (window.TEACHING_CONFIG?.catCompanion === false) {
+            window.CatCompanion?.configure({ enabled: false });
+            document.getElementById('cat-companion')?.remove();
+            return;
+        }
+        window.CatCompanion?.toggle(on);
     }
 
     return { toggle };

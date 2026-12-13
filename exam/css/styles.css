@@ -3079,33 +3079,12 @@ html[data-theme="dark"] .exam-away {
 }
 
 
-/* ── The cat companion (js/cat.js; its look is main.css's) ──
-   Only while an exam is taken. main.css hides its corner below 1400px, where the course page
-   perches it on a module instead; here it keeps the corner while the exam column leaves room
-   beside it, smaller as the room shrinks. */
-body:not(.is-taking) #cat-companion:not(.cat-perched) {
-    display: none;
-}
-
-@media (max-width: 1400px) {
-    body.is-taking #cat-companion:not(.cat-perched) {
-        display: block;
-    }
-}
-
+/* ── The cat companion (js/cat.js; it and its look are bredliplaku.com/js/cat-companion.js) ──
+   Only while an exam is taken, in the corner while the exam column leaves room beside it
+   (data-min-width in index.html), smaller as the room shrinks. */
 @media (max-width: 1240px) {
-    #cat-image {
-        width: 110px;
-    }
-
-    #cat-speech-bubble {
-        bottom: 76px;
-    }
-}
-
-@media (max-width: 1080px) {
-    body.is-taking #cat-companion:not(.cat-perched) {
-        display: none;
+    #cat-companion {
+        --cc-size: 110px;
     }
 }
 

@@ -11,6 +11,8 @@
     // Opt-in: the cat companion follows catCompanion in config.js, as on the central site.
     // Without it, lecturer websites never show the cat. The admin page never has one.
     const catOptIn = entry.hasAttribute('data-teaching-cat');
+    // data-teaching-cat="vector" or "pixel" picks its drawing (without a value, Syllabase's own: pixel).
+    const catStyle = entry.getAttribute('data-teaching-cat');
     // ?admin is not an address any more (?manage is): like any page that does not exist, the
     // website's own "not found" page (js/not-found.js), and the course page is not mounted.
     // (js/skeleton.js does the same on syllabase.al.)
@@ -123,7 +125,9 @@
         const page = new DOMParser().parseFromString(await response.text(), 'text/html');
         const scripts = [...page.querySelectorAll('script[src]')].map(script => ({
             src: new URL(script.getAttribute('src'), pageBase).href,
-            crossorigin: script.getAttribute('crossorigin')
+            crossorigin: script.getAttribute('crossorigin'),
+            // The page works without it (the cat companion, from another website).
+            optional: script.hasAttribute('data-teaching-optional')
         })).filter(script => !['js/config.js', 'js/sites.js', 'js/skeleton.js'].some(path => script.src === new URL(path, appBase).href));
         // Inline scripts in the central document normalise its own path/theme.
         // Do not run its redirect on a lecturer's nested URL.
@@ -134,6 +138,7 @@
         });
         // Remove before mounting so the cat never flashes on lecturer websites that don't opt in.
         if (!showCat) page.getElementById('cat-companion')?.remove();
+        else if (catStyle === 'vector' || catStyle === 'pixel') page.getElementById('cat-companion')?.setAttribute('data-style', catStyle);
         page.querySelectorAll(iconLinks).forEach(link => link.remove());
         page.head.append(...uploadedIcons);
         // Downloaded now, so they run without delay, in order, once the lecturer is known.
@@ -228,7 +233,9 @@
         // has already fired, which is the normal case for this asynchronous loader.
         for (const script of scripts) {
             const loading = loadScript(script.src, script.crossorigin ? { crossorigin: script.crossorigin } : {});
-            await (new URL(script.src).hostname === 'kit.fontawesome.com' ? loading.catch(loadIconFallback) : loading);
+            await (new URL(script.src).hostname === 'kit.fontawesome.com' ? loading.catch(loadIconFallback)
+                : script.optional ? loading.catch(error => console.warn('Teaching loader:', error.message, script.src))
+                : loading);
         }
     }
 
