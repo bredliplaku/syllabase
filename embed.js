@@ -9,7 +9,9 @@
     const fallback = entry.hasAttribute('data-teaching-fallback');
     const lecturerId = entry.getAttribute('data-teaching-lecturer');
     // Opt-in: the cat companion follows catCompanion in config.js, as on the central site.
-    // Without it, lecturer websites never show the cat. The admin page never has one.
+    // Without it, lecturer websites never show the cat, nor Christmas (the snow and lights of
+    // bredliplaku.com/js/christmas.js, marked data-teaching-with-cat). The admin page never has
+    // a cat, but on a website that asked for one it has Christmas.
     const catOptIn = entry.hasAttribute('data-teaching-cat');
     // data-teaching-cat="vector" or "pixel" picks its drawing (without a value, Syllabase's own: pixel).
     const catStyle = entry.getAttribute('data-teaching-cat');
@@ -127,8 +129,11 @@
             src: new URL(script.getAttribute('src'), pageBase).href,
             crossorigin: script.getAttribute('crossorigin'),
             // The page works without it (the cat companion, from another website).
-            optional: script.hasAttribute('data-teaching-optional')
-        })).filter(script => !['js/config.js', 'js/sites.js', 'js/skeleton.js'].some(path => script.src === new URL(path, appBase).href));
+            optional: script.hasAttribute('data-teaching-optional'),
+            // Only on websites that have the cat (Christmas, which puts a hat on it).
+            withCat: script.hasAttribute('data-teaching-with-cat')
+        })).filter(script => (catOptIn || !script.withCat)
+            && !['js/config.js', 'js/sites.js', 'js/skeleton.js'].some(path => script.src === new URL(path, appBase).href));
         // Inline scripts in the central document normalise its own path/theme.
         // Do not run its redirect on a lecturer's nested URL.
         page.querySelectorAll('script, base, #teaching-startup-theme').forEach(node => node.remove());
