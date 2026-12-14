@@ -492,14 +492,15 @@ bredliplaku.github.io repository; change it there. What it says on the course
 pages is in [js/course-page.js](js/course-page.js), and during exams in
 [exam/js/cat.js](exam/js/cat.js).
 
-**Christmas** (from 1 December to 5 January, every year: snow that settles on the
-modules and buttons, lights, and a Santa hat on the cat) comes from
-`https://bredliplaku.com/js/christmas.js`, shared like the cat. The course,
-admin, exam and timetable pages load it. On lecturer websites it comes with the
-cat: only where `data-teaching-cat` is set (then on `?manage` too). Its script tags
-carry `data-teaching-with-cat`, which [embed.js](embed.js) reads. Lights stand on
-elements marked `data-christmas-lights` (the course header, the admin's course
-finder, the exam sign-in card).
+**The holidays** come from `https://bredliplaku.com/js/holidays.js`, shared like
+the cat. There is Christmas so far: from 1 December to 5 January, every year, snow
+that settles on the modules and buttons, lights, and a Santa hat on the cat. The
+course, admin, exam and timetable pages load it. On lecturer websites they are a
+toggle of their own, apart from the cat: only where `data-teaching-holiday` is set
+on the embed's script tag (then on `?manage` too). Their script tags carry the same
+attribute, which [embed.js](embed.js) reads. Downloaded files leave it out. Lights
+stand on elements marked `data-holiday-decor` (the course header, the admin's
+course finder, the exam sign-in card).
 
 Icons come from the Font Awesome kit, which loads only on the domains listed in
 the kit's settings. On any other website the loader uses the same free icons from

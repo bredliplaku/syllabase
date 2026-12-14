@@ -2983,8 +2983,9 @@ html[data-theme="dark"] .notify-error {
     overflow-x: hidden;
     z-index: 1000;
     transform: translateY(-50%);
+    /* No will-change: it kept the panel on a layer of its own, which -50% of an odd height
+       leaves half a pixel off the screen's grid, and the browser then blurs its text. */
     transition: transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
-    will-change: transform;
 }
 
 .side-nav-container.collapsed {

@@ -9,10 +9,12 @@
     const fallback = entry.hasAttribute('data-teaching-fallback');
     const lecturerId = entry.getAttribute('data-teaching-lecturer');
     // Opt-in: the cat companion follows catCompanion in config.js, as on the central site.
-    // Without it, lecturer websites never show the cat, nor Christmas (the snow and lights of
-    // bredliplaku.com/js/christmas.js, marked data-teaching-with-cat). The admin page never has
-    // a cat, but on a website that asked for one it has Christmas.
+    // Without it, lecturer websites never show the cat. The admin page never has a cat.
     const catOptIn = entry.hasAttribute('data-teaching-cat');
+    // Opt-in, on its own: the holidays (bredliplaku.com/js/holidays.js: at Christmas, snow,
+    // lights and a Santa hat for the cat if there is one), the scripts marked
+    // data-teaching-holiday. On a website that asks for them the admin page has them too.
+    const holidayOptIn = entry.hasAttribute('data-teaching-holiday');
     // data-teaching-cat="vector" or "pixel" picks its drawing (without a value, Syllabase's own: pixel).
     const catStyle = entry.getAttribute('data-teaching-cat');
     // ?admin is not an address any more (?manage is): like any page that does not exist, the
@@ -130,9 +132,9 @@
             crossorigin: script.getAttribute('crossorigin'),
             // The page works without it (the cat companion, from another website).
             optional: script.hasAttribute('data-teaching-optional'),
-            // Only on websites that have the cat (Christmas, which puts a hat on it).
-            withCat: script.hasAttribute('data-teaching-with-cat')
-        })).filter(script => (catOptIn || !script.withCat)
+            // Only on websites that ask for the holidays.
+            holiday: script.hasAttribute('data-teaching-holiday')
+        })).filter(script => (holidayOptIn || !script.holiday)
             && !['js/config.js', 'js/sites.js', 'js/skeleton.js'].some(path => script.src === new URL(path, appBase).href));
         // Inline scripts in the central document normalise its own path/theme.
         // Do not run its redirect on a lecturer's nested URL.
