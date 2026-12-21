@@ -68,7 +68,8 @@
     <link rel="stylesheet" href="../css/main.css">
     <!-- Not deferred: the loading skeleton takes the course's colour before it first paints. -->
     <script src="../js/skeleton.js" data-page="course"></script>
-    <script defer src="https://kit.fontawesome.com/4dd5c549ad.js" crossorigin="anonymous"></script>
+    <!-- async, as everything from another website that the page can start without. -->
+    <script async src="https://kit.fontawesome.com/4dd5c549ad.js" crossorigin="anonymous"></script>
     <!-- Sanitizes the timetable HTML from the EIS proxy before it's set as innerHTML.
          The proxy already strips <script> tags, but that's not full sanitization —
          this is the real defense-in-depth layer against anything else executable. -->
@@ -252,15 +253,16 @@
     <!-- Edge fades for rows that scroll sideways. -->
     <script src="../js/rows.js"></script>
     <script src="../js/pick.js"></script>
-    <!-- The cat companion (#cat-companion), from its one copy on bredliplaku.com. Optional:
-         the page works without it, and a lecturer website's loader carries on if it fails. -->
+    <script src="../js/course-page.js"></script>
+    <!-- Both below are async and data-teaching-optional: they are on another website, and the
+         page (on a lecturer website too) neither waits for them nor needs them. -->
     <!-- The holidays (Christmas, 1 December to 5 January: snow that settles on the modules,
          lights, the cat's Santa hat); one copy on bredliplaku.com, like the cat. On lecturer
          websites only where they are asked for (data-teaching-holiday): embed.js leaves them
          out elsewhere. -->
-    <script src="https://bredliplaku.com/js/holidays.js" data-teaching-optional data-teaching-holiday></script>
-    <script src="https://bredliplaku.com/js/cat-companion.js" data-teaching-optional></script>
-    <script src="../js/course-page.js"></script>
+    <script src="https://bredliplaku.com/js/holidays.js" async data-teaching-optional data-teaching-holiday></script>
+    <!-- The cat companion (#cat-companion), from its one copy on bredliplaku.com. -->
+    <script src="https://bredliplaku.com/js/cat-companion.js" async data-teaching-optional></script>
 </body>
 
 </html>

@@ -284,6 +284,8 @@
     <div class="error-card">
       <h2>Access Denied</h2>
       <p id="error-msg">You do not have access here.</p>
+      <button id="error-retry" onclick="location.reload()" hidden><i class="fa-solid fa-rotate-right"
+          style="margin-right:6px"></i>Try again</button>
       <button class="btn-secondary" onclick="signOut()"><i class="fa-solid fa-right-from-bracket"
           style="margin-right:6px"></i>Sign out</button>
     </div>
@@ -431,12 +433,15 @@
   <script src="js/session-guard.js"></script>
   <script src="js/course-editor.js"></script>
   <script src="js/format-text.js"></script>
-  <script src="js/course-exams.js"></script>
-  <script src="js/recently-deleted.js"></script>
+  <!-- data-teaching-optional: the panel opens without waiting for these. The tabs that need
+       course-exams.js (the largest) wait for it themselves, and offer Try again if it fails
+       (examsReady in course-editor.js). -->
+  <script src="js/course-exams.js" data-teaching-optional></script>
+  <script src="js/recently-deleted.js" data-teaching-optional></script>
   <!-- The holidays (Christmas, 1 December to 5 January: snow and lights; bredliplaku.com/js/holidays.js).
-       Optional; on a lecturer website's ?manage only where that website asks for them
-       (data-teaching-holiday). -->
-  <script src="https://bredliplaku.com/js/holidays.js" data-teaching-optional data-teaching-holiday></script>
+       From another website, so async: the page never waits for it. On a lecturer website's
+       ?manage only where that website asks for them (data-teaching-holiday). -->
+  <script src="https://bredliplaku.com/js/holidays.js" async data-teaching-optional data-teaching-holiday></script>
 </body>
 
 </html>

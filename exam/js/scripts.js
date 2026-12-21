@@ -622,7 +622,8 @@ async function loadDashboard() {
         dash = await examStore.dashboard();
     } catch (error) {
         courses.removeAttribute('aria-busy');
-        courses.innerHTML = `<p class="exam-empty exam-error">Could not load your courses: ${escapeHtml(error.message)}</p>`;
+        courses.innerHTML = `<p class="exam-empty exam-error">Could not load your courses: ${escapeHtml(error.message)}</p>
+            <button type="button" class="btn-sm btn-secondary" data-action="reload"><i class="fa-solid fa-rotate-right" aria-hidden="true"></i> Try again</button>`;
         return true; // a saved exam can still carry on offline
     } finally {
         setSyncing(false);
@@ -860,6 +861,7 @@ function findExam(examId) {
 function handleDashboardClick(e) {
     const btn = e.target.closest('[data-action]');
     if (!btn) return;
+    if (btn.dataset.action === 'reload') { btn.disabled = true; loadDashboard(); return; }
     const { exam } = findExam(btn.closest('[data-exam-id]').dataset.examId);
     if (!exam) return;
     if (btn.dataset.action === 'start') openStartDialog(exam);

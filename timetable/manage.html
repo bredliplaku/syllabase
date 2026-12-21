@@ -18,7 +18,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="/favicon/apple-touch-icon.png" />
   <link rel="manifest" href="/favicon/site.webmanifest" />
   <link href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:wght@400;500;700&display=swap" rel="stylesheet">
-  <script defer src="https://kit.fontawesome.com/4dd5c549ad.js" crossorigin="anonymous"></script>
+  <script async src="https://kit.fontawesome.com/4dd5c549ad.js" crossorigin="anonymous"></script>
   <link rel="stylesheet" href="../css/main.css">
   <!-- The course editor's styles, shared so both panels look the same. -->
   <link rel="stylesheet" href="../css/editor.css">
@@ -118,6 +118,8 @@
     <div class="error-card">
       <h2>Access Denied</h2>
       <p id="error-msg">You do not have access here.</p>
+      <button id="error-retry" onclick="location.reload()" hidden><i class="fa-solid fa-rotate-right"
+          style="margin-right:6px"></i>Try again</button>
       <button class="btn-secondary" onclick="signOut()"><i class="fa-solid fa-right-from-bracket"
           style="margin-right:6px"></i>Sign out</button>
     </div>
@@ -207,7 +209,7 @@
   <script src="../js/session-guard.js"></script>
   <script src="js/manage.js"></script>
   <!-- The holidays (Christmas, 1 December to 5 January: snow and lights; bredliplaku.com/js/holidays.js). -->
-  <script src="https://bredliplaku.com/js/holidays.js"></script>
+  <script src="https://bredliplaku.com/js/holidays.js" async data-teaching-optional></script>
 </body>
 
 </html>

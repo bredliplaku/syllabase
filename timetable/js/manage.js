@@ -141,9 +141,11 @@
   // Race getSession() against a timeout so a slow refresh never leaves a blank
   // screen. A timeout only *shows* the login screen — it never deletes the
   // stored session, so a slow-but-valid session still logs in when it resolves.
+  // Over once a session is being opened (handleSession).
+  let _authTimeout = null;
   (async () => {
     let didTimeout = false;
-    const timeoutId = setTimeout(() => {
+    _authTimeout = setTimeout(() => {
       didTimeout = true;
       if (!_sessionHandled) showScreen('login');
     }, estimateAuthTimeoutMs());
@@ -151,18 +153,17 @@
     try {
       const { data: { session } } = await sb.auth.getSession();
       if (session && !_sessionHandled) {
-        clearTimeout(timeoutId);
         _sessionHandled = true;
         promoteToFullSkeleton();
         await handleSession(session);
       } else if (!session && !hasStoredSession() && !_sessionHandled && !didTimeout) {
-        clearTimeout(timeoutId);
+        clearTimeout(_authTimeout);
         showScreen('login');
       }
       // Empty despite a stored session: keep the skeleton and let onAuthStateChange decide.
     } catch {
       if (!hasStoredSession() && !_sessionHandled) {
-        clearTimeout(timeoutId);
+        clearTimeout(_authTimeout);
         showScreen('login');
       }
     }
@@ -277,14 +278,17 @@
   });
 
   async function handleSession(session) {
+    clearTimeout(_authTimeout);
     let admin;
     try {
       // Start the row fetch alongside the identity lookup; they're independent.
       const rowsPromise = sb.from('timetable_rows').select('*').order('row_index');
       const result = await Promise.race([
         sb.from('admins').select('name,surname,email').single(),
-        new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 10000)),
+        new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 20000)),
       ]);
+      // PGRST116: no such row, so not an admin. Anything else is the connection or the database.
+      if (result.error && result.error.code !== 'PGRST116') throw result.error;
       admin = result.data;
 
       if (admin) {
@@ -294,19 +298,17 @@
         for (const r of (data || [])) ROWS[r.row_uid] = r;
       }
     } catch {
-      // A cold start or network issue: keep the session and show the login screen.
+      // A cold start or network issue: keep the session and offer Try again.
       _sessionHandled = false;
       hideLoading();
-      showScreen('login');
+      showErrorScreen('Could not load the timetable. Check your connection.', { retry: true });
       return;
     }
 
     hideLoading();
 
     if (!admin) {
-      document.getElementById('error-msg').textContent =
-        (session.user.email || 'Your account') + ' is not in the admin list.';
-      showScreen('error');
+      showErrorScreen((session.user.email || 'Your account') + ' is not in the admin list.');
       return;
     }
 
@@ -329,6 +331,14 @@
 
 
   /* === SCREENS ============================================================ */
+
+  // Signed in, but the panel can't open: not an admin, or it could not load.
+  function showErrorScreen(message, { retry = false } = {}) {
+    document.querySelector('#error-screen h2').textContent = retry ? 'Could Not Load' : 'Access Denied';
+    document.getElementById('error-msg').textContent = message;
+    document.getElementById('error-retry').hidden = !retry;
+    showScreen('error');
+  }
 
   // The loading skeletons (../../js/skeleton.js shows one before the first paint):
   // #boot-skeleton in the sign-in card's shape, #app-loading in the panel's. Each fades

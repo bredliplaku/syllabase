@@ -321,6 +321,30 @@
   window.showCourseFinder = function () {
     if (started) return;
     started = true;
-    load().catch(error => { console.error('Course finder:', error); hide(); });
+    start();
   };
+  function start() {
+    load().catch(error => { console.error('Course finder:', error); showFailed(); });
+  }
+
+  // The list could not load: says so where it would be, with Try again.
+  function showFailed() {
+    document.getElementById('finder-summary').textContent = 'Could not load the courses';
+    results.hidden = true;
+    const empty = document.getElementById('finder-empty'), clear = document.getElementById('finder-reset');
+    empty.hidden = false;
+    empty.querySelector('span').textContent = 'Could not load the courses. Check your connection.';
+    clear.hidden = true;
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.textContent = 'Try again';
+    retry.onclick = () => {
+      retry.remove();
+      empty.hidden = true;
+      results.hidden = false; // its skeleton again
+      document.getElementById('finder-summary').textContent = 'Loading courses…';
+      start();
+    };
+    clear.after(retry);
+  }
 })();

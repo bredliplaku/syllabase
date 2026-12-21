@@ -60,7 +60,10 @@ function init() {
     loadAllData();
 }
 
-window.addEventListener('load', init);
+// As soon as the page is read, not after every image, font and other website's script: last
+// visit's timetable then shows at once, however slow the connection.
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });
+else init();
 
 
 /* === DATA ================================================================
@@ -81,8 +84,8 @@ async function loadAllData() {
     try {
         const cached = localStorage.getItem(CACHE_KEY);
         if (cached) {
-            hasCache = true;
             renderAll(groupRows(JSON.parse(cached)));
+            hasCache = true;
             document.body.classList.remove('is-loading');
         }
     } catch (err) {
@@ -100,11 +103,25 @@ async function loadAllData() {
         renderAll(groupRows(rows));
     } catch (err) {
         console.error('Could not load timetable configuration:', err);
+        if (!hasCache) showLoadFailed();
     } finally {
-        // Never leave the skeleton up: with no cache and a failed request the
-        // page still shows its header rather than an endless skeleton.
+        // Never leave the skeleton up.
         document.body.classList.remove('is-loading');
     }
+}
+
+// Nothing to show: no last visit in this browser, and the request failed.
+function showLoadFailed() {
+    document.querySelector('.course-info').style.display = 'none';
+    const box = document.createElement('div');
+    box.className = 'empty-content';
+    box.innerHTML = '<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><p>Could not load the timetable. Check your connection.</p>';
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.textContent = 'Try again';
+    retry.onclick = () => location.reload();
+    box.append(retry);
+    document.getElementById('native-timetable-container').before(box);
 }
 
 // Turns the flat slot rows into the shape the renderers want.

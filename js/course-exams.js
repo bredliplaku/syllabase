@@ -470,10 +470,11 @@
   // For the Weights tab (course-editor.js): which entries exams count as. [] without the
   // exam functions or access.
   async function examGradingLinks(course, isArchive) {
-    try {
-      const { data, error } = await sb.rpc('exam_grading_links', { p_sheet: course, p_archive: isArchive });
-      return error || !Array.isArray(data) ? [] : data;
-    } catch { return []; }
+    const { data, error } = await sb.rpc('exam_grading_links', { p_sheet: course, p_archive: isArchive });
+    // The connection, not the database, said no (an error without a code): the tab says so,
+    // rather than open with weights unlocked that should not be.
+    if (error && !error.code) throw error;
+    return error || !Array.isArray(data) ? [] : data;
   }
 
   // Locks the Weights tab's Done (and Remove) for entries whose exam grades are visible.
@@ -508,8 +509,7 @@
   }
 
   function sectionError(body, error) {
-    body.innerHTML = `<div class="empty-content"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> ${x(error.message)}</div>`;
-    finishSectionLoad(body);
+    showLoadError(body, error);
   }
 
 

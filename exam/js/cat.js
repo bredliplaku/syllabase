@@ -77,13 +77,25 @@ const examCat = (() => {
         return options[Math.floor(Math.random() * options.length)] || '';
     }
 
-    // One time in four a line about the exam (when there is one), otherwise one of the lines.
-    window.CatCompanion?.configure({
-        messages: () => Math.random() < 0.25 && liveLine() || LINES[Math.floor(Math.random() * LINES.length)],
-    });
+    // The exam never waits for the cat's script (another website's): it is set up when the script
+    // arrives, and shows then if an exam is being taken.
+    let shown = false;
+    function setup() {
+        // One time in four a line about the exam (when there is one), otherwise one of the lines.
+        window.CatCompanion?.configure({
+            messages: () => Math.random() < 0.25 && liveLine() || LINES[Math.floor(Math.random() * LINES.length)],
+        });
+    }
+    setup();
+    document.addEventListener('load', event => {
+        if (!/\/cat-companion\.js(\?|$)/.test(event.target?.src || '')) return;
+        setup();
+        toggle(shown);
+    }, true);
 
     // Shown while an exam is taken (showView), gone otherwise.
     function toggle(on) {
+        shown = on;
         if (window.TEACHING_CONFIG?.catCompanion === false) {
             window.CatCompanion?.configure({ enabled: false });
             document.getElementById('cat-companion')?.remove();

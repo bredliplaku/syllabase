@@ -36,6 +36,8 @@
     syncSidebar();
     return out;
   };
+  // Signed in before this script had loaded (a slow connection): asked now.
+  if (S.access) window.renderAccessControls();
 
   // ── What each entry is ──
   const CONTENT = {

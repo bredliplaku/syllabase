@@ -74,14 +74,15 @@
     // unrelated pages alone until its address has resolved to a teaching site.
     if (!fallback) prepareTheme();
 
-    function loadScript(src, attributes = {}, ordered = true) {
+    // limit: ms before it counts as failed; 0 waits as long as it takes (nothing waits for it).
+    function loadScript(src, attributes = {}, ordered = true, limit = 20000) {
         return new Promise((resolve, reject) => {
             const script = document.createElement('script');
             Object.entries(attributes).forEach(([key, value]) => script.setAttribute(key, value));
             script.async = !ordered;
-            const timeout = setTimeout(() => {
+            const timeout = limit && setTimeout(() => {
                 script.remove(); reject(new Error('A teaching resource took too long to load.'));
-            }, 20000);
+            }, limit);
             script.onload = () => { clearTimeout(timeout); resolve(); };
             script.onerror = () => { clearTimeout(timeout); reject(new Error('A teaching resource could not load.')); };
             script.src = src;
@@ -130,8 +131,11 @@
         const scripts = [...page.querySelectorAll('script[src]')].map(script => ({
             src: new URL(script.getAttribute('src'), pageBase).href,
             crossorigin: script.getAttribute('crossorigin'),
-            // The page works without it (the cat companion, from another website).
+            // The page starts without it: the cat companion and the holidays (another website's),
+            // and the editor's exams, which the tabs that need them wait for.
             optional: script.hasAttribute('data-teaching-optional'),
+            // In no order with the others, and the page does not need it to start (Google's).
+            async: script.hasAttribute('async'),
             // Only on websites that ask for the holidays.
             holiday: script.hasAttribute('data-teaching-holiday')
         })).filter(script => (holidayOptIn || !script.holiday)
@@ -239,10 +243,16 @@
         // Preserve dependency order. Page controllers start immediately if DOMContentLoaded
         // has already fired, which is the normal case for this asynchronous loader.
         for (const script of scripts) {
-            const loading = loadScript(script.src, script.crossorigin ? { crossorigin: script.crossorigin } : {});
-            await (new URL(script.src).hostname === 'kit.fontawesome.com' ? loading.catch(loadIconFallback)
-                : script.optional ? loading.catch(error => console.warn('Teaching loader:', error.message, script.src))
-                : loading);
+            const attributes = script.crossorigin ? { crossorigin: script.crossorigin } : {};
+            const host = new URL(script.src).hostname;
+            if (host === 'kit.fontawesome.com') {
+                loadScript(script.src, attributes, false).catch(loadIconFallback);
+            } else if (script.async || script.optional) {
+                loadScript(script.src, attributes, !script.async, 0)
+                    // Google's sign-in prompt, if the login screen was already waiting for it.
+                    .then(() => { if (host === 'accounts.google.com') window._gsiOnLoad?.(); })
+                    .catch(error => console.warn('Teaching loader:', error.message, script.src));
+            } else await loadScript(script.src, attributes);
         }
     }
 

@@ -50,15 +50,21 @@
     return document.body;
   }
 
-  // The site's own scripts must load; another site's (icons, libraries) failing only warns.
-  function loadScript(src, attributes = {}) {
+  // The site's own scripts must load; another site's (icons, libraries) failing only warns, and
+  // so does one the page starts without (data-teaching-optional: the editor's exams, which the
+  // tabs that need them wait for).
+  function loadScript(src, attributes = {}, ordered = true) {
     return new Promise((resolve, reject) => {
       const script = document.createElement('script');
       Object.entries(attributes).forEach(([key, value]) => script.setAttribute(key, value));
-      script.async = false; // run in the page's order, downloaded side by side
-      script.onload = resolve;
+      script.async = !ordered; // in order: run in the page's order, downloaded side by side
+      script.onload = () => {
+        // Google's sign-in prompt, if the login screen was already waiting for it.
+        if (new URL(src).hostname === 'accounts.google.com') window._gsiOnLoad?.();
+        resolve();
+      };
       script.onerror = () => {
-        if (new URL(src).origin === siteRoot.origin) reject(new Error(`${src} could not load`));
+        if (new URL(src).origin === siteRoot.origin && !('data-teaching-optional' in attributes)) reject(new Error(`${src} could not load`));
         else { console.warn(`${config.name}: ${src} could not load.`); resolve(); }
       };
       script.src = src;
@@ -114,6 +120,7 @@
     const page = new DOMParser().parseFromString(await response.text(), 'text/html');
     const scripts = [...page.querySelectorAll('script[src]')]
       .map(script => ({ src: new URL(script.getAttribute('src'), base).href, data: { ...script.dataset },
+        async: script.hasAttribute('async'),
         crossorigin: script.getAttribute('crossorigin') }))
       .filter(script => !config.skip.some(re => re.test(script.src)));
     page.querySelectorAll('script').forEach(node => node.remove());
@@ -143,8 +150,9 @@
     body.className = page.body.className;
     body.replaceChildren(...page.body.childNodes);
     document.getElementById('teaching-startup-theme')?.remove();
-    // Then its scripts, in their order. The page starts at once (the document has loaded).
-    await Promise.all(scripts.filter(script => script !== skeleton).map(script => loadScript(script.src, attributesOf(script))));
+    // Then its scripts, in their order but for those the page has as async (another site's, slow
+    // or blocked, never holds up the panel). The page starts at once (the document has loaded).
+    await Promise.all(scripts.filter(script => script !== skeleton).map(script => loadScript(script.src, attributesOf(script), !script.async)));
   }
 
   function start() {

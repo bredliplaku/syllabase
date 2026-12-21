@@ -1013,6 +1013,22 @@
       margin: 0 0 12px;
     }
 
+    /* Try again, shown only where that can help (the site's buttons set their own display). */
+    .error-card button[hidden] {
+      display: none;
+    }
+
+    /* A tab that could not load: why, and Try again. */
+    .load-error p {
+      margin: 0 0 14px;
+    }
+
+    .load-error button :is(i, svg) {
+      margin: 0 6px 0 0;
+      font-size: inherit;
+      color: inherit;
+    }
+
     .error-card p {
       color: #757575;
       margin: 0 0 24px;
@@ -1595,6 +1611,22 @@
       font-size: 0.8em;
       color: #cfd8dc;
       font-style: italic;
+    }
+
+    .sb-empty.sb-failed {
+      color: #616161;
+      font-style: normal;
+    }
+
+    .sb-empty .sb-retry {
+      margin: 0;
+      padding: 0;
+      border: 0;
+      background: none;
+      box-shadow: none;
+      color: inherit;
+      font: inherit;
+      text-decoration: underline;
     }
 
     /* ── Main ── */

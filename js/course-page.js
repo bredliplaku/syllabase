@@ -286,12 +286,6 @@ function init() {
     applyThemeDefaults();
     updateYear();
     applyOwnerBranding();
-    // Opt-out kill switch: config.catCompanion === false takes the cat away (the element too,
-    // in case the shared script did not load).
-    if (window.TEACHING_CONFIG && window.TEACHING_CONFIG.catCompanion === false) {
-        window.CatCompanion?.configure({ enabled: false });
-        document.getElementById('cat-companion')?.remove();
-    }
     initContainers();
     setupMobileFab();
     applyClickFeedback('#sort-button');
@@ -462,8 +456,22 @@ function applySideNavState() {
 
 // What the cat companion says on the course pages. The cat itself, its bubble, and where and
 // when it shows come from bredliplaku.com/js/cat-companion.js (shared with the other websites)
-// and #cat-companion in courses/index.html.
+// and #cat-companion in courses/index.html. The page never waits for that script: this runs as
+// the page starts and again when the script arrives, which may be after the course is shown.
+let catExpected = false; // A course is shown: the cat may slide in.
+document.addEventListener('load', event => {
+    if (/\/cat-companion\.js(\?|$)/.test(event.target?.src || '')) setupCatCompanion();
+}, true);
+
 function setupCatCompanion() {
+    // Opt-out kill switch: config.catCompanion === false takes the cat away (the element too,
+    // in case the shared script did not load).
+    if (window.TEACHING_CONFIG?.catCompanion === false) {
+        window.CatCompanion?.configure({ enabled: false });
+        document.getElementById('cat-companion')?.remove();
+        return;
+    }
+    if (!window.CatCompanion) return;
     const messages = [
         // --- Study "Encouragement" ---
         "That's a lot of reading material. Have you considered just absorbing it through osmosis while you nap? 😴",
@@ -521,7 +529,11 @@ function setupCatCompanion() {
         "Po vjen koha e kafes. ☕"
     ];
 
-    window.CatCompanion?.configure({ messages });
+    window.CatCompanion.configure({ messages });
+    if (catExpected) {
+        positionCatCompanion();
+        window.CatCompanion.show();
+    }
 }
 
 // Below 1400px the mobile menu button takes the cat's corner, so it perches on a module
@@ -1870,6 +1882,7 @@ function selectCourse(sheetName) {
 
             setTimeout(() => {
                 if (sequence !== courseViewSequence || archive !== isArchiveMode) return;
+                catExpected = true;
                 window.CatCompanion?.show();
 
                 const fab = document.getElementById('mobile-fab');

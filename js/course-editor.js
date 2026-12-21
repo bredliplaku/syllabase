@@ -518,10 +518,12 @@ function estimateAuthTimeoutMs() {
 }
 
 // Race getSession() against a timeout so a slow refresh never leaves a blank screen. The
-// timeout only shows the login screen; the session stays, and signs in if it resolves.
+// timeout only shows the login screen; the session stays, and signs in if it resolves. Once a
+// session is being opened (handleSession) it is over, whichever of the two below found it.
+let _authTimeout = null;
 (async () => {
   let didTimeout = false;
-  const timeoutId = setTimeout(() => {
+  _authTimeout = setTimeout(() => {
     didTimeout = true;
     if (!_sessionHandled) showScreen('login');
   }, estimateAuthTimeoutMs());
@@ -530,20 +532,19 @@ function estimateAuthTimeoutMs() {
     const { data: { session }, error } = await sb.auth.getSession();
     if (error) throw error;
     if (session && !_sessionHandled) {
-      clearTimeout(timeoutId);
       _sessionHandled = true;
       promoteToFullSkeleton();
       await handleSession(session);
     } else if (!session && !hasStoredSession() && !_sessionHandled && !didTimeout) {
       // Nothing to restore at all — genuinely logged out, safe to show login right away.
-      clearTimeout(timeoutId);
+      clearTimeout(_authTimeout);
       showScreen('login');
     }
     // Empty despite a stored session: keep the panel's skeleton and let onAuthStateChange
     // decide, with the timeout as the fallback.
   } catch {
     if (!hasStoredSession() && !_sessionHandled) {
-      clearTimeout(timeoutId);
+      clearTimeout(_authTimeout);
       showScreen('login');
     }
   }
@@ -673,33 +674,32 @@ const sessionWatch = SessionGuard.watch({
 });
 
 async function handleSession(session) {
+  clearTimeout(_authTimeout);
   let admin;
   try {
     // Start the sidebar query now, alongside the identity lookup; they're independent.
     prefetchSidebar();
     const result = await Promise.race([
       sb.rpc('teaching_access'),
-      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 10000))
+      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 20000))
     ]);
     if (result.error) throw result.error;
     admin = result.data;
   } catch (error) {
-    // A cold start or network issue: the session is still fine, so keep it and show the
-    // login screen; signing in again retries.
+    // A cold start or network issue: the session is still fine, so keep it and offer Try again.
     _sessionHandled = false;
     hideLoading();
-    document.getElementById('error-msg').textContent = ['PGRST202', '42883'].includes(error.code)
+    showErrorScreen(['PGRST202', '42883'].includes(error.code)
       ? 'Could not load your course access. Please try again later.'
-      : 'Could not load your course permissions. Please try signing in again.';
-    showScreen('error');
+      : 'Could not load your courses. Check your connection.', { retry: true });
     return;
   }
   if (!admin) {
     S.access = null;
-    document.getElementById('error-msg').textContent = SYLLATEST
+    showErrorScreen(SYLLATEST
       ? `Managing exams is only for lecturers: ${session.user.email || 'this account'} has no access to it. Students take their exams on Syllatest.`
-      : (session.user.email || 'Your account') + ' has not been granted teaching access.';
-    showScreen('error'); return;
+      : (session.user.email || 'Your account') + ' has not been granted teaching access.');
+    return;
   }
   S.admin = admin;
   S.access = admin;
@@ -791,6 +791,18 @@ function updateDocTitle(dirty = _titleDirty) {
   document.title = _titleSet;
 }
 
+// Signed in, but the panel can't open: no access (the card's own title), or it could not load.
+function showErrorScreen(message, { retry = false } = {}) {
+  const card = document.querySelector('#error-screen .error-card'), title = card.querySelector('h2');
+  card.dataset.title ??= title.textContent;
+  title.textContent = retry ? 'Could Not Load' : card.dataset.title;
+  document.getElementById('error-msg').textContent = message;
+  document.getElementById('error-retry').hidden = !retry;
+  const student = card.querySelector('.error-student-link'); // Syllatest's (js/manage-loader.js)
+  if (student) student.hidden = retry;
+  showScreen('error');
+}
+
 function showScreen(w) {
   hideBootSkeleton();
   document.getElementById('login-screen').style.display = w === 'login' ? 'flex' : 'none';
@@ -857,7 +869,13 @@ async function loadSidebar() {
   const { data, error } = await (_sidebarPrefetch || prefetchSidebar());
   await Promise.all([lecturers, programmes]);
   _sidebarPrefetch = null;
-  if (error) { toast('Sidebar error: ' + error.message, 'err'); return; }
+  if (error) {
+    // A list already there stays; with none yet, its place says so.
+    if (COURSE_HEADERS.size) toast('Could not refresh the courses: ' + error.message, 'err');
+    else document.getElementById('sb-active').innerHTML = `<div class="sb-empty sb-failed">Could not load the courses.
+      <button type="button" class="sb-retry" onclick="reloadSidebar(this)">Try again</button></div>`;
+    return;
+  }
   const map = {};
   for (const r of (data || [])) {
     const isArch = r.is_archive === true || r.is_archive === 'true' || r.is_archive === 1 || r.is_archive === '1';
@@ -874,6 +892,12 @@ async function loadSidebar() {
     COURSE_HEADERS.set(JSON.stringify([course.sheet_name, course.is_archive]), course);
   }
   renderSidebar();
+}
+
+async function reloadSidebar(button) {
+  button.disabled = true;
+  await loadSidebar();
+  reopenLastCourse();
 }
 
 // Admins with their own courses choose between those and every course. Without
@@ -1745,7 +1769,72 @@ async function selectSection(id, el) {
   loadSection(id);
 }
 
+// js/course-exams.js (the Exams and Students tabs, and the locks on weights whose grades are out)
+// is by far the largest script and runs after this one, so on a slow connection a course can open
+// before it is here. examsReady() resolves once it has run, and rejects if it could not load;
+// asked again after that, it loads the script again.
+const examsReady = (() => {
+  const loaded = () => typeof window.loadExamsSection === 'function';
+  let waiting = [], failedSrc = '';
+  const failure = () => Object.assign(new Error('Could not load the exams. Check your connection and try again.'), { offline: true });
+  const settle = method => { waiting.splice(0).forEach(w => w[method](failure())); };
+  const onScript = e => {
+    if (!/\/js\/course-exams\.js(\?|$)/.test(e.target?.src || '')) return;
+    if (loaded()) return settle('resolve');
+    failedSrc = e.target.src;
+    settle('reject');
+  };
+  // A script's load and error events don't bubble, but can be caught on their way down.
+  document.addEventListener('load', onScript, true);
+  document.addEventListener('error', onScript, true);
+  return () => {
+    if (loaded()) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      waiting.push({ resolve, reject });
+      if (!failedSrc) return;
+      const script = document.createElement('script');
+      script.src = failedSrc;
+      failedSrc = '';
+      document.head.append(script);
+    });
+  };
+})();
+
+// A tab that could not load: why, and Try again.
+function showLoadError(body, error) {
+  const reason = String(error?.message || '');
+  const offline = error?.offline || !navigator.onLine || /failed to fetch|networkerror|load failed|fetch failed/i.test(reason);
+  body.classList.remove('permission-locked');
+  body.removeAttribute('aria-disabled');
+  body.innerHTML = `<div class="empty-content load-error"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+    <p>${offline || !reason ? 'Could not load. Check your connection.' : x(reason)}</p>
+    <button type="button" class="btn-sm btn-secondary" onclick="reloadSection()"><i class="fa-solid fa-rotate-right" aria-hidden="true"></i>Try again</button></div>`;
+  body.style.minHeight = '';
+  document.getElementById('main-area').style.minHeight = '';
+  body.classList.add('loaded');
+}
+
+function reloadSection() {
+  const body = document.getElementById('section-body');
+  if (!body) return;
+  body.classList.remove('loaded');
+  body.innerHTML = sectionSkeletonHtml();
+  loadSection(S.section);
+}
+
 async function loadSection(id) {
+  const course = S.course, isArchive = S.isArchive;
+  try { await openSection(id); }
+  catch (error) {
+    console.error('Tab:', error);
+    const body = document.getElementById('section-body');
+    if (!body || S.course !== course || S.isArchive !== isArchive || S.section !== id) return;
+    // Only where nothing was drawn: a tab already up stays.
+    if (!body.children.length || body.querySelector(':scope > .skeleton-section, :scope > [inert]')) showLoadError(body, error);
+  }
+}
+
+async function openSection(id) {
   const sec = SECTIONS.find(s => s.id === id);
   if (!sec) return;
   updateDocTitle(false);
@@ -1754,9 +1843,13 @@ async function loadSection(id) {
   if (id === 'info') { await loadMetadataSettings(); return; }
   if (id === 'grading') { await loadGradingSettings(); return; }
   if (id === 'links') { await loadLinksSection(sec); return; }
-  if (id === 'exams') { await loadExamsSection(); return; }
-  if (id === 'students') { await loadStudentsSection(); return; }
   const course = S.course, isArchive = S.isArchive;
+  if (id === 'exams' || id === 'students') {
+    await examsReady();
+    if (S.course !== course || S.isArchive !== isArchive || S.section !== id || !document.getElementById('section-body')) return; // moved on meanwhile
+    await (id === 'exams' ? loadExamsSection() : loadStudentsSection());
+    return;
+  }
   if (sec.proj) forgetClassList(); // group suggestions reread the Students tab
   // Modules and projects share one Order. The Modules view loads project header rows to show
   // them as draggable refs alongside modules (their content stays in the Projects tab), and
@@ -1767,7 +1860,7 @@ async function loadSection(id) {
     .in('type', fetchTypes).order('row_index');
   const body = document.getElementById('section-body');
   if (!body || S.course !== course || S.isArchive !== isArchive || S.section !== id) return;
-  if (error) { body.innerHTML = `<div class="empty-content">Error: ${x(error.message)}</div>`; return; }
+  if (error) { showLoadError(body, error); return; }
   for (const r of (data || [])) ROW_STORE[r.row_uid] = r;
   if (sec.hier) body.innerHTML = renderHier(data || []);
   else if (sec.proj) body.innerHTML = renderProjects(data || []);
@@ -1793,8 +1886,7 @@ async function loadLinksSection(sec) {
     sb.from('course_rows').select('*').eq('sheet_name', S.course).eq('is_archive', S.isArchive).in('type', sec.types).order('row_index'),
   ]);
   if (!body?.isConnected || S.course !== course || S.isArchive !== isArchive || S.section !== sec.id) return;
-  if (metaRes.error) { body.innerHTML = `<div class="empty-content">Error: ${x(metaRes.error.message)}</div>`; return; }
-  if (btnRes.error) { body.innerHTML = `<div class="empty-content">Error: ${x(btnRes.error.message)}</div>`; return; }
+  if (metaRes.error || btnRes.error) { showLoadError(body, metaRes.error || btnRes.error); return; }
 
   const metaMap = {};
   for (const r of (metaRes.data || [])) { ROW_STORE[r.row_uid] = r; if (isKnownMetaKey(r.b)) metaMap[r.b] = r; }
@@ -1880,11 +1972,11 @@ async function loadGradingSettings() {
   // Which entries exams count as: those whose exam grades are visible are Done and locked.
   const [{ data, error }, examLinks] = await Promise.all([
     sb.from('course_rows').select('*').eq('sheet_name', S.course).eq('is_archive', S.isArchive).eq('type', 'metadata').order('row_index'),
-    typeof examGradingLinks === 'function' ? examGradingLinks(course, isArchive) : [],
+    examsReady().then(() => examGradingLinks(course, isArchive)),
   ]);
   const body = document.getElementById('section-body');
   if (!body || S.course !== course || S.isArchive !== isArchive || S.section !== 'grading') return;
-  if (error) { body.innerHTML = `<div class="empty-content">Error: ${x(error.message)}</div>`; return; }
+  if (error) { showLoadError(body, error); return; }
 
   const metaMap = {};
   for (const r of (data || [])) { ROW_STORE[r.row_uid] = r; if (isKnownMetaKey(r.b)) metaMap[r.b] = r; }
@@ -1914,7 +2006,7 @@ function weightsGroupHtml(metaMap) {
 
 // Entries whose exam grades are out are Done and locked; the rest drag.
 function finishWeightsGroup(examLinks) {
-  if (typeof applyGradingLocks === 'function') applyGradingLocks(examLinks || []);
+  applyGradingLocks(examLinks);
   initDnD(GRADING_SECTION);
 }
 
@@ -1994,7 +2086,7 @@ async function saveGradingSettings({ quiet = false } = {}) {
 
   const { error } = await saveCourseRows(toUpsert, toDelete);
   if (error) { toast('Save failed: ' + error.message, 'err'); resetBtn(); return false; }
-  if (typeof followGradingKeys === 'function') await followGradingKeys(S.course, S.isArchive, keyMap);
+  await followGradingKeys(S.course, S.isArchive, keyMap);
 
   resetBtn();
   if (quiet) return true;
@@ -2017,11 +2109,11 @@ async function loadMetadataSettings() {
   // With the weights: which entries exams count as (those whose grades are out are locked).
   const [{ data, error }, examLinks] = await Promise.all([
     sb.from('course_rows').select('*').eq('sheet_name', S.course).eq('is_archive', S.isArchive).eq('type', 'metadata').order('row_index'),
-    typeof examGradingLinks === 'function' ? examGradingLinks(course, isArchive) : [],
+    examsReady().then(() => examGradingLinks(course, isArchive)),
   ]);
   const body = document.getElementById('section-body');
   if (!body || S.course !== course || S.isArchive !== isArchive || S.section !== 'info') return;
-  if (error) { body.innerHTML = `<div class="empty-content">Error: ${x(error.message)}</div>`; return; }
+  if (error) { showLoadError(body, error); return; }
 
   const metaMap = {}, extras = [];
   for (const r of (data || [])) {
@@ -5443,12 +5535,14 @@ async function takenCourseNames(isArchive) {
 // Move content, assignments and professor ownership in one database transaction. The
 // course's exams, class list and submissions follow right after (js/course-exams.js).
 async function moveCourse(oldName, newName, fromArchive) {
+  // Before anything moves: without that script the exams would be left behind.
+  try { await examsReady(); } catch (error) { return error; }
   const { error } = await sb.rpc('teaching_move_course', {
     p_name: oldName, p_new_name: newName, p_from_archive: fromArchive
   });
   if (!error) {
     await refreshTeachingAccess();
-    if (typeof followExamMove === 'function') await followExamMove(oldName, fromArchive, newName);
+    await followExamMove(oldName, fromArchive, newName);
   }
   return error || null;
 }
@@ -5510,9 +5604,10 @@ async function deleteCourse(n, a) {
   const kept = window.Bin?.ready;
   if (!await confirmDialog(kept ? 'It can be restored from the sidebar\'s Deleted courses for 30 days, except the files students uploaded.' : 'This CANNOT be undone.',
     { title: kept ? `Delete "${n}" and all its data?` : `Permanently delete ALL data for "${n}"?`, okLabel: 'Delete Everything', danger: true })) return;
+  try { await examsReady(); } catch (error) { toast('Failed: ' + error.message, 'err'); return; } // its exams go too
   const { error } = await sb.rpc('teaching_delete_course', { p_name: n, p_archive: a });
   if (error) { toast('Failed: ' + error.message, 'err'); return; }
-  if (typeof followExamDelete === 'function') await followExamDelete(n, a);
+  await followExamDelete(n, a);
   toast(`"${n}" deleted`, 'ok'); S.course = null; clearMain();
   try { await refreshTeachingAccess(); } catch { } // Its assignments were deleted too.
   await loadSidebar();
