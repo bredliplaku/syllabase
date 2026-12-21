@@ -3021,8 +3021,19 @@ button.gq-jump[data-status]:not([data-status="ungraded"]) {
     white-space: pre;
 }
 
-.classlist-table td:nth-child(3) {
+/* The name in full, the student ID under it; a long note wraps. */
+.data-table.classlist-table td:first-child {
     font-weight: 500;
+    white-space: normal;
+}
+
+.classlist-table td .gb-sub {
+    font-weight: 400;
+}
+
+.classlist-table .badge.exam-badge-note {
+    max-width: 12em;
+    white-space: normal;
 }
 
 /* The Students table: select rows, then Edit or Delete from the toolbar. */
@@ -3197,6 +3208,17 @@ button.gq-jump[data-status]:not([data-status="ungraded"]) {
 .paste-summary {
     margin: 0;
     font-size: 0.88em;
+}
+
+/* On the class list but not in the one pasted (they may have left): first in the table, each
+   with its Remove. */
+.classlist-table tr.is-missing td {
+    background: color-mix(in srgb, var(--exam-badge-warning-bg) 35%, transparent);
+}
+
+label.exam-inline-check.paste-out {
+    margin: 0 0 0 10px;
+    vertical-align: middle;
 }
 
 .paste-skipped summary {
@@ -3600,6 +3622,10 @@ button.roster-bulk-clear {
     background: var(--exam-card);
     box-shadow: none;
     color: var(--exam-muted);
+}
+
+button.roster-bulk-clear[hidden] {
+    display: none;
 }
 
 button.roster-bulk-clear:hover {
@@ -4378,7 +4404,7 @@ button.th-sort {
 
 button.th-sort :is(i, svg) {
     font-size: 0.95em;
-    opacity: 0;
+    opacity: 0.3;
     transition: opacity 0.15s ease;
 }
 
@@ -4395,6 +4421,148 @@ button.th-sort.is-on :is(i, svg) {
 
 button.th-sort.is-on {
     color: var(--primary-text, var(--primary-color));
+}
+
+/* ── Filtering by a column's head ── */
+/* The funnel beside a column's name, filled in when it filters. */
+button.th-filter {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    margin: -5px 0 -5px 2px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    box-shadow: none;
+    color: inherit;
+    font-size: 0.95em;
+    vertical-align: middle;
+    cursor: pointer;
+}
+
+button.th-filter :is(i, svg) {
+    opacity: 0.35;
+}
+
+button.th-filter:is(:hover, :focus-visible, [aria-expanded="true"]) {
+    background: var(--exam-chip-bg);
+    box-shadow: none;
+    filter: none;
+    color: var(--primary-text, var(--primary-color));
+}
+
+button.th-filter:is(:hover, :focus-visible, [aria-expanded="true"], .is-on) :is(i, svg) {
+    opacity: 1;
+}
+
+button.th-filter.is-on {
+    background: var(--exam-selected-bg);
+    color: var(--primary-text, var(--primary-color));
+}
+
+/* "12 of 60": how many show, beside the name. */
+.th-count {
+    margin-left: 6px;
+    color: var(--exam-muted);
+    font-weight: 500;
+    letter-spacing: normal;
+    text-transform: none;
+}
+
+/* What a column has, to tick (js/course-exams.js, openFilter). */
+.col-filter {
+    position: fixed;
+    z-index: 3400;
+    box-sizing: border-box;
+    min-width: 200px;
+    max-width: min(320px, calc(100vw - 16px));
+    max-height: min(420px, calc(100vh - 16px));
+    overflow-y: auto;
+    padding: 8px;
+    border: 1px solid var(--exam-border);
+    border-radius: 14px;
+    background: var(--exam-card);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+    color: var(--exam-text);
+    font-size: 0.875rem;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+.col-filter fieldset {
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.col-filter fieldset + fieldset {
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px solid var(--exam-border-soft);
+}
+
+.col-filter legend {
+    float: left;
+    width: 100%;
+    padding: 4px 8px;
+    color: var(--exam-label);
+    font-size: 0.8em;
+    font-weight: 700;
+}
+
+.col-filter label {
+    display: grid;
+    clear: both;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    padding: 6px 8px;
+    border-radius: 8px;
+    font-size: 1em;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.col-filter label:is(:hover, :focus-within) {
+    background: var(--exam-row-hover);
+}
+
+.col-filter label.is-empty {
+    color: var(--exam-muted);
+}
+
+.col-filter label input {
+    margin: 0;
+    accent-color: var(--primary-color);
+}
+
+.col-filter label span {
+    overflow-wrap: anywhere;
+}
+
+.col-filter label small {
+    color: var(--exam-muted);
+    font-size: 0.9em;
+    font-variant-numeric: tabular-nums;
+}
+
+.col-filter .exam-link-btn {
+    margin: 6px 8px 2px;
+}
+
+.col-filter-none {
+    margin: 4px 8px;
+    color: var(--exam-muted);
+}
+
+/* View only (teaching assistants): the lists can still be sorted and filtered. */
+.permission-locked :is(button.th-sort, button.th-filter, [data-clear-filters]):not(:disabled) {
+    pointer-events: auto;
+    cursor: pointer;
 }
 
 .gradebook th.gb-exam,
@@ -9445,19 +9613,18 @@ textarea.group-paste-text {
     display: none;
 }
 
-.group-paste-names {
+.group-paste-table {
     flex: 1 1 100%;
-    color: var(--exam-muted);
-    font-size: 0.88em;
-    line-height: 1.5;
+    max-height: 46vh;
+    overflow: auto;
 }
 
-.group-paste-unknown {
-    flex: 1 1 100%;
+.data-table td > .group-dot {
+    margin-right: 6px;
+}
+
+.student-toolbar .st-code-groups {
     margin: 0;
-    color: var(--exam-warning-text, var(--exam-badge-warning));
-    font-size: 0.88em;
-    overflow-wrap: anywhere;
 }
 
 /* The views' switch is two parts again: Questions and Grades (Statistics is in the grades'
@@ -9789,9 +9956,26 @@ textarea.group-paste-text {
     }
 }
 
-/* An exam column's name stays clear of the open button in the head's corner. */
+/* An exam column's name stays clear of the open button in the head's corner, and its weight of
+   the funnel under it. */
 .gradebook th.gb-exam button.th-sort {
     padding-left: 22px;
+}
+
+.gradebook th.gb-exam button.th-filter {
+    position: absolute;
+    bottom: 6px;
+    left: 4px;
+    margin: 0;
+}
+
+/* Which way it is sorted shows between the two; the arrow is not needed before. */
+.gradebook :is(th.gb-exam, th.gb-total) button.th-sort:not(.is-on, :hover) :is(i, svg) {
+    opacity: 0;
+}
+
+.gradebook th.gb-exam button.th-sort :is(i, svg) {
+    left: 28px;
 }
 
 

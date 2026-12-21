@@ -4728,6 +4728,7 @@ Figures:
     const again = EX.examId === examId && EX.view === 'submissions' && !!body.querySelector('#roster-rows');
     if (!again) {
       Object.assign(EX, { subFilter: 'all', subQuery: '', subSort: null, subGroup: '' });
+      FILTERED.roster.clear();
       _rosterSel.clear();
       body.innerHTML = loadingHtml(exam, 'grades', 'Loading the submissions…');
     } else {
@@ -4773,7 +4774,7 @@ Figures:
     let tick = 0;
     _rosterWatch = setInterval(async () => {
       if (S.section !== 'exams' || EX.view !== 'submissions' || EX.examId !== exam.id || !live()) { clearInterval(_rosterWatch); return; }
-      if (document.hidden || document.querySelector('.row-menu-list:not([hidden]), .modal-overlay.open') || document.activeElement?.matches('#roster-rows input')) return;
+      if (document.hidden || document.querySelector('.row-menu-list:not([hidden]), .col-filter, .modal-overlay.open') || document.activeElement?.matches('#roster-rows input')) return;
       const all = ++tick % 3 === 0;
       try {
         const [subs, attempts] = await Promise.all([all ? rpc('exam_submissions', { p_exam_id: exam.id }) : EX.submissions, rpc('exam_attempts', { p_exam_id: exam.id }).catch(() => EX.attempts)]);
@@ -4852,11 +4853,13 @@ Figures:
   const rosterFilters = exam => (paperExam(exam) ? PAPER_FILTERS : ROSTER_FILTERS);
   const rosterText = r => [r.code, r.student?.full_name, r.student?.student_no, r.student?.email, r.student?.note].filter(Boolean).join(' ').toLowerCase();
 
-  function visibleRows(exam, rows = rosterOf(exam)) {
+  // Those that the filters above the list, the group and the search leave.
+  function listedRows(exam, rows = rosterOf(exam)) {
     const test = (rosterFilters(exam).find(f => f[0] === EX.subFilter) || rosterFilters(exam)[0])[2];
-    const query = EX.subQuery;
-    return sortRows(rows.filter(r => test(r) && inChosenGroup(exam, r) && (!query || rosterText(r).includes(query))), EX.subSort, ROSTER_SORTS);
+    return rows.filter(r => test(r) && inChosenGroup(exam, r) && searchFinds(rosterText(r), EX.subQuery));
   }
+  // Then the filters in the heads, sorted.
+  const visibleRows = (exam, rows = rosterOf(exam)) => sortRows(listedRows(exam, rows).filter(r => FILTERED.roster.test(r)), EX.subSort, ROSTER_SORTS);
 
   // Sorting by a column's header (again: the other way; # goes back to the list's order). Empty
   // values stay last either way; ties keep the list's order. Previous and Next follow it.
@@ -4865,21 +4868,274 @@ Figures:
     name: r => (r.code || r.student?.full_name || r.student?.email || '').toLowerCase(),
     submitted: r => (r.sub && r.sub.source !== 'manual' && r.sub.submitted_at ? Date.parse(r.sub.submitted_at) : null),
     grade: r => gradeShare(r.sub?.grades),
+    integrity: r => { const rec = recordOf(examById(EX.examId), r); return rec ? leavesOf(rec.a, rec.review).seconds : null; },
   };
   function sortRows(list, sort, keys) {
     const value = sort && keys[sort.key];
     if (!value) return list;
     return list.map((item, i) => [item, value(item), i]).sort(([, a, i], [, b, j]) => {
       if (a == null || b == null) return a == null && b == null ? i - j : a == null ? 1 : -1;
-      return (typeof a === 'string' ? a.localeCompare(b) : a - b) * sort.dir || i - j;
+      return (typeof a === 'string' ? a.localeCompare(b, undefined, { numeric: true }) : a - b) * sort.dir || i - j;
     }).map(([item]) => item);
   }
   const nextSort = (sort, key) => (!key ? null : sort?.key === key ? { key, dir: -sort.dir } : { key, dir: key === 'name' ? 1 : -1 });
-  function sortHeadHtml(attr, key, label, sort) {
+  function sortHeadHtml(attr, key, label, sort, title = 'Sort') {
     const on = sort?.key === key;
-    return `<button type="button" class="th-sort${on ? ' is-on' : ''}" ${attr}="${x(key)}" title="Sort">${label}<i class="fa-solid ${on ? (sort.dir > 0 ? 'fa-arrow-up-short-wide' : 'fa-arrow-down-wide-short') : 'fa-sort'}" aria-hidden="true"></i></button>`;
+    return `<button type="button" class="th-sort${on ? ' is-on' : ''}" ${attr}="${x(key)}" title="${x(title)}">${label}<i class="fa-solid ${on ? (sort.dir > 0 ? 'fa-arrow-up-short-wide' : 'fa-arrow-down-wide-short') : 'fa-sort'}" aria-hidden="true"></i></button>`;
   }
   const ariaSort = (sort, key) => (sort?.key === key ? ` aria-sort="${sort.dir > 0 ? 'ascending' : 'descending'}"` : '');
+
+  // The searches: every word typed, in any order, capitals and accents aside ("mehilli iris"
+  // finds Iris Mëhilli).
+  const foldText = v => String(v ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  function searchFinds(text, query) {
+    const words = foldText(query).split(/\s+/).filter(Boolean);
+    if (!words.length) return true;
+    const folded = foldText(text);
+    return words.every(w => folded.includes(w));
+  }
+
+  // ── Filters in the tables' heads ──
+  // A funnel beside a column's name opens what that column has, with how many rows each: ticked,
+  // only those show (several in one list: any of them; in two lists: both). A table gives its
+  // lists by column ({ id, label, order, blank: how an empty value reads }), a row's values in a
+  // list, its rows before these filters, and how it redraws.
+  function headFilters({ lists, values, rows, redraw }) {
+    const chosen = new Map(); // a list's id → the values ticked ('' for the empty one)
+    const valuesOf = (id, row) => {
+      const found = [values(id, row)].flat().map(v => String(v ?? '').trim()).filter(Boolean);
+      return found.length ? found : [''];
+    };
+    return {
+      chosen, lists, rows, redraw, valuesOf,
+      on: col => (col == null ? chosen.size > 0 : lists(col).some(l => chosen.has(l.id))),
+      test: (row, except = null) => [...chosen].every(([id, set]) => id === except || valuesOf(id, row).some(v => set.has(v))),
+      toggle(id, value, on) {
+        const set = chosen.get(id) || new Set();
+        if (on) set.add(value); else set.delete(value);
+        if (set.size) chosen.set(id, set); else chosen.delete(id);
+      },
+      clear: col => (col == null ? chosen.clear() : lists(col).forEach(l => chosen.delete(l.id))),
+    };
+  }
+  const FILTERED = {}; // The lists that draw their own rows: students, roster, stats
+  function filtersOf(el) {
+    const table = el.closest('table');
+    return table?.tHead?.matches('[data-own-heads]') ? ownTable(table).filters : FILTERED[el.dataset.filterTable];
+  }
+  const filterHeadHtml = (table, col, label) => `<button type="button" class="th-filter${FILTERED[table]?.on(col) ? ' is-on' : ''}" data-col-filter="${x(col)}" data-filter-table="${table}"
+    aria-haspopup="dialog" aria-expanded="false" title="Filter" aria-label="Filter by ${x(label)}"><i class="fa-solid fa-filter" aria-hidden="true"></i></button>`;
+  const noMatchHtml = (table, text = 'Nobody matches the filters.') => `${text} <button type="button" class="exam-link-btn" data-clear-filters data-filter-table="${table}">Clear filters</button>`;
+  // After a filter changed: the rows again, and which funnels are on.
+  function applyFilters(filters) {
+    filters.redraw();
+    document.querySelectorAll('.th-filter').forEach(b => b.classList.toggle('is-on', !!filtersOf(b)?.on(b.dataset.colFilter)));
+  }
+
+  let _filterBox = null; // The one open: { box, button, filters, col }
+  function openFilter(button) {
+    const filters = filtersOf(button);
+    if (!filters) return;
+    const box = document.createElement('div');
+    box.className = 'col-filter';
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-label', button.getAttribute('aria-label') || 'Filter');
+    document.body.appendChild(box);
+    _filterBox = { box, button, filters, col: button.dataset.colFilter };
+    button.setAttribute('aria-expanded', 'true');
+    drawFilter();
+    box.addEventListener('change', e => {
+      const input = e.target.closest('input[data-filter-list]');
+      if (!input) return;
+      filters.toggle(input.dataset.filterList, input.value, input.checked);
+      applyFilters(filters);
+      drawFilter(input);
+    });
+    box.addEventListener('click', e => {
+      if (!e.target.closest('[data-filter-clear]')) return;
+      filters.clear(_filterBox.col);
+      applyFilters(filters);
+      closeFilter(true);
+    });
+    (box.querySelector('input:checked') || box.querySelector('input'))?.focus({ preventScroll: true });
+  }
+  // What the column has, counted among the rows that the other filters leave.
+  function drawFilter(focused = null) {
+    const { box, filters, col } = _filterBox;
+    const rows = filters.rows(), at = box.scrollTop;
+    const parts = filters.lists(col).map(list => {
+      const ticked = filters.chosen.get(list.id) || new Set();
+      const counts = new Map([...ticked].map(v => [v, 0]));
+      rows.forEach(r => filters.valuesOf(list.id, r).forEach(v => counts.set(v, (counts.get(v) || 0) + (filters.test(r, list.id) ? 1 : 0))));
+      const place = v => (v === '' ? 1e6 : list.order ? (list.order.indexOf(v) + 1 || 1e5) : 0);
+      const found = [...counts.keys()].sort((a, b) => place(a) - place(b) || a.localeCompare(b, undefined, { numeric: true }));
+      if (found.length < 2 && !ticked.size) return '';
+      return `<fieldset><legend>${x(list.label)}</legend>${found.map(v => `<label${counts.get(v) ? '' : ' class="is-empty"'}><input type="checkbox" data-filter-list="${x(list.id)}" value="${x(v)}" ${ticked.has(v) ? 'checked' : ''}>
+        <span>${x(v || list.blank || 'None')}</span><small>${NUMBER.format(counts.get(v))}</small></label>`).join('')}</fieldset>`;
+    }).join('');
+    box.innerHTML = `${parts || '<p class="col-filter-none">All the same here: nothing to filter by.</p>'}
+      ${filters.on(col) ? '<button type="button" class="exam-link-btn" data-filter-clear>Clear</button>' : ''}`;
+    if (focused) [...box.querySelectorAll('input')].find(i => i.dataset.filterList === focused.dataset.filterList && i.value === focused.value)?.focus({ preventScroll: true });
+    placeFilter();
+    box.scrollTop = at;
+  }
+  // Under its funnel, wherever that is now (fewer rows can move it), and within the window.
+  function placeFilter() {
+    if (!_filterBox) return;
+    const { box, button } = _filterBox;
+    if (!button.isConnected || !button.getClientRects().length) return closeFilter();
+    const r = button.getBoundingClientRect(), width = box.offsetWidth, height = box.offsetHeight;
+    box.style.left = `${Math.max(8, Math.min(r.left - 10, innerWidth - width - 8))}px`;
+    box.style.top = `${Math.max(8, r.bottom + 6 + height > innerHeight - 8 && r.top - 6 - height > 8 ? r.top - 6 - height : Math.min(r.bottom + 6, innerHeight - height - 8))}px`;
+  }
+  function closeFilter(refocus = false) {
+    if (!_filterBox) return;
+    const { box, button } = _filterBox;
+    _filterBox = null;
+    box.remove();
+    button.setAttribute('aria-expanded', 'false');
+    if (refocus && button.isConnected) button.focus({ preventScroll: true });
+  }
+  document.addEventListener('pointerdown', e => {
+    if (_filterBox && !_filterBox.box.contains(e.target) && !_filterBox.button.contains(e.target)) closeFilter();
+  }, true);
+  document.addEventListener('focusin', e => {
+    if (_filterBox && !_filterBox.box.contains(e.target) && !_filterBox.button.contains(e.target)) closeFilter();
+  });
+  // Escape closes the list only, not the dialog under it; the arrows go through it.
+  document.addEventListener('keydown', e => {
+    if (!_filterBox) return;
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); return closeFilter(true); }
+    if (!/^Arrow(Up|Down)$/.test(e.key) || !_filterBox.box.contains(e.target)) return;
+    e.preventDefault();
+    const stops = [..._filterBox.box.querySelectorAll('input, button')];
+    stops[(stops.indexOf(e.target) + (e.key === 'ArrowDown' ? 1 : -1) + stops.length) % stops.length]?.focus();
+  }, true);
+  window.addEventListener('resize', placeFilter, { passive: true });
+  document.addEventListener('scroll', e => { if (_filterBox && !_filterBox.box.contains(e.target)) placeFilter(); }, { passive: true, capture: true });
+  document.addEventListener('click', e => {
+    const funnel = e.target.closest('.th-filter');
+    if (funnel) {
+      const again = _filterBox?.button === funnel;
+      closeFilter(again);
+      if (!again) openFilter(funnel);
+      return;
+    }
+    const clear = e.target.closest('[data-clear-filters]');
+    if (clear) {
+      const filters = filtersOf(clear);
+      filters?.clear();
+      if (filters) applyFilters(filters);
+      return;
+    }
+    const sort = e.target.closest('[data-own-sort]');
+    if (sort) sortOwn(sort);
+  });
+
+  // ── Tables with all their rows on the page ──
+  // Their heads sort and filter the rows as they are: by the cells' text, or a cell's data-v (a
+  // number, a time; empty: last) and data-f (what it is filtered by, "|" between several). A head
+  // sorts, again the other way, a third time back to the order given. Columns: a label, or
+  // { label, filter: true, blank }; { label: '', hidden } for a column of buttons.
+  function ownHeadsHtml(columns, count = 2) {
+    return `<thead data-own-heads><tr>${columns.map((c, i) => {
+      const { label, filter = false, blank = '', hidden = '' } = typeof c === 'string' ? { label: c } : c;
+      return `<th data-label="${x(label)}" data-blank="${x(blank)}">${hidden ? `<span class="sr-only">${x(hidden)}</span>`
+        : count > 1 ? sortHeadHtml('data-own-sort', String(i), x(label), null) + (filter ? filterHeadHtml('', String(i), label) : '') : x(label)}</th>`;
+    }).join('')}</tr></thead>`;
+  }
+  // A table's sort and filters, from the first time a head is used.
+  function ownTable(table) {
+    if (table._own) return table._own;
+    const heads = [...table.tHead.rows[0].cells], rows = [...table.tBodies[0].rows];
+    const filters = headFilters({
+      lists: col => [{ id: col, label: heads[col].dataset.label, blank: heads[col].dataset.blank }],
+      values: (id, tr) => { const c = tr.cells[id]; return c?.dataset.f != null ? c.dataset.f.split('|') : c?.textContent; },
+      rows: () => rows, redraw: () => showOwn(table),
+    });
+    return (table._own = { rows, filters, sort: null });
+  }
+  function ownValue(cell) {
+    const v = cell?.dataset.v ?? cell?.textContent.trim().toLowerCase();
+    return v == null || v === '' ? null : cell.dataset.v != null && Number.isFinite(Number(v)) ? Number(v) : v;
+  }
+  function showOwn(table) {
+    const { rows, filters, sort } = ownTable(table);
+    const body = table.tBodies[0];
+    const shown = sortRows(rows.filter(tr => filters.test(tr)), sort, sort ? { [sort.key]: tr => ownValue(tr.cells[sort.key]) } : {});
+    const hidden = rows.filter(tr => !filters.test(tr));
+    hidden.forEach(tr => { tr.hidden = true; });
+    shown.forEach(tr => { tr.hidden = false; });
+    body.querySelector('.table-none')?.remove();
+    body.append(...hidden, ...shown); // the last row on screen is the table's last
+    if (!shown.length) body.insertAdjacentHTML('beforeend', `<tr class="table-none"><td class="table-message" colspan="${table.tHead.rows[0].cells.length}">${noMatchHtml('', 'Nothing matches the filters.')}</td></tr>`);
+  }
+  function sortOwn(button) {
+    const table = button.closest('table'), own = ownTable(table), key = button.dataset.ownSort;
+    own.sort = own.sort?.key !== key ? { key, dir: 1 } : own.sort.dir > 0 ? { key, dir: -1 } : null;
+    drawOwnHeads(table);
+    table.querySelector(`[data-own-sort="${key}"]`)?.focus({ preventScroll: true });
+    showOwn(table);
+  }
+  function drawOwnHeads(table) {
+    const { sort } = ownTable(table);
+    [...table.tHead.rows[0].cells].forEach((th, i) => {
+      const btn = th.querySelector('[data-own-sort]');
+      if (!btn) return;
+      btn.outerHTML = sortHeadHtml('data-own-sort', String(i), x(th.dataset.label), sort);
+      if (sort?.key === String(i)) th.setAttribute('aria-sort', sort.dir > 0 ? 'ascending' : 'descending');
+      else th.removeAttribute('aria-sort');
+    });
+  }
+  // Drawn again after a change (a leave dismissed): each table sorted and filtered as it was.
+  const ownTablesIn = box => [...box.querySelectorAll('thead[data-own-heads]')].map(head => head.closest('table'));
+  const ownViews = box => ownTablesIn(box).map(t => t._own && { sort: t._own.sort, chosen: [...t._own.filters.chosen] });
+  function restoreOwnViews(box, views) {
+    const tables = ownTablesIn(box);
+    if (tables.length !== views.length) return;
+    tables.forEach((table, i) => {
+      if (!views[i]) return;
+      const own = ownTable(table);
+      own.sort = views[i].sort;
+      views[i].chosen.forEach(([id, set]) => own.filters.chosen.set(id, set));
+      drawOwnHeads(table);
+      applyFilters(own.filters);
+    });
+  }
+
+  // A class-list note as its filter lists it: "R EX, Termination: 13 Jun 2026" is R EX and
+  // Termination; a note typed here, itself.
+  function noteValues(note) {
+    const text = String(note || '').trim();
+    const flags = text.match(/^((?:R|EX)(?:\s+(?:R|EX))*)(?:,\s*(.+))?$/);
+    return (flags ? [flags[1], flags[2]] : [text]).filter(Boolean).map(n => (/^termination:/i.test(n) ? 'Termination' : n.replace(/\|/g, '/')));
+  }
+
+  // What each column of the Grades list is filtered by.
+  const ROSTER_LISTS = {
+    name: [{ id: 'programme', label: 'Programme', blank: 'No programme' }, { id: 'note', label: 'Note', blank: 'No note' }],
+    submitted: [{ id: 'submitted', label: 'Submitted', order: ['On time', 'Late', 'Auto', 'From file', 'Taking it now', 'Started, not submitted', 'Handed back', 'Not submitted'] }],
+    grade: [{ id: 'grade', label: 'Grade', order: ['Graded', 'Partly graded', 'Not graded', 'No grade'] }],
+    integrity: [{ id: 'integrity', label: 'Integrity', blank: 'Nothing noted' }],
+  };
+  const ROSTER_VALUES = {
+    programme: r => r.student?.programme,
+    note: r => noteValues(r.student?.note),
+    submitted: r => {
+      const s = r.sub;
+      if (s && s.source !== 'manual') return [s.late ? 'Late' : 'On time', s.auto_submitted && 'Auto', s.source === 'imported' && 'From file'].filter(Boolean);
+      if (!s && r.attempt?.returned && (r.state === 'taking' || r.state === 'started')) return 'Handed back';
+      return !s && r.state === 'taking' ? 'Taking it now' : !s && r.state === 'started' ? 'Started, not submitted' : 'Not submitted';
+    },
+    grade: r => (!r.sub ? 'No grade' : !Number.isFinite(parseFloat(r.sub.grades?.totalScore)) ? 'Not graded' : r.sub.status === 'graded' ? 'Graded' : 'Partly graded'),
+    integrity: r => integrityKinds(examById(EX.examId), r),
+  };
+  FILTERED.roster = headFilters({
+    lists: col => ROSTER_LISTS[col] || [],
+    values: (id, r) => ROSTER_VALUES[id](r),
+    rows: () => listedRows(examById(EX.examId)),
+    redraw: () => renderRosterRows(examById(EX.examId)),
+  });
 
   function renderSubmissions(body, exam) {
     const anonymous = signInOf(exam) === 'anonymous';
@@ -4988,10 +5244,11 @@ Figures:
     const sort = EX.subSort, paper = paperExam(exam);
     return `<tr><th class="select-cell"><input type="checkbox" id="roster-check-all" aria-label="Select everyone shown"></th>
             <th class="roster-n">${sortHeadHtml('data-roster-sort', '', '#', null)}</th>
-            <th${ariaSort(sort, 'name')}>${sortHeadHtml('data-roster-sort', 'name', signInOf(exam) === 'anonymous' ? 'Exam Code' : 'Student', sort)}</th>
-            ${paper ? `<th${ariaSort(sort, 'grade')}>${sortHeadHtml('data-roster-sort', 'grade', `Grade <span class="exam-muted">/ ${x(fmt(exam.base))}</span>`, sort)}</th>`
-              : `<th${ariaSort(sort, 'submitted')}>${sortHeadHtml('data-roster-sort', 'submitted', 'Submitted', sort)}</th>
-                 <th${ariaSort(sort, 'grade')}>${sortHeadHtml('data-roster-sort', 'grade', 'Grade', sort)}</th><th>Integrity</th>`}
+            <th${ariaSort(sort, 'name')}>${sortHeadHtml('data-roster-sort', 'name', signInOf(exam) === 'anonymous' ? 'Exam Code' : 'Student', sort)}${signInOf(exam) === 'anonymous' ? '' : filterHeadHtml('roster', 'name', 'programme or note')}<span class="th-count" id="roster-shown" aria-live="polite"></span></th>
+            ${paper ? `<th${ariaSort(sort, 'grade')}>${sortHeadHtml('data-roster-sort', 'grade', `Grade <span class="exam-muted">/ ${x(fmt(exam.base))}</span>`, sort)}${filterHeadHtml('roster', 'grade', 'grade')}</th>`
+              : `<th${ariaSort(sort, 'submitted')}>${sortHeadHtml('data-roster-sort', 'submitted', 'Submitted', sort)}${filterHeadHtml('roster', 'submitted', 'submitted')}</th>
+                 <th${ariaSort(sort, 'grade')}>${sortHeadHtml('data-roster-sort', 'grade', 'Grade', sort)}${filterHeadHtml('roster', 'grade', 'grade')}</th>
+                 <th${ariaSort(sort, 'integrity')}>${sortHeadHtml('data-roster-sort', 'integrity', 'Integrity', sort, 'Sort by the time away')}${filterHeadHtml('roster', 'integrity', 'integrity')}</th>`}
             <th><span class="sr-only">Actions</span></th></tr>`;
   }
 
@@ -5001,8 +5258,10 @@ Figures:
     const shown = visibleRows(exam, rows);
     const columns = paperExam(exam) ? 5 : 7;
     tbody.innerHTML = shown.length ? shown.map(r => rosterRowHtml(exam, r, classIp)).join('')
-      : `<tr><td colspan="${columns}" class="table-message">${rows.length ? 'Nobody here.' : signInOf(exam) === 'anonymous'
+      : `<tr><td colspan="${columns}" class="table-message">${rows.length ? FILTERED.roster.on() ? noMatchHtml('roster') : 'Nobody here.' : signInOf(exam) === 'anonymous'
         ? 'No exam codes yet: add them on the Students tab.' : 'No students yet: add the class list on the Students tab.'}</td></tr>`;
+    const count = document.getElementById('roster-shown');
+    if (count) count.textContent = shown.length < rows.length ? `${NUMBER.format(shown.length)} of ${NUMBER.format(rows.length)}` : '';
     updateRosterSelection(exam, rows);
     if (EX.focusRow) {
       const tr = tbody.querySelector(`tr[data-sub-id="${CSS.escape(EX.focusRow)}"]`);
@@ -5888,6 +6147,29 @@ Figures:
     return flags.join('');
   }
 
+  // The same, as the Integrity column's filter lists it: what kinds of things there are.
+  function integrityKinds(exam, r) {
+    const s = r.sub, rec = recordOf(exam, r), kinds = [];
+    if (rec) {
+      const { a, review } = rec, left = leavesOf(a, review), n = kind => noteCount(a, kind);
+      if (left.count || a.away) kinds.push('Left the page');
+      else if (left.dismissed) kinds.push('Dismissed');
+      if (n('hidden') || n('program') || a.automated) kinds.push('A program');
+      if (n('clipboard') || n('paste')) kinds.push('Clipboard or pasting');
+      if (answerBurst(a, rec.questions)) kinds.push('Answers in a rush');
+      if (n('added')) kinds.push('Extension');
+      if ((a.screens && rec.live) || s?.fingerprint?.extendedScreen) kinds.push('Second screen');
+    }
+    if (s && s.source !== 'manual') {
+      const ips = ipsOf(s), classIp = classNetwork(EX.submissions);
+      if (classIp && ips.some(ip => ip !== classIp)) kinds.push('Other network');
+      if (devicesOf(s).length > 1) kinds.push('Several devices');
+      if (s.delivery?.by === 'server') kinds.push('Not on the page at the end');
+      else if (s.delivery?.last_online) kinds.push('Sent after being offline');
+    }
+    return kinds;
+  }
+
   // The record, in a dialog: the exam along a line, then each kind of thing recorded.
   let _recordKey = null;
   function showRecord(exam, row) {
@@ -5930,8 +6212,9 @@ Figures:
     const body = document.getElementById('exam-info-body');
     const shown = body?.closest('.modal-overlay.open') && _recordKey === row.key;
     if (!shown) return;
-    const top = body.scrollTop;
+    const top = body.scrollTop, views = ownViews(body);
     body.innerHTML = `<div class="formatted-content">${recordHtml(exam, recordOf(exam, row))}</div>`;
+    restoreOwnViews(body, views);
     body.scrollTop = top;
   }
 
@@ -5942,7 +6225,7 @@ Figures:
     const when = iso => (iso ? formatTime(iso) : '');
     const head = title => `<h4 class="exam-net-head">${title}</h4>`;
     const table = (columns, rows) => `<div class="data-table-container exam-net-table"><table class="data-table">
-      <thead><tr>${columns.map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+      ${ownHeadsHtml(columns, rows.length)}<tbody>${rows.join('')}</tbody></table></div>`;
     const more = kind => (noteCount(a, kind) > notesOf(a, kind).length ? `<p class="form-hint">Only the first ${notesOf(a, kind).length} of ${noteCount(a, kind)} are listed.</p>` : '');
     const kept = n => `${x(n.text || '')}${n.length > (n.text || '').length ? `<span class="exam-muted"> … (${NUMBER.format(n.length)} characters)</span>` : ''}`;
     const parts = [];
@@ -5959,7 +6242,7 @@ Figures:
       unavailable: 'This browser cannot check the clipboard (only Chrome and Edge can).' }[a.clipboard] || '';
     if (clips.length || a.clipboard === 'refused') {
       parts.push(`${head('Clipboard and pasting')}${clipState ? `<p>${clipState}</p>` : ''}
-        ${clips.length ? table(['At', 'What', 'The text'], clips.map(n => `<tr><td>${x(when(n.at))}</td>
+        ${clips.length ? table(['At', { label: 'What', filter: true }, 'The text'], clips.map(n => `<tr><td data-v="${x(String(Date.parse(n.at) || ''))}">${x(when(n.at))}</td>
           <td>${n.kind === 'paste' ? `Pasted into ${x(questionOf(n))}: not copied in the exam` : n.image ? 'An image appeared in the clipboard (a screenshot)' : 'Text from outside appeared in the clipboard'}</td>
           <td class="rec-text">${n.image ? '' : kept(n)}</td></tr>`)) : ''}${more('clipboard')}${more('paste')}`);
     }
@@ -5971,7 +6254,7 @@ Figures:
       parts.push(`${head('A program answering')}
         ${a.automated ? '<p>The browser was driven by a program (automation).</p>' : ''}
         ${programs.length ? `<p class="form-hint">Each question holds an option or an answer that people cannot see: only a program reading the page finds it.</p>
-        ${table(['At', 'What', 'Where'], programs.map(n => `<tr><td>${x(when(n.at))}</td><td>${x(HOW[n.how] || n.how || '')}</td><td>${x(questionOf(n))}</td></tr>`))}` : ''}${more('hidden')}${more('program')}`);
+        ${table(['At', { label: 'What', filter: true }, { label: 'Where', filter: true }], programs.map(n => `<tr><td data-v="${x(String(Date.parse(n.at) || ''))}">${x(when(n.at))}</td><td>${x(HOW[n.how] || n.how || '')}</td><td>${x(questionOf(n))}</td></tr>`))}` : ''}${more('hidden')}${more('program')}`);
     }
 
     const added = notesOf(a, 'added');
@@ -5997,8 +6280,9 @@ Figures:
       const counted = !l.brief && !l.allowed, off = counted && left.off.has(l.from);
       const clues = leaveClues(l, a, numbers);
       if (clues.length) anyClues = true;
-      return `<tr${!counted || off ? ' class="exam-muted"' : ''}><td>${x(l.from ? formatTime(new Date(Date.parse(l.from) + clock).toISOString()) : '')}</td><td>${x(formatSeconds(l.seconds))}</td>
-        <td>${x(LEAVE_HOW[l.how] || l.how || '')}${note(l, off)}${clues.length ? `<ul class="rec-clues">${clues.map(c => `<li>${x(c)}</li>`).join('')}</ul>` : ''}</td>
+      const how = [LEAVE_HOW[l.how] || l.how, off ? 'Dismissed' : counted ? '' : 'Not counted'].filter(Boolean).join('|');
+      return `<tr${!counted || off ? ' class="exam-muted"' : ''}><td data-v="${x(String(Date.parse(l.from) || ''))}">${x(l.from ? formatTime(new Date(Date.parse(l.from) + clock).toISOString()) : '')}</td><td data-v="${Number(l.seconds) || 0}">${x(formatSeconds(l.seconds))}</td>
+        <td data-f="${x(how)}">${x(LEAVE_HOW[l.how] || l.how || '')}${note(l, off)}${clues.length ? `<ul class="rec-clues">${clues.map(c => `<li>${x(c)}</li>`).join('')}</ul>` : ''}</td>
         ${may ? `<td class="rec-act">${counted && l.from ? `<button type="button" class="btn-sm btn-secondary" data-leave="${x(l.from)}" data-dismiss="${off ? 0 : 1}" title="${off ? 'Count it again' : 'Accidental: do not count it'}">${off ? 'Count again' : 'Dismiss'}</button>` : ''}</td>` : ''}</tr>`;
     }).join('');
     const listed = (a.leaves || []).length - brief - allowed.length;
@@ -6007,7 +6291,7 @@ Figures:
       ${left.dismissed ? `<p><strong>${left.dismissed} dismissed</strong> as accidental: not counted.</p>` : ''}${awayNow}
       ${brief ? `<p><strong>${brief} short interruption${brief === 1 ? '' : 's'}</strong>: under 5 seconds, the page still in sight (a pop-up, a click outside). Not counted (the first 3).</p>` : ''}
       ${allowed.length ? `<p><strong>Away from the file uploads page ${allowed.length === 1 ? 'once' : `${allowed.length} times`}</strong>, ${x(formatSeconds(allowedSeconds))} in all: allowed there. Not counted.</p>` : ''}
-      <div class="data-table-container exam-net-table"><table class="data-table"><thead><tr><th>Left at</th><th>Away for</th><th>How</th>${may ? '<th><span class="sr-only">Dismiss</span></th>' : ''}</tr></thead><tbody>${rows}</tbody></table></div>
+      <div class="data-table-container exam-net-table"><table class="data-table">${ownHeadsHtml(['Left at', 'Away for', { label: 'How', filter: true }, ...(may ? [{ label: '', hidden: 'Dismiss' }] : [])], (a.leaves || []).length)}<tbody>${rows}</tbody></table></div>
       ${anyClues ? '<p class="form-hint">No web page is told which program or site a student went to. Under each time: what the exam page saw just before and after.</p>' : ''}
       ${listed < a.count ? `<p class="form-hint">Only the first ${a.leaves.length} are listed.</p>` : ''}${noFullscreen}`;
   }
@@ -6109,8 +6393,8 @@ Figures:
         <td><strong>${x(n.ip || 'Unknown')}</strong>${n.ip && classIp ? (n.ip === classIp ? ' <span class="badge exam-badge-graded">Class network</span>' : ' <span class="badge exam-badge-late">Other network</span>') : ''}</td>
         <td class="exam-net-place exam-muted" data-ip="${x(n.ip || '')}">${n.ip ? 'Looking up…' : ''}</td>
         <td>${x(describeAgent(n.agent))}</td>
-        <td>${n.first ? `${x(formatTime(n.first))} to ${x(formatTime(n.last))}` : ''}</td>
-        <td>${x(String(n.calls || 1))}</td></tr>`).join('');
+        <td data-v="${x(String(Date.parse(n.first) || ''))}">${n.first ? `${x(formatTime(n.first))} to ${x(formatTime(n.last))}` : ''}</td>
+        <td data-v="${Number(n.calls) || 1}">${x(String(n.calls || 1))}</td></tr>`).join('');
     const tz = f.timezone || (f.timezoneOffset != null ? `UTC${f.timezoneOffset > 0 ? '−' : '+'}${Math.abs(f.timezoneOffset) / 60}` : '');
     const facts = [
       ['Browser and system', [describeAgent(f.ua), f.uaPlatform && `reports ${f.uaPlatform}`].filter(Boolean).join(', ')],
@@ -6121,7 +6405,7 @@ Figures:
     showInfo(`Network and device: ${sub.student_name || sub.exam_code}`, `
       <p>${x(summary)}</p>
       <div class="data-table-container exam-net-table"><table class="data-table">
-        <thead><tr><th>Network (IP address)</th><th>Provider and place</th><th>Browser</th><th>Used</th><th>Check-ins</th></tr></thead>
+        ${ownHeadsHtml(['Network (IP address)', 'Provider and place', { label: 'Browser', filter: true }, 'Used', 'Check-ins'], net.length)}
         <tbody>${rows || '<tr><td colspan="5" class="table-message">Not recorded: submitted before networks were recorded.</td></tr>'}</tbody></table></div>
       ${sharing.length ? `<p class="exam-edit-warning"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><span>The same browser also took this exam for: ${x(sharing.join(', '))}. That is one computer, unless it was shared in turns.</span></p>` : ''}
       ${facts.length ? `<h4 class="exam-net-head">Device</h4><dl>${facts.map(([k, v]) => `<dt>${x(k)}</dt><dd>${x(String(v))}</dd>`).join('')}</dl>` : ''}
@@ -6300,14 +6584,25 @@ Figures:
 
   const STATS_SORTS = {
     average: st => (st.graded && st.max > 0 ? st.points / (st.graded * st.max) : null),
+    full: st => (st.graded ? st.full / st.graded : null),
     empty: st => st.empty,
   };
   function sortStats(key) {
-    const first = { average: 1, empty: -1 }[key];
+    const first = { average: 1, full: 1, empty: -1 }[key];
     EX.statsSort = !first ? null : EX.statsSort?.key === key ? { key, dir: -EX.statsSort.dir } : { key, dir: first };
     const exam = examById(EX.examId);
     if (exam && EX.view === 'stats') renderStats(document.getElementById('section-body'), exam);
   }
+  // The questions are filtered by their type, and by whether one is worth a second look.
+  FILTERED.stats = headFilters({
+    lists: () => [{ id: 'type', label: 'Type' }, { id: 'look', label: 'Worth a look', order: ['Worth a second look'], blank: 'The others' }],
+    values: (id, st) => (id === 'type' ? QUESTION_TYPES[st.q.type]?.label || 'Question' : statsFlag(st) ? 'Worth a second look' : ''),
+    rows: () => EX.statsRows || [],
+    redraw: () => {
+      const box = document.getElementById('stats-questions');
+      if (box) box.innerHTML = questionRowsHtml();
+    },
+  });
 
   function renderStats(body, exam) {
     const base = parseFloat(exam.base) || 100;
@@ -6332,7 +6627,10 @@ Figures:
         ['Lowest', fmt(Math.min(...grades)), ''],
       ] : []),
     ].filter(Boolean);
-    const stats = paper ? [] : sortRows(questionStats(exam, subs), EX.statsSort, STATS_SORTS);
+    const stats = paper ? [] : questionStats(exam, subs);
+    stats.forEach((st, i) => { st.n = i + 1; }); // its number in the exam, however the list is sorted
+    if (EX.statsOf !== exam.id) { EX.statsOf = exam.id; FILTERED.stats.clear(); }
+    EX.statsRows = stats;
     const facts = [grades.length ? `${group ? `${group}: grades` : 'Grades'} out of ${fmt(base)}, from the ${count(grades.length)} graded` : `${group ? `${group}: no` : 'No'} grades yet`,
       !paper && online.length && `answers from ${online.length === 1 ? 'the one submission' : `all ${count(online.length)} submissions`}`].filter(Boolean);
     const filter = groupFilterHtml(exam, 'stats-group');
@@ -6347,7 +6645,7 @@ Figures:
         <dl class="stats-figures">${figures.map(([label, value, sub]) => `<div class="stats-figure"><dt>${label}</dt><dd><strong>${value}</strong>${sub ? `<span>${x(sub)}</span>` : ''}</dd></div>`).join('')}</dl>
         ${grades.length ? histogramHtml(grades, base) : '<p class="form-hint stats-none">Nothing graded yet. What students answered is below.</p>'}
         ${stats.length ? similarPairsHtml(exam, subs, group || '') : ''}
-        ${stats.length ? questionStatsHtml(stats) : ''}
+        ${stats.length ? questionStatsHtml() : ''}
       </div>`}`;
   }
 
@@ -6372,11 +6670,11 @@ Figures:
     function count(n) { return NUMBER.format(n); }
   }
 
-  function questionStatsHtml(stats) {
-    const sort = EX.statsSort;
-    const pooled = stats.some(st => st.q.pool);
-    let number = 0;
-    const rows = stats.map(st => {
+  function questionRowsHtml() {
+    const stats = sortRows((EX.statsRows || []).filter(st => FILTERED.stats.test(st)), EX.statsSort, STATS_SORTS);
+    const pooled = (EX.statsRows || []).some(st => st.q.pool);
+    if (!stats.length) return `<tr><td colspan="4" class="table-message">${noMatchHtml('stats', 'No question matches the filters.')}</td></tr>`;
+    return stats.map(st => {
       const { q } = st;
       const type = QUESTION_TYPES[q.type]?.label || 'Question';
       const text = paperText(q.prompt || '').replace(/\s+/g, ' ').trim() || (q.images?.length ? 'A figure' : '');
@@ -6400,7 +6698,7 @@ Figures:
           <ol class="stats-options is-answers">${common.map(a => line('', a.text, a.count, a.right === true, 'Accepted')).join('')}</ol>`;
       }
       const label = q.pool ? `<span class="stats-q-n">From the pool</span><span class="exam-chip"><i class="${POOL_ICON}" aria-hidden="true"></i>${x(moduleLabel(q.pool.module))}</span>`
-        : `<span class="stats-q-n">${pooled ? 'Question' : `Question ${++number}`}</span>`;
+        : `<span class="stats-q-n">${pooled ? 'Question' : `Question ${st.n}`}</span>`;
       return `<tr>
         <td class="stats-q">
           <div class="stats-q-head">${label}<span class="stats-q-type">${x(type)}</span>${q.pool ? `<span class="stats-q-type">drawn by ${NUMBER.format(st.seen)}</span>` : ''}</div>
@@ -6414,17 +6712,21 @@ Figures:
         <td class="stats-num" data-label="No answer">${st.empty ? `${NUMBER.format(st.empty)}<span class="exam-muted"> of ${NUMBER.format(st.seen)}</span>` : '<span class="exam-muted">None</span>'}</td>
       </tr>`;
     }).join('');
+  }
+
+  function questionStatsHtml() {
+    const sort = EX.statsSort;
     return `<section class="stats-block">
       <h4 class="stats-title">Questions</h4>
       <div class="data-table-container">
         <table class="data-table stats-table">
           <thead><tr>
-            <th>${sortHeadHtml('data-stats-sort', '', 'Question', null)}</th>
+            <th>${sortHeadHtml('data-stats-sort', '', 'Question', null, 'Back to the exam\'s order')}${filterHeadHtml('stats', 'question', 'type')}</th>
             <th${ariaSort(sort, 'average')}>${sortHeadHtml('data-stats-sort', 'average', 'Average', sort)}</th>
-            <th>Full points</th>
+            <th${ariaSort(sort, 'full')}>${sortHeadHtml('data-stats-sort', 'full', 'Full points', sort)}</th>
             <th${ariaSort(sort, 'empty')}>${sortHeadHtml('data-stats-sort', 'empty', 'No answer', sort)}</th>
           </tr></thead>
-          <tbody>${rows}</tbody>
+          <tbody id="stats-questions">${questionRowsHtml()}</tbody>
         </table>
       </div>
     </section>`;
@@ -6636,16 +6938,16 @@ Figures:
       const text = paperText(w.q.prompt || '').replace(/\s+/g, ' ').trim() || (w.q.images?.length ? 'A figure' : '');
       const label = numbers.has(w.key) ? `Question ${numbers.get(w.key)}` : w.q.pool ? 'From the pool' : 'Question';
       return `<tr${w.same ? '' : ' class="exam-muted"'}>
-        <td><strong>${x(label)}</strong>${text ? `<div class="stats-q-text">${x(text)}</div>` : ''}</td>
-        <td>${w.same ? x(w.a.text) : `${x(nameA)}: ${x(w.a.text)}<br>${x(nameB)}: ${x(w.b.text)}`}</td>
-        <td>${w.same ? (w.others ? `${NUMBER.format(w.alike)} of ${NUMBER.format(w.others)}` : 'Nobody else got it wrong') : 'Different answers'}</td></tr>`;
+        <td${numbers.has(w.key) ? ` data-v="${numbers.get(w.key)}"` : ''}><strong>${x(label)}</strong>${text ? `<div class="stats-q-text">${x(text)}</div>` : ''}</td>
+        <td data-f="${w.same ? 'The same' : 'Different answers'}">${w.same ? x(w.a.text) : `${x(nameA)}: ${x(w.a.text)}<br>${x(nameB)}: ${x(w.b.text)}`}</td>
+        <td data-v="${w.same ? (w.others ? w.alike / w.others : 0) : ''}">${w.same ? (w.others ? `${NUMBER.format(w.alike)} of ${NUMBER.format(w.others)}` : 'Nobody else got it wrong') : 'Different answers'}</td></tr>`;
     }).join('');
     const facts = [[nameA, p.a], [nameB, p.b]].map(([name, sub]) => `<dt>${x(name)}</dt><dd>${x([sub.status === 'graded' ? gradeOnBase(sub.grades, base) : 'Not graded yet',
       sub.submitted_at && `submitted at ${formatTime(sub.submitted_at)}`, networkLine(sub)].filter(Boolean).join(', '))}</dd>`).join('');
     showInfo(`Similar Answers: ${nameA} and ${nameB}`, `
       <p>${x(pairLine(p))} By chance alone, a class this size has such a pair ${x(onceIn(p.chance))} exams.</p>
       ${rows ? `<div class="data-table-container exam-net-table"><table class="data-table">
-        <thead><tr><th>Both got wrong</th><th>Their answer</th><th>Others with the same</th></tr></thead>
+        ${ownHeadsHtml(['Both got wrong', { label: 'Their answer', filter: true }, 'Others with the same'], p.both.length)}
         <tbody>${rows}</tbody></table></div>` : '<p class="exam-muted">No question that both got wrong.</p>'}
       <dl>${facts}</dl>
       <p class="form-hint exam-net-note">Students who study together share mistakes too. Compare where they sat and when they submitted.</p>`);
@@ -7134,6 +7436,7 @@ Figures:
       const [subs, attempts] = await Promise.all([rpc('exam_submissions', { p_exam_id: examId }),
         rpc('exam_attempts', { p_exam_id: examId }).catch(() => []), loadImages(exam)]);
       Object.assign(EX, { submissions: subs, attempts: attempts || [], examId, subFilter: 'all', subQuery: '', subSort: null });
+      FILTERED.roster.clear();
       _rosterSel.clear();
     } catch (error) {
       return toast(error.message, 'err');
@@ -9892,15 +10195,20 @@ Figures:
   // from EIS and recognises a class list or an exam's grade list (exam codes).
   let _pastedStudents = [];   // Parsed in the Add dialog, not saved yet
   let _pastedCodes = [];
+  let _codesAdded = false;     // Pasted exam codes join the list, instead of replacing it
   const _selected = new Set(); // Selected student ids
   let _anchor = null;          // Where a Shift-click range starts
   const STUDENTS_PER_PAGE = 50;
   let _studentPage = 0;        // The page of the list on screen, from 0
   let _studentQuery = '';      // The search, lowercased
+  let _codeQuery = '';         // The exam codes'
   let _bookSort = null;        // { key: 'name' | 'programme' | 'total' | an exam's id, dir }
   let _studentFocus = null;    // The student to show (back from their grading page)
 
-  async function loadStudentsSection() {
+  // What works for anyone who sees the list, also where it is view only.
+  const FOR_VIEWERS = '#students-search, #codes-search, [data-st-view-btn], [data-st="csv"], [data-st="copy-codes"], [data-book-sort], [data-col-filter], [data-book-exam], [data-book-open], [data-st-group], [data-code-group]';
+
+  async function loadStudentsSection({ keep = false } = {}) {
     const course = S.course, isArchive = S.isArchive;
     const body = document.getElementById('section-body');
     try {
@@ -9912,7 +10220,11 @@ Figures:
       return;
     }
     if (isStale(course, isArchive, 'students')) return;
-    _studentQuery = '';
+    // After a change made here, the searches and filters stay as they were.
+    if (!keep) {
+      _studentQuery = _codeQuery = '';
+      FILTERED.students.clear();
+    }
     // Back from a student's grading page: the page of the list they are on; else the first.
     const focus = _studentFocus;
     _studentFocus = null;
@@ -9925,7 +10237,7 @@ Figures:
     // After the view-only lock: anyone who sees the list can search it, page through it, open a
     // record and switch to the exam codes.
     renderStudentPage();
-    body.querySelectorAll('#students-search, [data-st-view-btn], [data-st="csv"], [data-book-sort], [data-book-exam], [data-book-open], [data-st-group], [data-code-group]').forEach(el => { el.disabled = false; });
+    body.querySelectorAll(FOR_VIEWERS).forEach(el => { el.disabled = false; });
     const back = focus && document.querySelector(`#student-rows tr[data-student-id="${CSS.escape(focus)}"]`);
     if (back) flashRow(back);
   }
@@ -9933,7 +10245,13 @@ Figures:
   // The course's named exams, as the grade book's columns (anonymous ones are never matched).
   const bookExams = () => EX.data.exams.filter(e => signInOf(e) !== 'anonymous')
     .sort((a, b) => (Date.parse(a.starts_at) || Infinity) - (Date.parse(b.starts_at) || Infinity));
-  const bookIndex = () => new Map((EX.gradebook || []).filter(r => !r.exam_code).map(r => [`${r.exam_id}|${r.student_no}`, r]));
+  let _bookIndex = { of: null, index: null }; // Made once for the grade book as loaded
+  function bookIndex() {
+    if (_bookIndex.of !== EX.gradebook || !_bookIndex.index) {
+      _bookIndex = { of: EX.gradebook, index: new Map((EX.gradebook || []).filter(r => !r.exam_code).map(r => [`${r.exam_id}|${r.student_no}`, r])) };
+    }
+    return _bookIndex.index;
+  }
 
   // A student's grade in an exam on its base, or how far it got.
   function bookEntry(index, exam, s) {
@@ -10007,9 +10325,10 @@ Figures:
       <section class="st-view" data-st-view="students" ${view === 'students' ? '' : 'hidden'} data-no-dirty>
         ${students.length ? `
         <div class="student-toolbar">
-          <input type="search" class="classlist-search" id="students-search" placeholder="Search" aria-label="Search students">
+          <input type="search" class="classlist-search" id="students-search" placeholder="Search" aria-label="Search students" value="${x(_studentQuery)}">
           ${hasGroups() ? `<div class="roster-filters st-groups" id="st-groups" role="group" aria-label="Group">${groupChipsHtml()}</div>` : ''}
           <span class="student-selection" id="student-selection" aria-live="polite"></span>
+          <button type="button" class="roster-bulk-clear" data-sel="clear" title="Clear the selection (Esc)" aria-label="Clear the selection" hidden><i class="fa-solid fa-xmark"></i></button>
           <button type="button" class="btn-sm btn-secondary" data-st="copy-emails" title="The emails of those ticked, or shown's To or Bcc"><i class="fa-regular fa-envelope"></i>Copy emails</button>
           ${manage ? `<span class="student-toolbar-actions">
             <button type="button" class="btn-sm btn-secondary" data-sel="group" disabled title="Put the selected in a group"><i class="fa-solid fa-people-group"></i>Group</button>
@@ -10029,14 +10348,19 @@ Figures:
           </table>
         </div>
         <nav class="student-pager" id="student-pager" aria-label="Students pages" hidden></nav>
-        <p class="form-hint student-tip">A name opens the record, a grade its submission. Heads sort (third click: list order).</p>`
+        <p class="form-hint student-tip">A name opens the record, a grade its submission. Heads sort (third click: list order) and filter.</p>`
         : `<div class="empty-content">No students yet.${manage ? ' Add the class list from EIS with <strong>Add</strong>.' : ''}</div>`}
       </section>
 
       <section class="st-view" data-st-view="codes" ${view === 'codes' ? '' : 'hidden'} data-no-dirty>
-        <p class="form-hint">For anonymous exams, as EIS lists them; new every semester.${manage ? ' To replace them: <strong>Add</strong> the exam\'s grade list from EIS.' : ''}</p>
-        ${codes.length && hasCodeGroups() ? `<div class="roster-filters st-groups st-code-groups" id="st-code-groups" role="group" aria-label="Group">${codeGroupChipsHtml()}</div>` : ''}
-        ${codes.length ? `<div class="code-grid" id="code-list">${codes.map((c, i) => `<span class="code-chip" data-code="${x(c)}" ${inCodeGroup(c) ? '' : 'hidden'}><span>${i + 1}.</span>${x(c)}${codeGroupOf(c)
+        <p class="form-hint">For anonymous exams, as EIS lists them; new every semester.${manage ? ' To replace them, or add to them: <strong>Add</strong>, with the exam\'s grade list from EIS.' : ''}</p>
+        ${codes.length ? `<div class="student-toolbar">
+          <input type="search" class="classlist-search" id="codes-search" placeholder="Search" aria-label="Search exam codes" value="${x(_codeQuery)}">
+          ${hasCodeGroups() ? `<div class="roster-filters st-groups st-code-groups" id="st-code-groups" role="group" aria-label="Group">${codeGroupChipsHtml()}</div>` : ''}
+          <button type="button" class="btn-sm btn-secondary" data-st="copy-codes" title="Those shown, one a line"><i class="fa-regular fa-copy"></i>Copy exam codes</button>
+          <span class="student-selection" id="codes-shown" aria-live="polite"></span></div>
+          <p class="exam-muted" id="codes-none" hidden>No exam code matches.</p>` : ''}
+        ${codes.length ? `<div class="code-grid" id="code-list">${codes.map((c, i) => `<span class="code-chip" data-code="${x(c)}"><span>${i + 1}.</span>${x(c)}${codeGroupOf(c)
           ? `<span class="code-chip-group" style="${groupStyle(codeGroupOf(c))}" title="${x(groupLabel(codeGroupOf(c)))}">${x(codeGroupOf(c))}</span>` : ''}${manage
           ? `<button type="button" class="code-edit" data-code-index="${i}" title="Edit ${x(c)}" aria-label="Edit exam code ${x(c)}"><i class="fa-solid fa-pen"></i></button>` : ''}</span>`).join('')}</div>`
           : '<div class="empty-content">No exam codes yet.</div>'}
@@ -10044,6 +10368,8 @@ Figures:
     body.onclick = onStudentsClick;
     body.onchange = body.oninput = body.onkeydown = body.onpaste = body.ondragover = body.ondragleave = body.ondrop = null;
     document.getElementById('students-search')?.addEventListener('input', filterStudents);
+    document.getElementById('codes-search')?.addEventListener('input', e => { _codeQuery = e.target.value.trim(); showCodes(); });
+    showCodes();
     const rows = document.getElementById('student-rows');
     if (rows) {
       rows.addEventListener('mousedown', e => { if (e.shiftKey && !e.target.closest('input, select')) e.preventDefault(); }); // no text selection
@@ -10058,12 +10384,38 @@ Figures:
   // The grade book's heads: each sorts the list (# goes back to the class list's order).
   function bookHeadCellsHtml(exams, weight) {
     const sort = _bookSort, head = (key, label) => sortHeadHtml('data-book-sort', key, label, sort);
-    return `<th class="gb-sticky gb-sticky-2 gb-name"${ariaSort(sort, 'name')}>${head('name', 'Student')}</th>
+    return `<th class="gb-sticky gb-sticky-2 gb-name"${ariaSort(sort, 'name')}>${head('name', 'Student')}${filterHeadHtml('students', 'name', 'programme or note')}<span class="th-count" id="student-shown" aria-live="polite"></span></th>
               ${hasGroups() ? `<th class="gb-group"${ariaSort(sort, 'group')}>${head('group', 'Group')}</th>` : ''}
               ${exams.map(e => `<th class="gb-exam"${ariaSort(sort, e.id)} title="${x(examTitle(e))}${e.starts_at ? `, ${x(formatWhen(e.starts_at))}` : ''}">${head(e.id,
-                `<span class="gb-exam-name">${x(examTitle(e))}</span><span class="gb-exam-weight">${e.weight != null ? `${fmt(e.weight)}%` : 'no weight'}</span>`)}<button type="button" class="gb-exam-open" data-book-open="${x(e.id)}" title="Its grades" aria-label="${x(examTitle(e))}: its grades"><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></button></th>`).join('')}
+                `<span class="gb-exam-name">${x(examTitle(e))}</span><span class="gb-exam-weight">${e.weight != null ? `${fmt(e.weight)}%` : 'no weight'}</span>`)}${filterHeadHtml('students', e.id, examTitle(e))}<button type="button" class="gb-exam-open" data-book-open="${x(e.id)}" title="Its grades" aria-label="${x(examTitle(e))}: its grades"><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></button></th>`).join('')}
               ${weight ? `<th class="gb-total"${ariaSort(sort, 'total')} title="The graded exams' share of their weights">${head('total', `Total<span class="gb-exam-weight">of ${fmt(weight)}%</span>`)}</th>` : ''}`;
   }
+
+  // The heads again, as sorted now.
+  function drawBookHeads(row) {
+    const exams = bookExams();
+    row.innerHTML = `<th class="select-cell gb-sticky gb-sticky-1"><input type="checkbox" id="students-check-all" aria-label="Select all students"></th>${bookHeadCellsHtml(exams, examsWeight(exams))}`;
+    document.getElementById('students-check-all').addEventListener('change', e => selectAll(e.target.checked));
+  }
+
+  // The heads' filters: the Student column by programme and note, an exam's by how far its
+  // grading got. (Groups have their chips above the list.)
+  const BOOK_STATES = { graded: 'Graded', pending: 'To grade', none: 'No submission', other: 'For another group' };
+  FILTERED.students = headFilters({
+    lists: col => {
+      if (col === 'name') return [{ id: 'programme', label: 'Programme', blank: 'No programme' }, { id: 'note', label: 'Note', blank: 'No note' }];
+      const exam = examById(col);
+      return exam ? [{ id: `exam:${col}`, label: examTitle(exam), order: Object.values(BOOK_STATES) }] : [];
+    },
+    values: (id, s) => {
+      if (id === 'programme') return s.programme;
+      if (id === 'note') return noteValues(s.note);
+      const exam = examById(id.slice('exam:'.length));
+      return exam ? BOOK_STATES[bookEntry(bookIndex(), exam, s).kind] : '';
+    },
+    rows: () => listedStudents(),
+    redraw: () => { _studentPage = 0; renderStudentPage(); }, // the ticked stay ticked
+  });
 
   const BOOK_SORTS = {
     name: s => (s.full_name || s.email || '').toLowerCase(),
@@ -10094,10 +10446,7 @@ Figures:
       const key = sortBtn.dataset.bookSort;
       const first = key === 'name' ? 1 : -1;
       _bookSort = _bookSort?.key === key && _bookSort.dir !== first ? null : nextSort(_bookSort, key);
-      const row = sortBtn.closest('tr');
-      const exams = bookExams();
-      row.innerHTML = `<th class="select-cell gb-sticky gb-sticky-1"><input type="checkbox" id="students-check-all" aria-label="Select all students"></th>${bookHeadCellsHtml(exams, exams.reduce((n, ex) => n + (parseFloat(ex.weight) > 0 ? parseFloat(ex.weight) : 0), 0))}`;
-      document.getElementById('students-check-all').addEventListener('change', ev => selectAll(ev.target.checked));
+      drawBookHeads(sortBtn.closest('tr'));
       _studentPage = 0;
       return renderStudentPage();
     }
@@ -10119,8 +10468,7 @@ Figures:
     if (codeChip) {
       _codeGroup = codeChip.dataset.codeGroup;
       document.querySelectorAll('[data-code-group]').forEach(b => b.setAttribute('aria-pressed', String(b === codeChip)));
-      document.querySelectorAll('#code-list .code-chip').forEach(c => { c.hidden = !inCodeGroup(c.dataset.code); });
-      return;
+      return showCodes();
     }
     const chip = e.target.closest('[data-st-group]');
     if (chip) {
@@ -10134,6 +10482,22 @@ Figures:
     if (action === 'csv') return downloadGradebook();
     if (action === 'groups') return openGroupsDialog(EX.studentsView === 'codes' || !EX.data.students.length ? 'codes' : 'students');
     if (action === 'copy-emails') return copyStudentEmails();
+    if (action === 'copy-codes') return copyCodes(EX.data.codes.filter(codeShown));
+  }
+
+  // The exam codes of the group chosen that the search finds.
+  const codeShown = c => inCodeGroup(c) && searchFinds(c, _codeQuery);
+  function showCodes() {
+    const chips = [...document.querySelectorAll('#code-list .code-chip')];
+    if (!chips.length) return;
+    chips.forEach(chip => { chip.hidden = !codeShown(chip.dataset.code); });
+    const n = chips.filter(chip => !chip.hidden).length;
+    document.getElementById('codes-none').hidden = n > 0;
+    document.getElementById('codes-shown').textContent = n < chips.length ? `${NUMBER.format(n)} of ${NUMBER.format(chips.length)}` : '';
+  }
+  function copyCodes(codes, who = '') {
+    if (!codes.length) return toast('No exam codes to copy here', '');
+    navigator.clipboard.writeText(codes.join('\n')).then(() => toast(`Copied ${countOfKind('codes', codes.length)}${who ? ` (${who})` : ''}`, 'ok'), () => toast('Could not copy: your browser refused', 'err'));
   }
 
   // The emails of the students ticked, else of those shown (the group chosen, the search), one
@@ -10154,13 +10518,15 @@ Figures:
   }
 
   // ── The list, a page at a time ──
-  const studentSearchText = s => [s.student_no, s.full_name, s.email, s.programme, s.note, s.group_name].join(' ').toLowerCase();
+  const studentSearchText = s => [s.student_no, s.full_name, s.email, s.programme, s.note, s.group_name && groupLabel(s.group_name)].filter(Boolean).join(' ');
   const inStudentGroup = s => !_studentGroup || (_studentGroup === NO_GROUP ? !s.group_name : s.group_name === _studentGroup);
-  const matchingStudents = () => {
+  // Those that the group and the search leave; then the heads' filters, sorted.
+  const listedStudents = () => {
     // A group this course doesn't have (chosen in another course): everyone.
     if (_studentGroup && _studentGroup !== NO_GROUP && !courseGroups().includes(_studentGroup)) _studentGroup = '';
-    return sortStudents(EX.data.students.filter(s => inStudentGroup(s) && (!_studentQuery || studentSearchText(s).includes(_studentQuery))));
+    return EX.data.students.filter(s => inStudentGroup(s) && searchFinds(studentSearchText(s), _studentQuery));
   };
+  const matchingStudents = () => sortStudents(listedStudents().filter(s => FILTERED.students.test(s)));
 
   function renderStudentPage() {
     const rows = document.getElementById('student-rows');
@@ -10174,7 +10540,9 @@ Figures:
     const weight = exams.some(e => parseFloat(e.weight) > 0);
     // Each student keeps their number in the whole list, also when searching.
     rows.innerHTML = shown.length ? shown.map(s => studentRowHtml(s, EX.data.students.indexOf(s), exams, index, weight)).join('')
-      : `<tr class="student-none"><td class="table-message" colspan="${2 + exams.length + (weight ? 1 : 0) + (hasGroups() ? 1 : 0)}">${_studentQuery ? `No students match “${x(_studentQuery)}”.` : 'Nobody in this group.'}</td></tr>`;
+      : `<tr class="student-none"><td class="table-message" colspan="${2 + exams.length + (weight ? 1 : 0) + (hasGroups() ? 1 : 0)}">${FILTERED.students.on() ? noMatchHtml('students') : _studentQuery ? `No students match “${x(_studentQuery)}”.` : 'Nobody in this group.'}</td></tr>`;
+    const count = document.getElementById('student-shown'), all = EX.data.students.length;
+    if (count) count.textContent = list.length < all ? `${NUMBER.format(list.length)} of ${NUMBER.format(all)}` : '';
     const pager = document.getElementById('student-pager');
     pager.hidden = pages < 2;
     pager.innerHTML = pages < 2 ? '' : `
@@ -10504,6 +10872,17 @@ Figures:
     return true;
   }
 
+  // One group removed: those in it are left without a group. Exams that name it are said first.
+  async function removeGroup(g, kind = 'students') {
+    if (!requirePermission(canManage())) return false;
+    const K = GROUP_KINDS[kind], picked = K.items().filter(i => K.groupOf(i) === g);
+    const named = EX.data.exams.filter(ex => JSON.stringify(ex.group_plan || {}).includes(JSON.stringify(g)));
+    if (!(await confirmDialog(`Remove ${groupLabel(g)}? ${picked.length === 1 ? `The ${K.one}` : `The ${countOfKind(kind, picked.length)}`} in it will have no group.${named.length
+      ? ` ${listText(named.map(examTitle))} ${named.length === 1 ? 'uses' : 'use'} this group: check ${named.length === 1 ? 'its' : 'their'} settings after.` : ''}`,
+    { title: 'Remove Group', okLabel: 'Remove', danger: true, okIcon: 'fa-trash-can' }))) return false;
+    return setGroupsOf(kind, Object.fromEntries(picked.map(i => [K.id(i), ''])), `${groupLabel(g)} removed`);
+  }
+
   // Saves groups ({student id: group}, '' none) and shows them, without loading the list again.
   async function setStudentGroups(map, message = '') {
     if (!requirePermission(canManage())) return false;
@@ -10529,18 +10908,15 @@ Figures:
   function redrawStudents() {
     const body = document.getElementById('section-body');
     if (S.section !== 'students' || !body) return;
-    const search = document.getElementById('students-search')?.value || '';
     const page = _studentPage, y = window.scrollY;
     if (_studentGroup && _studentGroup !== NO_GROUP && !courseGroups().includes(_studentGroup)) _studentGroup = '';
     if (_studentGroup === NO_GROUP && !groupSize(NO_GROUP)) _studentGroup = '';
     if (_bookSort?.key === 'group' && !hasGroups()) _bookSort = null;
     renderStudents(body);
     finishSectionLoad(body);
-    const box = document.getElementById('students-search');
-    if (box) box.value = search;
     _studentPage = page;
     renderStudentPage();
-    body.querySelectorAll('#students-search, [data-st-view-btn], [data-st="csv"], [data-book-sort], [data-book-exam], [data-book-open], [data-st-group], [data-code-group]').forEach(el => { el.disabled = false; });
+    body.querySelectorAll(FOR_VIEWERS).forEach(el => { el.disabled = false; });
     window.scrollTo({ top: y });
   }
 
@@ -10599,7 +10975,8 @@ Figures:
       const tile = (value, label, n, muted = false) => `<div class="group-tile${muted ? ' is-none' : ''}"${muted ? '' : ` style="${groupStyle(value)}"`}>
           <span class="group-tile-name">${x(label)}</span>
           <span class="group-tile-count">${countOfKind(kind, n)}</span>
-          <span class="group-tile-btns">${muted ? '' : `<button type="button" class="qcard-btn group-tile-copy" data-group-rename="${x(value)}" title="Rename ${x(label)}" aria-label="Rename ${x(label)}"><i class="fa-solid fa-pen"></i></button>`}
+          <span class="group-tile-btns">${muted ? '' : `<button type="button" class="qcard-btn group-tile-copy" data-group-rename="${x(value)}" title="Rename ${x(label)}" aria-label="Rename ${x(label)}"><i class="fa-solid fa-pen"></i></button>
+          <button type="button" class="qcard-btn group-tile-copy" data-group-remove="${x(value)}" title="Remove ${x(label)}" aria-label="Remove ${x(label)}"><i class="fa-solid fa-trash"></i></button>`}
           <button type="button" class="qcard-btn group-tile-copy" data-group-emails="${x(value)}" title="Copy the ${codes ? 'exam codes' : 'emails'} of ${x(label.toLowerCase() === 'no group' ? 'those without a group' : label)}" aria-label="Copy the ${codes ? 'exam codes' : 'emails'} of ${x(label)}"><i class="${codes ? 'fa-regular fa-copy' : 'fa-regular fa-envelope'}"></i></button></span>
         </div>`;
       ov.body.innerHTML = `
@@ -10729,12 +11106,19 @@ Figures:
         joining.forEach(i => { const k = K.groupOf(i) || NO_GROUP; from[k] = (from[k] || 0) + 1; });
         const fromText = Object.keys(from).sort((a, b) => (a === NO_GROUP) - (b === NO_GROUP) || byGroupName(a, b))
           .map(k => `${NUMBER.format(from[k])} ${k === NO_GROUP ? 'without a group' : `from ${x(groupLabel(k))}`}`);
-        const unknown = pasted.unknown.length ? `<p class="group-paste-unknown"><strong>Not on this class list (${NUMBER.format(pasted.unknown.length)}):</strong> ${pasted.unknown.map(x).join(', ')}</p>` : '';
+        // Everyone in the paste, a row each: who joins, who is in it already, who isn't on this list.
+        const count = found.length + pasted.unknown.length;
+        const row = (name, no, now, state, kindOf) => `<tr><td>${x(name)}</td>${codes ? '' : `<td>${x(no)}</td>`}<td data-f="${x(now ? groupLabel(now) : '')}">${now ? `${groupDot(now)}${x(groupLabel(now))}` : ''}</td><td><span class="badge${kindOf}">${state}</span></td></tr>`;
+        const table = !count ? '' : `<div class="data-table-container group-paste-table"><table class="data-table">
+          ${ownHeadsHtml([codes ? 'Exam Code' : 'Student', ...(codes ? [] : ['Student ID No.']), { label: 'Group now', filter: true, blank: 'No group' }, { label: 'Status', filter: true }], count)}<tbody>
+          ${pasted.unknown.map(e => row(e, '', '', 'Not on this class list', ' exam-badge-late')).join('')}
+          ${found.map(i => row(K.name(i), codes ? '' : i.student_no, K.groupOf(i), ...(K.groupOf(i) === g ? ['In it already', ''] : K.groupOf(i) ? ['Moves', ' exam-badge-submitted'] : ['Joins', ' exam-badge-graded']))).join('')}
+          </tbody></table></div>`;
         box.hidden = !text.value.trim();
-        box.innerHTML = !found.length ? `<span class="exam-muted">${codes ? 'None of this course\'s exam codes is in it: paste the exam codes, one a line, or their rows from EIS.' : 'No one on this class list is in it: paste their emails, or their rows from EIS.'}</span>${unknown}`
+        box.innerHTML = !found.length ? `<span class="exam-muted">${codes ? 'None of this course\'s exam codes is in it: paste the exam codes, one a line, or their rows from EIS.' : 'No one on this class list is in it: paste their emails, or their rows from EIS.'}</span>${table}`
           : `<span class="group-preview-label">Preview</span><span class="group-preview-item"><strong>${g ? groupDot(g) : ''}${x(g ? groupLabel(g) : 'New group')}</strong><span>+${countOfKind(kind, joining.length)}</span>
             <small>${[...fromText, already ? `${NUMBER.format(already)} in it already` : ''].filter(Boolean).join(', ')}</small></span>
-            <span class="group-paste-names">${found.map(i => x(K.name(i))).join(', ')}</span>${unknown}`;
+            ${table}`;
         go.disabled = !joining.length;
       };
       to.onchange = preview;
@@ -10807,13 +11191,15 @@ Figures:
       }
       const ren = e.target.closest('[data-group-rename]');
       if (ren) return renameGroup(ren.dataset.groupRename, kind).then(done => { if (done) render(); });
+      const gone = e.target.closest('[data-group-remove]');
+      if (gone) return removeGroup(gone.dataset.groupRemove, kind).then(done => { if (done) render(); });
       const mail = e.target.closest('[data-group-emails]');
       if (mail) {
         const g = mail.dataset.groupEmails;
         const who = g === NO_GROUP ? 'without a group' : groupLabel(g);
         const picked = items.filter(i => (g === NO_GROUP ? !K.groupOf(i) : K.groupOf(i) === g));
         if (!codes) return copyEmails(picked, who);
-        navigator.clipboard.writeText(picked.join('\n')).then(() => toast(`Copied ${countOfKind(kind, picked.length)} (${who})`, 'ok'), () => toast('Could not copy: your browser refused', 'err'));
+        copyCodes(picked, who);
       }
     };
     ov.foot.innerHTML = '<button class="btn-sm btn-secondary" type="button" data-close>Close</button>';
@@ -10845,6 +11231,8 @@ Figures:
     const hidden = [..._selected].filter(id => !shown.has(id)).length;
     document.getElementById('student-selection').textContent = n ? `${n} selected${hidden ? ` (${hidden} not shown)` : ''}` : '';
     document.querySelectorAll('[data-sel="edit"], [data-sel="delete"], [data-sel="group"]').forEach(b => { b.disabled = !n; });
+    const clear = document.querySelector('[data-sel="clear"]');
+    if (clear) clear.hidden = !n;
   }
 
   // Select all: everyone shown (the search, the group), added to those ticked before; unticked,
@@ -10900,7 +11288,8 @@ Figures:
 
   function onStudentToolbar(e) {
     const action = e.target.closest('[data-sel]')?.dataset.sel;
-    if (action === 'edit') editSelected();
+    if (action === 'clear') { _selected.clear(); updateSelection(); }
+    else if (action === 'edit') editSelected();
     else if (action === 'delete') deleteSelected();
     else if (action === 'group') openSetGroup(selectedStudents());
   }
@@ -10916,10 +11305,17 @@ Figures:
     else if (e.key === 'Delete' && canManage()) { e.preventDefault(); deleteSelected(); }
   });
 
+  const nameOf = s => s.full_name || s.email || s.student_no;
+  // "Bora Hoxha, Dea Leka, and 4 more".
+  const namesText = (list, most = 5) => `${list.slice(0, most).map(nameOf).join(', ')}${list.length > most ? `, and ${list.length - most} more` : ''}`;
+
   async function deleteSelected(chosen = selectedStudents()) {
     if (!chosen.length || !requirePermission(canManage())) return false;
-    const who = chosen.length === 1 ? (chosen[0].full_name || chosen[0].student_no) : `${chosen.length} students`;
-    if (!(await confirmDialog(`Remove ${who} from the list? Their submissions and grades are kept.`,
+    // By name, and saying how many are ticked but not on screen now (another search or filter).
+    const who = chosen.length === 1 ? nameOf(chosen[0]) : `${chosen.length} students (${namesText(chosen)})`;
+    const shown = new Set(matchingIds());
+    const unseen = chosen.length > 1 ? chosen.filter(s => !shown.has(s.id)).length : 0;
+    if (!(await confirmDialog(`Remove ${who} from the list?${unseen ? ` ${unseen} of them ${unseen === 1 ? 'is' : 'are'} not shown now.` : ''} Their submissions and grades are kept.`,
       { title: chosen.length === 1 ? 'Remove Student' : 'Remove Students', okLabel: 'Remove', danger: true, okIcon: 'fa-trash-can' }))) return false;
     try {
       await rpc('exam_save_students', { p_sheet: EX.course, p_archive: EX.isArchive, p_students: [], p_remove: chosen.map(s => s.id) });
@@ -10967,11 +11363,23 @@ Figures:
     // A group typed in other capitals ("a" for A) is that group, not a second one.
     const same = courseGroups().find(g => g.toLowerCase() === changes.group_name.toLowerCase());
     if (same) changes.group_name = same;
-    if (!changes.full_name) return { problem: 'Enter the name' };
-    if (!EMAIL_RE.test(changes.email)) return { problem: 'Enter a valid email' };
-    if (others.some(s => s.email === changes.email)) return { problem: 'Another student has this email' };
-    if (changes.student_no && others.some(s => s.student_no === changes.student_no)) return { problem: 'Another student has this student ID no.' };
+    if (!changes.full_name) return { problem: 'Enter the name', field: 'student-f-name' };
+    if (!EMAIL_RE.test(changes.email)) return { problem: 'Enter a valid email', field: 'student-f-email' };
+    const sameEmail = others.find(s => s.email === changes.email);
+    if (sameEmail) return { problem: `${nameOf(sameEmail)} has this email`, field: 'student-f-email' };
+    const sameNo = changes.student_no && others.find(s => s.student_no === changes.student_no);
+    if (sameNo) return { problem: `${nameOf(sameNo)} has this student ID no.`, field: 'student-f-no' };
+    const groupProblem = changes.group_name ? groupNameProblem(changes.group_name) : '';
+    if (groupProblem) return { problem: groupProblem, field: 'student-f-group' };
     return { changes };
+  }
+  // The field to correct, marked until it is typed in.
+  function markField(id) {
+    const input = document.getElementById(id);
+    if (!input) return;
+    input.classList.add('field-error');
+    input.addEventListener('input', () => input.classList.remove('field-error'), { once: true });
+    input.focus();
   }
 
   // Several students: their programme. (One student is edited in their record.)
@@ -10982,7 +11390,7 @@ Figures:
     const programmes = [...new Set(chosen.map(s => s.programme || ''))];
     const ov = overlay('student-edit', { wide: false });
     ov.title(`Programme of ${chosen.length} students`);
-    ov.body.innerHTML = `<p>${chosen.slice(0, 6).map(s => x(s.full_name || s.student_no)).join(', ')}${chosen.length > 6 ? `, and ${chosen.length - 6} more` : ''}.</p>
+    ov.body.innerHTML = `<p>${x(namesText(chosen))}.</p>
       <div class="form-group"><label class="form-label" for="student-f-programme">Programme</label>
         <input type="text" id="student-f-programme" value="${programmes.length === 1 ? x(programmes[0]) : ''}" data-suggest="student-programme" autocomplete="off"
           placeholder="${programmes.length > 1 ? 'Different for each' : ''}"></div>`;
@@ -11011,37 +11419,41 @@ Figures:
 
   // A student's record: their details (to edit), their grades in this course's named exams,
   // and in the other courses they took that you can see (exam_student_record). Anonymous
-  // exams are never matched to a student, so they are not here. student null: a new student.
-  function openStudentRecord(student = null) {
+  // exams are never matched to a student, so they are not here. student null: a new student,
+  // with the programme and group of the one typed before (preset).
+  function openStudentRecord(student = null, preset = {}) {
     const manage = canManage();
     const ov = overlay('student-record', { wide: true });
     ov.title(student ? student.full_name || student.email : 'New student');
     ov.body.innerHTML = `
-      <section class="record-section"><h4 class="exam-edit-head"><i class="fa-solid fa-id-card" aria-hidden="true"></i>Details</h4>${studentFieldsHtml(student || {})}</section>
+      <section class="record-section"><h4 class="exam-edit-head"><i class="fa-solid fa-id-card" aria-hidden="true"></i>Details</h4>${studentFieldsHtml(student || preset)}</section>
       ${student ? `<section class="record-section"><h4 class="exam-edit-head"><i class="fa-solid fa-chart-simple" aria-hidden="true"></i>Grades</h4>
         <div id="record-grades"><div class="skeleton skeleton-card"></div></div>
         <p class="form-hint">Every course you can see, by email and student ID no. Exams by exam code are never listed.</p></section>` : ''}`;
     ov.foot.innerHTML = `${student && manage ? '<button class="btn-sm btn-red foot-start" type="button" id="record-remove"><i class="fa-solid fa-trash" style="margin-right:5px"></i>Remove from the list</button>' : ''}
+      ${manage && !student ? '<button class="btn-sm btn-secondary" type="button" id="record-next"><i class="fa-solid fa-user-plus" style="margin-right:5px"></i>Add and type another</button>' : ''}
       ${manage ? `<button class="btn-sm btn-green" type="button" id="record-save"><i class="fa-solid fa-floppy-disk" style="margin-right:5px"></i>${student ? 'Save' : 'Add student'}</button>` : ''}`;
     if (!manage) ov.body.querySelectorAll('input').forEach(i => { i.disabled = true; });
-    const save = async () => {
-      const { changes, problem } = readStudentFields(student);
-      if (problem) { toast(problem, 'err'); return; }
-      const btn = document.getElementById('record-save');
-      btn.disabled = true;
+    const save = async (another = false) => {
+      const { changes, problem, field } = readStudentFields(student);
+      if (problem) { toast(problem, 'err'); markField(field); return; }
+      const buttons = ov.foot.querySelectorAll('button');
+      buttons.forEach(b => { b.disabled = true; });
       try {
         if (student) await saveStudentChanges(new Set([student.id]), changes);
         else await saveStudentChanges(new Set(), {}, [changes]);
-        ov.close();
-        toast(student ? 'Student saved' : 'Student added', 'ok');
+        if (!another) ov.close();
+        toast(student ? 'Student saved' : `${changes.full_name} added`, 'ok');
         await reloadStudentsKeepingPlace();
+        if (another && ov.el.classList.contains('open')) openStudentRecord(null, { programme: changes.programme, group_name: changes.group_name });
       } catch (error) {
         toast('Save failed: ' + error.message, 'err');
       } finally {
-        btn.disabled = false;
+        buttons.forEach(b => { b.disabled = false; });
       }
     };
-    document.getElementById('record-save')?.addEventListener('click', save);
+    document.getElementById('record-save')?.addEventListener('click', () => save());
+    document.getElementById('record-next')?.addEventListener('click', () => save(true));
     document.getElementById('record-remove')?.addEventListener('click', async () => { if (await deleteSelected([student])) ov.close(); });
     ov.body.onkeydown = e => { if (e.key === 'Enter' && !e.defaultPrevented && e.target.matches('input') && manage) { e.preventDefault(); save(); } };
     ov.open();
@@ -11067,13 +11479,13 @@ Figures:
         const total = parseFloat(sub?.total), max = parseFloat(sub?.max), base = parseFloat(e.base) || 100;
         const grade = sub?.status === 'graded' && Number.isFinite(total) ? `<strong>${fmt(max > 0 ? total / max * base : total)}</strong> / ${fmt(base)}`
           : sub && sub.source !== 'manual' ? '<span class="exam-muted">Submitted, not graded</span>' : '<span class="exam-muted">No submission</span>';
-        return `<tr><td>${x(e.label || typeLabel(e.type))}</td><td>${e.starts_at ? x(formatShortWhen(e.starts_at)) : ''}</td>
-          <td>${e.weight != null ? `${fmt(e.weight)}%` : ''}</td><td>${grade}${sub?.late ? ' <span class="badge exam-badge-late">Late</span>' : ''}</td></tr>`;
+        return `<tr><td>${x(e.label || typeLabel(e.type))}</td><td data-v="${Date.parse(e.starts_at) || ''}">${e.starts_at ? x(formatShortWhen(e.starts_at)) : ''}</td>
+          <td data-v="${e.weight ?? ''}">${e.weight != null ? `${fmt(e.weight)}%` : ''}</td><td data-v="${sub?.status === 'graded' && Number.isFinite(total) ? (max > 0 ? total / max : total / base) : ''}">${grade}${sub?.late ? ' <span class="badge exam-badge-late">Late</span>' : ''}</td></tr>`;
       }).join('');
       return `<div class="record-course${c.current ? ' is-current' : ''}">
         <div class="record-course-head"><strong>${x(c.code || c.sheet_name)}</strong> ${x(c.title || '')}
           <span class="exam-muted">${x(term)}${c.archived ? ', archived' : ''}${c.current ? ', this course' : ''}</span></div>
-        ${rows ? `<div class="data-table-container"><table class="data-table"><thead><tr><th>Exam</th><th>Date</th><th>Weight</th><th>Grade</th></tr></thead><tbody>${rows}</tbody></table></div>`
+        ${rows ? `<div class="data-table-container"><table class="data-table">${ownHeadsHtml(['Exam', 'Date', 'Weight', 'Grade'], c.exams.length)}<tbody>${rows}</tbody></table></div>`
           : '<p class="exam-muted">No named exams.</p>'}
       </div>`;
     }).join('') : '<p class="exam-muted">No grades yet.</p>';
@@ -11119,22 +11531,22 @@ Figures:
       if (newGroup) await setCodeGroups({ [value]: newGroup });
     };
     document.getElementById('code-edit-save').onclick = save;
-    document.getElementById('code-edit-remove').onclick = () => saveList(codes.filter((_, i) => i !== index), `Exam code ${code} removed`);
+    document.getElementById('code-edit-remove').onclick = async () => {
+      if (await confirmDialog(`Remove the exam code ${code}? Submissions made with it are kept.`, { title: 'Remove Exam Code', okLabel: 'Remove', danger: true, okIcon: 'fa-trash-can' })) {
+        await saveList(codes.filter((_, i) => i !== index), `Exam code ${code} removed`);
+      }
+    };
     ov.body.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); save(); } };
     ov.open();
     setTimeout(() => { const input = document.getElementById('code-f-value'); input.focus(); input.select(); }, 60);
   }
 
-  // After a change, which saves at once: reload, on the same search and page.
+  // After a change, which saves at once: reload, on the same search, filters and page.
   async function reloadStudentsKeepingPlace() {
-    const search = document.getElementById('students-search')?.value || '';
     const page = _studentPage;
     lockHeight(document.getElementById('section-body'));
-    await loadStudentsSection();
+    await loadStudentsSection({ keep: true });
     if (S.section !== 'students') return;
-    const box = document.getElementById('students-search');
-    if (box && search) box.value = search;
-    _studentQuery = search.trim().toLowerCase();
     _studentPage = page;
     renderStudentPage();
   }
@@ -11249,8 +11661,10 @@ Figures:
       <div id="add-kind" class="add-kind" aria-live="polite"></div>
       <div id="add-preview" class="paste-preview"></div>`;
     ov.foot.innerHTML = `<button class="btn-sm btn-secondary foot-start" type="button" id="add-one"><i class="fa-solid fa-user-plus" style="margin-right:5px"></i>Type one student</button>
-      <button class="btn-sm btn-green" type="button" id="add-save" disabled><i class="fa-solid fa-floppy-disk" style="margin-right:5px"></i>Save</button>`;
+      <button class="btn-sm btn-green" type="button" id="add-save" disabled><i class="fa-solid fa-floppy-disk" style="margin-right:5px"></i><span id="add-save-text">Save</span></button>`;
+    _codesAdded = false;
     document.getElementById('add-paste').oninput = previewPaste;
+    document.getElementById('add-preview').onchange = onPasteChoice;
     document.getElementById('add-save').onclick = () => saveAdd(ov);
     document.getElementById('add-one').onclick = () => { ov.close(); openStudentRecord(null); };
     ov.open();
@@ -11274,8 +11688,30 @@ Figures:
       previewCodes(text);
     }
     save.disabled = !_pastedStudents.length && !_pastedCodes.length;
+    showPasteChoice();
   }
 
+  // Who is taken off the list with the paste: ticked one by one, or all of them at once.
+  const pastedOut = () => [...document.querySelectorAll('#add-preview [data-paste-out]:checked')].map(i => i.dataset.pasteOut);
+  function onPasteChoice(e) {
+    if (e.target.name === 'add-codes-how') {
+      _codesAdded = e.target.value === 'add';
+      previewCodes(document.getElementById('add-paste').value);
+      document.querySelector('[name="add-codes-how"]:checked')?.focus();
+    }
+    if (e.target.id === 'paste-out-all') document.querySelectorAll('#add-preview [data-paste-out]').forEach(i => { i.checked = e.target.checked; });
+    showPasteChoice();
+  }
+  function showPasteChoice() {
+    const out = pastedOut().length, all = document.getElementById('paste-out-all');
+    const of = document.querySelectorAll('#add-preview [data-paste-out]').length;
+    if (all) { all.checked = out === of; all.indeterminate = out > 0 && out < of; }
+    const text = document.getElementById('add-save-text');
+    if (text) text.textContent = out ? `Save and remove ${out}` : 'Save';
+  }
+
+  // How the Status column sorts.
+  const PASTE_ORDER = ['Not in the list', 'New', 'Update', 'No change'];
   function previewStudents(text) {
     const preview = document.getElementById('add-preview');
     const { students, skipped } = parseClassList(text);
@@ -11284,17 +11720,27 @@ Figures:
     const isExisting = p => !!matchOf(p);
     const added = unique.filter(p => !isExisting(p)).length;
     const missing = unique.length ? EX.data.students.filter(s => !unique.some(p => sameStudent(s, p))) : [];
+    const changed = unique.filter(p => changesOf(p).length).length;
+    const students_ = n => `${NUMBER.format(n)} student${n === 1 ? '' : 's'}`;
+    // One table: first those on the list whom the paste doesn't have (they may have left), each
+    // with a tick to remove; then the paste, in its order.
+    const row = (s, status, kind, after = '', attrs = '') => `<tr${attrs}><td data-v="${x(s.full_name)}">${x(s.full_name)}<span class="gb-sub"><span class="gb-id">${x(s.student_no)}</span></span></td><td>${x(s.email)}</td>
+          <td>${x(s.programme)}</td><td data-f="${x(noteValues(s.note).join('|'))}">${s.note ? `<span class="badge exam-badge-note">${x(s.note)}</span>` : ''}</td>
+          <td data-f="${x(status)}" data-v="${PASTE_ORDER.indexOf(status)}"><span class="badge${kind}">${status}</span>${after}</td></tr>`;
     preview.innerHTML = `
-      <p class="paste-summary"><strong>${unique.length}</strong> student${unique.length === 1 ? '' : 's'} found, ${added} new, ${unique.filter(p => changesOf(p).length).length} to update
-        ${skipped.length ? `, <span class="exam-error">${skipped.length} line${skipped.length === 1 ? '' : 's'} not understood</span>` : ''}</p>
+      <p class="paste-summary"><strong>${students_(unique.length)}</strong> in the pasted list: ${NUMBER.format(added)} new, ${NUMBER.format(changed)} to update${skipped.length
+        ? `, <span class="exam-error">${skipped.length} line${skipped.length === 1 ? '' : 's'} not understood</span>` : ''}.${missing.length
+        ? ` <strong>${students_(missing.length)}</strong> on this course ${missing.length === 1 ? 'is' : 'are'} not in it.` : ''}</p>
       <p class="paste-conflicts exam-error"></p>
-      ${missing.length ? `<label class="exam-inline-check"><input type="checkbox" id="classlist-remove-missing">
-        Remove the ${missing.length} student${missing.length === 1 ? '' : 's'} not in this paste (${missing.slice(0, 4).map(s => x(s.full_name || s.student_no)).join(', ')}${missing.length > 4 ? ', …' : ''})</label>` : ''}
-      <div class="data-table-container"><table class="data-table classlist-table"><thead><tr><th>Student ID No.</th><th>Name</th><th>Email</th><th>Programme</th><th>Note</th><th></th></tr></thead><tbody>
-        ${unique.map(s => `<tr data-email="${x(s.email)}"><td>${x(s.student_no)}</td><td>${x(s.full_name)}</td><td>${x(s.email)}</td>
-          <td>${x(s.programme)}</td><td>${s.note ? `<span class="badge exam-badge-note">${x(s.note)}</span>` : ''}</td>
-          <td>${!isExisting(s) ? '<span class="badge exam-badge-graded">New</span>' : changesOf(s).length ? '<span class="badge exam-badge-submitted">Update</span>' : '<span class="badge">No change</span>'}
-            <div class="paste-issue">${changesOf(s).map(c => `<span class="exam-muted">${x(c)}</span>`).join('<br>')}</div></td></tr>`).join('')}
+      ${missing.length > 1 ? `<label class="exam-inline-check"><input type="checkbox" id="paste-out-all">Remove all ${NUMBER.format(missing.length)} who are not in the pasted list (submissions and grades are kept)</label>` : ''}
+      <div class="data-table-container"><table class="data-table classlist-table">
+        ${ownHeadsHtml(['Student', 'Email', { label: 'Programme', filter: true, blank: 'No programme' }, { label: 'Note', filter: true, blank: 'No note' }, { label: 'Status', filter: true }], unique.length + missing.length)}<tbody>
+        ${missing.map(s => row(s, 'Not in the list', ' exam-badge-late', `<label class="exam-inline-check paste-out"><input type="checkbox" data-paste-out="${x(s.id)}" aria-label="Remove ${x(nameOf(s))}">Remove</label>`, ' class="is-missing"')).join('')}
+        ${unique.map(s => {
+          const changes = changesOf(s);
+          return row(s, ...(!isExisting(s) ? ['New', ' exam-badge-graded'] : changes.length ? ['Update', ' exam-badge-submitted'] : ['No change', '']),
+            `<div class="paste-issue">${changes.map(c => `<span class="exam-muted">${x(c)}</span>`).join('<br>')}</div>`, ` data-email="${x(s.email)}"`);
+        }).join('')}
       </tbody></table></div>
       ${skipped.length ? `<details class="paste-skipped"><summary>Lines not understood</summary><pre>${x(skipped.join('\n'))}</pre></details>` : ''}`;
     checkPaste(unique);
@@ -11323,12 +11769,13 @@ Figures:
       if (issue.conflict) {
         conflicts++;
         tr.classList.add('paste-conflict');
+        tr.cells[4].dataset.f += '|Conflict'; // to list these alone
         notes.push(['exam-error', issue.conflict === 'student_id' ? 'This student ID no. has a different email in another course' : 'This email has a different student ID no. in another course']);
       }
       if (issue.student_no_elsewhere) {
         const student = students.find(p => p.email === issue.email);
         if (student) student.student_no = issue.student_no_elsewhere;
-        tr.children[0].innerHTML = `${x(issue.student_no_elsewhere)} <span class="exam-muted">(from another course)</span>`;
+        tr.querySelector('.gb-id').textContent = `${issue.student_no_elsewhere} (from another course)`;
       }
       if (issue.name_elsewhere) notes.push(['exam-muted', `Named ${issue.name_elsewhere} in another course`]);
       const box = tr.querySelector('.paste-issue');
@@ -11361,9 +11808,26 @@ Figures:
   function previewCodes(text) {
     const preview = document.getElementById('add-preview');
     _pastedCodes = text.trim() ? parseCodes(text) : [];
-    preview.innerHTML = _pastedCodes.length ? `<p class="paste-summary"><strong>${_pastedCodes.length}</strong> exam code${_pastedCodes.length === 1 ? '' : 's'} found${EX.data.codes.length ? `; saving replaces the current ${EX.data.codes.length}` : ''}</p>
-      <div class="code-grid">${_pastedCodes.map((c, i) => `<span class="code-chip"><span>${i + 1}.</span>${x(c)}</span>`).join('')}</div>`
-      : '<p class="paste-summary exam-error">Neither students (each needs a name and an email) nor exam codes were found in this text.</p>';
+    if (!_pastedCodes.length) {
+      preview.innerHTML = '<p class="paste-summary exam-error">Neither students (each needs a name and an email) nor exam codes were found in this text.</p>';
+      return;
+    }
+    const now = EX.data.codes, had = new Set(now), pasted = new Set(_pastedCodes);
+    const added = _pastedCodes.filter(c => !had.has(c)).length, gone = _codesAdded ? [] : now.filter(c => !pasted.has(c));
+    const codes_ = n => `${NUMBER.format(n)} exam code${n === 1 ? '' : 's'}`;
+    const grouped = hasCodeGroups();
+    const row = (n, c, status, kind) => `<tr><td data-v="${n || ''}">${n ? `${n}.` : ''}</td><td><span class="exam-code-cell">${x(c)}</span></td>${grouped
+      ? `<td data-f="${x(codeGroupOf(c) ? groupLabel(codeGroupOf(c)) : '')}">${codeGroupOf(c) ? `${groupDot(codeGroupOf(c))}${x(groupLabel(codeGroupOf(c)))}` : ''}</td>` : ''}<td><span class="badge${kind}">${status}</span></td></tr>`;
+    preview.innerHTML = `<p class="paste-summary"><strong>${codes_(_pastedCodes.length)}</strong> in the pasted list: ${NUMBER.format(added)} new.${gone.length
+        ? ` <strong>${codes_(gone.length)}</strong> on this course ${gone.length === 1 ? 'is' : 'are'} not in it and will be removed.` : ''}</p>
+      ${now.length ? `<div class="group-who" role="radiogroup" aria-label="How to save them">
+        <label><input type="radio" name="add-codes-how" value="replace" ${_codesAdded ? '' : 'checked'}><span>Replace the list</span></label>
+        <label><input type="radio" name="add-codes-how" value="add" ${_codesAdded ? 'checked' : ''}><span>Add to the list</span></label></div>` : ''}
+      <div class="data-table-container"><table class="data-table">
+        ${ownHeadsHtml(['#', 'Exam Code', ...(grouped ? [{ label: 'Group', filter: true, blank: 'No group' }] : []), { label: 'Status', filter: true }], gone.length + _pastedCodes.length)}<tbody>
+        ${gone.map(c => row(0, c, 'Will be removed', ' exam-badge-late')).join('')}
+        ${_pastedCodes.map((c, i) => row(i + 1, c, ...(had.has(c) ? ['No change', ''] : ['New', ' exam-badge-graded']))).join('')}
+      </tbody></table></div>`;
   }
 
   async function saveAdd(ov) {
@@ -11378,22 +11842,28 @@ Figures:
     // Students already on the list whose details differ: replaced only when asked.
     const replaced = _pastedStudents.filter(p => changesOf(p).length);
     if (replaced.length && !(await confirmDialog(
-      `${replaced.length} student${replaced.length === 1 ? ' is' : 's are'} already on the list with different details: ${replaced.slice(0, 5).map(p => matchOf(p).full_name).join(', ')}${replaced.length > 5 ? ', …' : ''}. Update them with the pasted details? Their exams, grades and notes are kept.`,
+      `${replaced.length} student${replaced.length === 1 ? ' is' : 's are'} already on the list with different details: ${namesText(replaced.map(matchOf))}. Update them with the pasted details? Their exams, grades and notes are kept.`,
       { title: 'Update Students', okLabel: 'Update', okIcon: 'fa-arrows-rotate' }))) return;
-    if (_pastedCodes.length && EX.data.codes.length &&
-      !(await confirmDialog(`Replace the ${EX.data.codes.length} exam codes with the ${_pastedCodes.length} pasted ones?`, { title: 'Replace Exam Codes', okLabel: 'Replace' }))) return;
+    const lost = _codesAdded ? [] : EX.data.codes.filter(c => !_pastedCodes.includes(c));
+    if (_pastedCodes.length && lost.length &&
+      !(await confirmDialog(`${countOfKind('codes', lost.length)} ${lost.length === 1 ? 'is' : 'are'} not in the pasted list and will be removed. Submissions made with ${lost.length === 1 ? 'it' : 'them'} are kept.`, { title: 'Replace Exam Codes', okLabel: 'Replace' }))) return;
     btn.disabled = true;
     try {
+      // What it did, for the message: counted before the list is the new one.
+      let done = 'Exam codes saved';
       if (_pastedStudents.length) {
-        const remove = document.getElementById('classlist-remove-missing')?.checked
-          ? EX.data.students.filter(s => !_pastedStudents.some(p => sameStudent(s, p))).map(s => s.id) : [];
+        const remove = pastedOut();
+        const added = _pastedStudents.filter(p => !matchOf(p)).length;
+        done = [added && `${added} added`, replaced.length && `${replaced.length} updated`, remove.length && `${remove.length} removed`].filter(Boolean).join(', ');
+        done = done ? `Students saved: ${done}` : 'Students saved: nothing had changed';
         await rpc('exam_save_students', { p_sheet: EX.course, p_archive: EX.isArchive, p_students: _pastedStudents, p_remove: remove });
         EX.studentsView = 'students';
       } else {
-        await rpc('exam_save_codes', { p_sheet: EX.course, p_archive: EX.isArchive, p_codes: _pastedCodes });
+        const list = _codesAdded ? [...new Set([...EX.data.codes, ..._pastedCodes])] : _pastedCodes;
+        await rpc('exam_save_codes', { p_sheet: EX.course, p_archive: EX.isArchive, p_codes: list });
         EX.studentsView = 'codes';
       }
-      toast(_pastedStudents.length ? 'Students saved' : 'Exam codes saved', 'ok');
+      toast(done, 'ok');
       document.getElementById('add-paste').value = '';
       ov.close();
       await reloadStudentsKeepingPlace();
