@@ -382,8 +382,7 @@
       </div>
       <div class="modal-body" id="modal-body"></div>
       <div class="modal-foot" id="modal-foot">
-        <button class="btn-sm" id="modal-save" data-dialog-save onclick="modalSave()"><i class="fa-solid fa-check"
-            style="margin-right:5px"></i>Save</button>
+        <button class="btn-sm" id="modal-save" data-dialog-save></button>
       </div>
     </div>
   </div>
@@ -433,10 +432,11 @@
   <script src="js/session-guard.js"></script>
   <script src="js/course-editor.js"></script>
   <script src="js/format-text.js"></script>
-  <!-- data-teaching-optional: the panel opens without waiting for these. The tabs that need
-       course-exams.js (the largest) wait for it themselves, and offer Try again if it fails
-       (examsReady in course-editor.js). -->
+  <!-- data-teaching-optional: the panel opens without waiting for these. What needs
+       course-exams.js (the largest) or course-uploads.js waits for it, and offers Try again if
+       it fails (examsReady, uploadsReady in course-editor.js). -->
   <script src="js/course-exams.js" data-teaching-optional></script>
+  <script src="js/course-uploads.js" data-teaching-optional></script>
   <script src="js/recently-deleted.js" data-teaching-optional></script>
   <!-- The holidays (Christmas, 1 December to 5 January: snow and lights; bredliplaku.com/js/holidays.js).
        From another website, so async: the page never waits for it. On a lecturer website's

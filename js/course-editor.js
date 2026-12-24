@@ -217,10 +217,7 @@ function applySectionPermissions(body) {
   }
   if (S.section !== 'info' || isCourseAdmin()) return;
   body.querySelectorAll('.meta-field').forEach(inp => {
-    if (!canEditMetadata(inp.dataset.metakey)) lockPermissionArea(inp.closest('.settings-group') || inp.closest('.form-group'));
-  });
-  body.querySelectorAll('[data-custom-key]').forEach(card => {
-    if (!canEditMetadata(card.dataset.customKey)) lockPermissionArea(card);
+    if (!canEditMetadata(inp.dataset.metakey)) lockPermissionArea(inp.closest('.key-row, .settings-group'));
   });
 }
 
@@ -267,8 +264,6 @@ const THEME_COLOR_DEFAULTS = [
   _cfgTheme.success || '#43a047',
 ];
 
-const FA_SEARCH_URL = 'https://fontawesome.com/search?ic=free-collection';
-
 // Existing numbered + legacy entries for a multi category, e.g. quiz1_percentage, quiz2_percentage.
 function gradingEntriesFor(cat, metaMap) {
   const re = new RegExp(`^${cat.id}(\\d+)_percentage$`);
@@ -300,14 +295,6 @@ function isDynamicMetaKey(k) {
 }
 function isKnownMetaKey(k) { return STATIC_META_KEYS.has(k) || isDynamicMetaKey(k); }
 
-const TYPE_NAMES = {
-  metadata: 'Metadata', button: 'Link Button', announcement: 'Announcement',
-  module: 'Module', material: 'Material', project: 'Project',
-  project_file: 'Project File', project_description: 'Project Description',
-  project_group: 'Project Group', group_file: 'Group File',
-  funfact: 'Fun Fact',
-};
-
 // A PigeonFiles submission is a material (or project file) marked in column i, so it saves,
 // copies and reorders like a file; its own fields replace the file links.
 const PIGEON = 'pigeon';
@@ -315,11 +302,39 @@ const PIGEON_ICON = 'fa-solid fa-dove';
 const PIGEON_URL = window.TEACHING_CONFIG.pigeonUrl || '';
 const PIGEON_LINK_RE = /^https:\/\/(www\.)?pigeonfiles\.com\/u\/[\w-]+\/?$/i; // an upload page's Share link
 const isPigeon = row => row?.i === PIGEON && (row.type === 'material' || row.type === 'project_file');
-const fieldsFor = row => (isPigeon(row) ? FIELDS.pigeon : FIELDS[row.type]);
+const fieldsFor = row => (isPigeon(row) ? FIELDS.pigeon : isUpload(row) ? FIELDS.upload : FIELDS[row.type]);
 // Warns, without blocking, when the pasted link is not an upload page's Share link.
 function checkPigeonLink(inp) {
   const warning = inp.closest('.form-group')?.querySelector('.pigeon-link-warning');
   if (warning) warning.hidden = !inp.value.trim() || PIGEON_LINK_RE.test(inp.value.trim());
+}
+
+// An upload box, where the students on the class list hand in files, signed in with Google, on
+// its own page (/upload/; the files are listed by js/course-uploads.js). Marked in column i too;
+// column h is the box's own id, which its files belong to, and j its rules, as JSON.
+const UPLOAD = 'upload';
+const UPLOAD_ICON = 'fa-solid fa-file-arrow-up';
+const UPLOAD_MAX_MB = 50; // a file's limit on Supabase's free plan
+const isUpload = row => row?.i === UPLOAD && (row.type === 'material' || row.type === 'project_file');
+const uploadPageUrl = box => new URL(`upload/?b=${encodeURIComponent(box)}`, window.TEACHING_CONFIG.appBaseUrl).href;
+// The rules of a box, a default for each one missing: the same as in the database
+// (supabase/uploads/student-uploads.sql, upload_private.rules, says what each means).
+function uploadRulesOf(row) {
+  let r = null;
+  try { r = JSON.parse(row?.j || '{}'); } catch { }
+  if (!r || typeof r !== 'object') r = {};
+  const number = (key, low, high, fallback) => (typeof r[key] === 'number' ? Math.min(high, Math.max(low, r[key])) : fallback);
+  const flag = (key, fallback) => (typeof r[key] === 'boolean' ? r[key] : fallback);
+  const instant = key => (Number.isFinite(Date.parse(r[key])) ? r[key] : null);
+  const keep = Math.round(number('keep', 0, 50, 2)), times = number('times', 1, 100, null);
+  const name = String(r.name || '').slice(0, 120).trim();
+  return {
+    types: (Array.isArray(r.types) ? r.types : []).filter(t => /^\.[a-z0-9]{1,10}$/i.test(t)).map(t => t.toLowerCase()),
+    max_mb: number('max_mb', 0.1, UPLOAD_MAX_MB, 10), files: Math.round(number('files', 1, 20, 1)),
+    again: flag('again', true), times: times && Math.round(times), keep: keep && Math.max(2, keep),
+    name_mode: ['match', 'rename'].includes(r.name_mode) && name ? r.name_mode : 'keep', name,
+    opens: instant('opens'), due: instant('due'), late: flag('late', false),
+  };
 }
 
 // Every colour choice (a Links tab button, a file's own buttons, an announcement) offers
@@ -383,83 +398,70 @@ function customButtonsValue(list) {
   return JSON.stringify(kept.map(({ label, url, color }) => ({ label, url, color })));
 }
 
+// What the form of each kind of item asks for (itemFormHtml), on a grid of twelve columns: `w` is
+// how many a field takes, all of them without it. `icon`: the column with the item's icon, a
+// button in front of the field that opens the picker (js/icons.js); a new item starts with
+// `newIcon`. `more`: folded away under the form, as the file's link fills it in (fillFromLink).
+// Not asked for: the place among the others, which comes from dragging, and how the item shows
+// on the course page, which is the icon at its right (stateButtonHtml).
+const fileFields = ({ newIcon = '', buttons = true } = {}) => [
+  { col: 'h', label: 'File or link', file: true },
+  { col: 'c', label: 'Title', w: 7, icon: 'b', newIcon },
+  // Suggests file types as you type and sets the icon to match (js/suggest.js).
+  { col: 'd', label: 'Subtitle', w: 5, fileType: true },
+  { col: 'e', label: 'View link', w: 6, link: true, more: true },
+  { col: 'f', label: 'Download link', w: 6, link: true, more: true },
+  // The file's own buttons, each a label, link and colour (customButtonsOf).
+  ...(buttons ? [{ col: 'g', label: 'More buttons', buttons: true, more: true }] : []),
+];
 const FIELDS = {
-  button: [
-    { col: 'b', label: 'Button Label', fi: 'fa-solid fa-tag' },
-    { col: 'c', label: 'Icon', icon: true, fi: 'fa-solid fa-icons' },
-    { col: 'd', label: 'Link URL', link: true, fi: 'fa-solid fa-link' },
-    { col: 'e', label: 'Button Colour', colour: true, fi: 'fa-solid fa-palette' },
-  ],
   announcement: [
-    { col: 'e', label: 'Title', fi: 'fa-solid fa-heading' },
-    { col: 'f', label: 'Body', ta: true, hint: 'HTML allowed', fi: 'fa-solid fa-align-left' },
-    { col: 'd', label: 'Date / Time', dt: true, fi: 'fa-solid fa-calendar' },
-    { col: 'b', label: 'Icon', icon: true, fi: 'fa-solid fa-icons' },
-    { col: 'c', label: 'Accent Colour', colour: true, fi: 'fa-solid fa-palette' },
-    { col: 'g', label: 'Action Links', hint: 'comma-separated URLs', fi: 'fa-solid fa-link' },
-    { col: 'h', label: 'Action Icons', faList: true, hint: 'comma-separated Font Awesome classes or <i> tags, one per link', fi: 'fa-solid fa-icons' },
-    // Pinned or not (column i) is the pin at the card's right (stateButtonHtml).
+    { col: 'e', label: 'Title', w: 8, icon: 'b', colour: 'c' },
+    { col: 'd', label: 'Date', w: 4, dt: true },
+    { col: 'f', label: 'Text', ta: true },
+    { col: 'g', label: 'Links', links: 'h' },
   ],
-  // Order (column b) comes from dragging, and the state (column f) from the icon at the
-  // header's top right (stateButtonHtml).
   module: [
-    { col: 'c', label: 'Module Title', fi: 'fa-solid fa-heading' },
-    { col: 'd', label: 'Icon', icon: true, fi: 'fa-solid fa-icons' },
-    { col: 'e', label: 'Subtitle', fi: 'fa-solid fa-align-left' },
-  ],
-  material: [
-    { col: 'c', label: 'Title', fi: 'fa-solid fa-heading' },
-    { col: 'b', label: 'Icon', icon: true, fi: 'fa-solid fa-icons', default: 'fa-regular fa-file-powerpoint' },
-    // `fileType` suggests file types as you type and sets the Icon to match (js/suggest.js).
-    { col: 'd', label: 'Subtitle', fileType: true, fi: 'fa-solid fa-align-left' },
-    { col: 'h', label: 'Link', autofill: true, fi: 'fa-solid fa-wand-magic-sparkles' },
-    // `group: 'links'` folds these under a "Links" toggle (buildInlineFieldsHtml).
-    { col: 'e', label: 'View Link', link: true, group: 'links', fi: 'fa-regular fa-eye' },
-    { col: 'f', label: 'Download Link', link: true, group: 'links', fi: 'fa-solid fa-download' },
-    // The file's own buttons, each a label, link and colour (customButtonsOf).
-    { col: 'g', label: 'Custom Buttons', buttons: true, hint: 'A button with no label shows Open.', fi: 'fa-solid fa-square-plus' },
-  ],
-  funfact: [
-    { col: 'b', label: 'Fun Fact Text', ta: true, fi: 'fa-solid fa-lightbulb' },
+    { col: 'c', label: 'Title', w: 7, icon: 'd' },
+    { col: 'e', label: 'Subtitle', w: 5 },
   ],
   project: [
-    { col: 'c', label: 'Assignment Title', fi: 'fa-solid fa-heading' },
-    { col: 'd', label: 'Icon', icon: true, fi: 'fa-solid fa-icons' },
-    { col: 'e', label: 'Subtitle / Deadline', fi: 'fa-regular fa-clock' },
+    { col: 'c', label: 'Title', w: 7, icon: 'd' },
+    { col: 'e', label: 'Subtitle or deadline', w: 5 },
   ],
-  project_file: [
-    { col: 'c', label: 'Title', fi: 'fa-solid fa-heading' },
-    { col: 'b', label: 'Icon', icon: true, fi: 'fa-solid fa-icons' },
-    { col: 'd', label: 'Subtitle', fileType: true, fi: 'fa-solid fa-align-left' },
-    { col: 'h', label: 'Link', autofill: true, fi: 'fa-solid fa-wand-magic-sparkles' },
-    { col: 'e', label: 'View Link', link: true, group: 'links', fi: 'fa-regular fa-eye' },
-    { col: 'f', label: 'Download Link', link: true, group: 'links', fi: 'fa-solid fa-download' },
-    { col: 'g', label: 'Custom Buttons', buttons: true, hint: 'A button with no label shows Open.', fi: 'fa-solid fa-square-plus' },
-  ],
-  project_description: [
-    { col: 'b', label: 'Description', ta: true, fi: 'fa-solid fa-align-left' },
-  ],
-  project_group: 'dynamic', // handled inline via buildInlineGroupFieldsHtml/commitInlineGroupFields
-  group_file: [
-    { col: 'c', label: 'Title', fi: 'fa-solid fa-heading' },
-    { col: 'b', label: 'Icon', icon: true, fi: 'fa-solid fa-icons' },
-    { col: 'd', label: 'Subtitle', fileType: true, fi: 'fa-solid fa-align-left' },
-    { col: 'e', label: 'View Link', link: true, fi: 'fa-regular fa-eye' },
-    { col: 'f', label: 'Download Link', link: true, fi: 'fa-solid fa-download' },
-    { col: 'g', label: 'Open Link', link: true, fi: 'fa-solid fa-arrow-up-right-from-square' },
-  ],
+  material: fileFields({ newIcon: 'fa-regular fa-file-powerpoint' }),
+  project_file: fileFields(),
+  group_file: fileFields({ buttons: false }),
+  funfact: [{ col: 'b', label: 'Fun fact', ta: true }],
+  project_description: [{ col: 'b', label: 'Description', ta: true }],
+  project_group: 'people', // groupFormHtml
   // A PigeonFiles submission card: a material or project file marked PIGEON in column i (see isPigeon).
   pigeon: [
-    { col: 'c', label: 'Title', placeholder: 'Homework 1 submission', fi: 'fa-solid fa-heading' },
-    { col: 'b', label: 'Icon', icon: true, fi: 'fa-solid fa-icons', default: PIGEON_ICON },
-    { col: 'd', label: 'Subtitle', fi: 'fa-solid fa-align-left' },
-    { col: 'e', label: 'PigeonFiles Share Link', link: true, pigeon: true, fi: 'fa-solid fa-link' },
-    { col: 'f', label: 'File Name Format', placeholder: 'StudentID_Surname_HW1.pdf', fi: 'fa-regular fa-file' },
-    { col: 'j', label: 'Accepted File Types', placeholder: 'PDF, DOCX (empty for all files)', fi: 'fa-solid fa-filter' },
-    { col: 'g', label: 'Max File Size', placeholder: '10 MB', fi: 'fa-solid fa-weight-hanging' },
-    { col: 'h', label: 'Deadline', dt: true, fi: 'fa-regular fa-clock' },
+    { col: 'c', label: 'Title', w: 7, icon: 'b', newIcon: PIGEON_ICON },
+    { col: 'd', label: 'Subtitle', w: 5 },
+    { col: 'e', label: 'PigeonFiles share link', w: 8, link: true, pigeon: true },
+    { col: 'h', label: 'Deadline', w: 4, dt: true },
+    { col: 'f', label: 'File name format', w: 4 },
+    { col: 'j', label: 'Accepted file types', w: 4 },
+    { col: 'g', label: 'Max file size', w: 4 },
+  ],
+  // An upload box (isUpload).
+  upload: [
+    { col: 'c', label: 'Title', w: 6, icon: 'b', newIcon: UPLOAD_ICON },
+    { col: 'd', label: 'Instructions', w: 6, lines: true },
+    { col: 'j', rules: true }, // the rest: uploadRulesHtml
   ],
 };
+
+// What an item can't be saved without: one of these columns, and what to say when it's missing.
+// A submission card is called "Submission" without a title, so it needs nothing.
+const NEEDED = {
+  module: ['c', 'Give it a title.'], project: ['c', 'Give it a title.'], material: ['c', 'Give it a title.'],
+  project_file: ['c', 'Give it a title.'], group_file: ['c', 'Give it a title.'], project_group: ['b', 'Give it a name.'],
+  announcement: ['ef', 'Write a title or some text.'], funfact: ['b', 'Write something.'], project_description: ['b', 'Write something.'],
+};
+const neededBy = row => (isPigeon(row) || isUpload(row) ? null : NEEDED[row.type] || null);
+const isIncomplete = (row, values = row) => { const need = neededBy(row); return !!need && ![...need[0]].some(col => String(values[col] || '').trim()); };
 
 // Each assessment's weight in the final grade ('grading' in code and data). Called Weights so
 // it isn't taken for grading exams, which the Exams tab does. In the editor it is a part of the
@@ -1360,6 +1362,7 @@ async function saveCurrentSection() {
   if (S.section === 'grading') return await trackSave(saveGradingSettings);
   if (S.section === 'students') return await trackSave(saveStudentsSection);
   if (S.section === 'exams') return await trackSave(saveExamsSection); // the questions editor; dialogs save themselves
+  if (!_savePromise && !itemsReady()) return false;
   return await trackSave(() => saveSectionChanges(S.section));
 }
 
@@ -1369,6 +1372,7 @@ async function confirmLeaveIfDirty() {
   if (document.getElementById('grading-page')) return examLeaveGrading();
   // Check the saved snapshot only after any pending save and reload have finished.
   if (_savePromise) await _savePromise.catch(() => { });
+  if (_fresh.has(_inlineEditUid) && !inlinePanelDirty()) closeInlineEdit(true); // added, then nothing typed
   if (!hasSectionChanges() && !inlinePanelDirty()) return true;
   const choice = await confirmDialog('You have unsaved changes in this tab.',
     { title: 'Unsaved Changes', okLabel: 'Save', okIcon: 'fa-floppy-disk', altLabel: 'Discard' });
@@ -1562,7 +1566,7 @@ function applyCourseTheme(themeStr) {
 // The course's Font Awesome icon from its Info tab (read as the public page reads it).
 function courseIconClass(icon) {
   const value = String(icon || '').trim().toLowerCase();
-  return /^[a-z0-9 -]+$/.test(value) ? value : 'fa-square';
+  return /^[a-z0-9 -]+$/.test(value) ? value : 'fa-graduation-cap';
 }
 
 // The public header's info chips: lecturers, semester, programmes, type and credits. Lecturers are
@@ -1643,7 +1647,7 @@ function sectionSkeletonHtml() {
     <div class="skeleton skel-card-button"></div></div>`;
   const card = rows => `<div class="skel-outline skel-card">
     <div class="skel-card-head"><div class="skeleton"></div></div>${row.repeat(rows)}</div>`;
-  return `<div class="skeleton-section" aria-hidden="true">${card(3)}${card(2)}</div>`;
+  return `<div class="skeleton-section" aria-hidden="true">${card(3)}${card(2)}${card(3)}</div>`;
 }
 
 // Holding min-height across the skeleton swap stops the scrollbar flickering.
@@ -1681,10 +1685,10 @@ function toolbarPreview(toolbar) {
     if (changed) {
       changed = false;
       refreshSaveState();
-      main.querySelectorAll('.add-bar, .card-actions').forEach(group => {
+      main.querySelectorAll('.add-bar').forEach(group => {
         if (groups.has(group)) return;
         groups.add(group);
-        RowLayout.group(group, group.matches('.add-bar') ? ':scope > button' : ':scope > button, :scope > .row-menu');
+        RowLayout.group(group, ':scope > button');
       });
     }
     const toolbar = main.querySelector('.section-topbar');
@@ -1771,15 +1775,15 @@ async function selectSection(id, el) {
 
 // js/course-exams.js (the Exams and Students tabs, and the locks on weights whose grades are out)
 // is by far the largest script and runs after this one, so on a slow connection a course can open
-// before it is here. examsReady() resolves once it has run, and rejects if it could not load;
-// asked again after that, it loads the script again.
-const examsReady = (() => {
-  const loaded = () => typeof window.loadExamsSection === 'function';
+// before it is here; js/course-uploads.js (what students uploaded) comes after it. examsReady()
+// and uploadsReady() resolve once theirs has run, and reject if it could not load; asked again
+// after that, they load it again.
+const whenScript = (file, loaded, what) => {
   let waiting = [], failedSrc = '';
-  const failure = () => Object.assign(new Error('Could not load the exams. Check your connection and try again.'), { offline: true });
+  const failure = () => Object.assign(new Error(`Could not load ${what}. Check your connection and try again.`), { offline: true });
   const settle = method => { waiting.splice(0).forEach(w => w[method](failure())); };
   const onScript = e => {
-    if (!/\/js\/course-exams\.js(\?|$)/.test(e.target?.src || '')) return;
+    if (!String(e.target?.src || '').split('?')[0].endsWith(`/js/${file}`)) return;
     if (loaded()) return settle('resolve');
     failedSrc = e.target.src;
     settle('reject');
@@ -1798,7 +1802,9 @@ const examsReady = (() => {
       document.head.append(script);
     });
   };
-})();
+};
+const examsReady = whenScript('course-exams.js', () => typeof window.loadExamsSection === 'function', 'the exams');
+const uploadsReady = whenScript('course-uploads.js', () => typeof window.openUploads === 'function', 'the uploads');
 
 // A tab that could not load: why, and Try again.
 function showLoadError(body, error) {
@@ -1862,19 +1868,22 @@ async function openSection(id) {
   if (!body || S.course !== course || S.isArchive !== isArchive || S.section !== id) return;
   if (error) { showLoadError(body, error); return; }
   for (const r of (data || [])) ROW_STORE[r.row_uid] = r;
-  if (sec.hier) body.innerHTML = renderHier(data || []);
-  else if (sec.proj) body.innerHTML = renderProjects(data || []);
-  else body.innerHTML = renderCards(data || [], sec);
+  body.innerHTML = sec.hier ? renderHier(data || []) : sec.proj ? renderProjects(data || []) : renderAnnouncements(data || []);
   finishSectionLoad(body);
   initDnD(sec);
-  // Arriving here from an Edit click on a project ref in the Modules view: open that
-  // project's inline editor now that the Projects tab has rendered.
-  if (sec.proj && _openProjectAfterLoad) {
-    const uid = _openProjectAfterLoad; _openProjectAfterLoad = null;
-    openInlineEdit(uid);
+  if (sec.hier || sec.proj) {
+    showFolds();
+    uploadsReady().then(() => showUploadCounts(), () => { }); // js/course-uploads.js
   }
+  // What to show now that the tab is drawn: what was just saved, or the assignment clicked
+  // among the modules.
+  const show = _showAfterLoad;
+  _showAfterLoad = null;
+  if (!show) return;
+  showItem(show.uid);
+  if (show.edit) openInlineEdit(show.uid);
 }
-let _openProjectAfterLoad = null;
+let _showAfterLoad = null; // { uid, edit }
 
 // Links tab shows the Timetables editor above the Link Button cards; both save together
 // via the one Save button (saveSectionChanges('links') also calls saveTimetablesWork()).
@@ -1905,9 +1914,7 @@ async function loadLinksSection(sec) {
 
   // One row a timetable, under one head of column names.
   h += `<div class="settings-group" style="margin-bottom:14px">
-    <div class="settings-head"><span style="display:flex;align-items:center;gap:6px"><i class="fa-solid fa-clock"></i>Timetables</span>
-      <button class="btn-sm btn-secondary tt-add-btn" type="button" onclick="addTimetableCard()"><i class="fa-solid fa-plus" aria-hidden="true"></i>Timetable</button>
-    </div>
+    <div class="settings-head"><span style="display:flex;align-items:center;gap:6px"><i class="fa-solid fa-clock"></i>Timetables</span></div>
     <div class="settings-body tt-body">
       <div class="tt-head" aria-hidden="true"><span></span><span>Name</span><span>Timetable ID</span><span>Class ID</span><span></span></div>
       <div id="timetables-list">`;
@@ -1916,14 +1923,17 @@ async function loadLinksSection(sec) {
   } else {
     h += `<div id="no-tt-msg" class="form-hint" style="padding:4px 0">No timetables yet.</div>`;
   }
-  h += `</div></div></div>`;
+  h += `</div>
+      ${addBarHtml([['Timetable', 'addTimetableCard()']], 'Add to the timetables')}</div></div>`;
 
   for (const r of (btnRes.data || [])) ROW_STORE[r.row_uid] = r;
   h += `<div class="settings-group">
-    <div class="settings-head"><span style="display:flex;align-items:center;gap:6px"><i class="fa-solid fa-link"></i>Link Buttons</span>
-      <button class="btn-sm btn-secondary tt-add-btn" type="button" onclick="addFlatRow('button')"><i class="fa-solid fa-plus" aria-hidden="true"></i>Link</button>
+    <div class="settings-head"><span style="display:flex;align-items:center;gap:6px"><i class="fa-solid fa-link"></i>Link Buttons</span></div>
+    <div class="settings-body lb-body">
+      <div class="lb-head" aria-hidden="true"><span></span><span>Icon</span><span>Label</span><span>Link</span><span></span></div>
+      <div id="flat-list">${(btnRes.data || []).map(linkButtonRowHtml).join('') || '<div class="empty-content">No links yet.</div>'}</div>
+      ${addBarHtml([['Link', 'addLinkButton()']], 'Add to the links')}
     </div>
-    <div class="settings-body" id="links-cards-body">${renderCards(btnRes.data || [], sec, { bare: true })}</div>
   </div>`;
 
   body.innerHTML = h;
@@ -1946,7 +1956,7 @@ async function saveTimetablesWork() {
     .filter(([k]) => /^timetable\d+_(name|id|height|hidden)$/.test(k) || /^class\d+_id$/.test(k))
     .map(([, r]) => r.row_uid);
 
-  const ttCards = document.getElementById('timetables-list') ? [...document.querySelectorAll('#timetables-list .dynamic-card')] : [];
+  const ttCards = document.getElementById('timetables-list') ? [...document.querySelectorAll('#timetables-list .timetable-card')] : [];
   const newTtRows = [];
   ttCards.forEach((card, idx) => {
     const i = idx + 1;
@@ -1991,15 +2001,25 @@ async function loadGradingSettings() {
   finishSectionLoad(body);
 }
 
-// The Weights: each category's assessments with their weight and Done, dragged into the order
-// the course page lists them, and the total. In Info (Syllatest: its own tab).
+// The Weights: an assessment a row, with its share of the final grade and whether it is done
+// (green on the course page). Rows drag into the course page's order, those of one category
+// together (settleGradingRows). In Info (Syllatest: its own tab).
 function weightsGroupHtml(metaMap) {
-  const { html: gradeRows, total: gradeTotal } = renderGradingRows(metaMap);
+  const order = metaMap[GRADING_ORDER_KEY]?.c || '';
+  const rows = orderedGradingCategories(order).flatMap(cat => (cat.multi ? gradingEntriesFor(cat, metaMap).map(e => e.key)
+    : [cat.key].filter(key => metaMap[key]?.c || metaMap[key]?.d)).map(key => gradingRowHtml(cat, key, metaMap[key])));
   return `<div class="settings-group" id="weights-group">
       <div class="settings-head"><span style="display:flex;align-items:center;gap:6px"><i class="fa-solid fa-chart-simple"></i>Weights</span></div>
       <div class="settings-body">
-        <table class="grade-table" id="grade-table">${gradeRows}</table>
-        <div class="grade-total">Total: <strong id="grade-total" style="color:${Math.abs(gradeTotal - 100) < 0.01 ? 'var(--success-color)' : (gradeTotal > 100 ? 'var(--danger-color)' : 'var(--primary-color)')}">${gradeTotal}</strong> %</div>
+        <table class="grade-table" id="grade-table" data-order="${x(order)}"><tbody>${rows.join('')}</tbody></table>
+        <div class="grade-foot">
+          <div class="row-menu row-menu-start">
+            <button type="button" class="block-add-btn" aria-haspopup="menu" aria-expanded="false" onclick="toggleRowMenu(this)"><i class="fa-solid fa-plus" aria-hidden="true"></i>Assessment</button>
+            <div class="row-menu-list" role="menu" hidden>${GRADING_CATEGORIES.map(cat =>
+    `<button type="button" role="menuitem" data-weight="${cat.id}" onclick="closeRowMenus();addGradingRow('${cat.id}')"><i class="${cat.icon}" aria-hidden="true"></i>${x(cat.label)}</button>`).join('')}</div>
+          </div>
+          <div class="grade-total">Total<strong id="grade-total"></strong><span id="grade-left"></span></div>
+        </div>
       </div>
     </div>`;
 }
@@ -2007,15 +2027,20 @@ function weightsGroupHtml(metaMap) {
 // Entries whose exam grades are out are Done and locked; the rest drag.
 function finishWeightsGroup(examLinks) {
   applyGradingLocks(examLinks);
+  refreshWeights();
   initDnD(GRADING_SECTION);
 }
 
-// The categories as dragged in the Weights tab, as GRADING_ORDER_KEY stores them: '' (no
-// row) for the default order.
+const gradingRows = id => [...document.querySelectorAll(`#grade-table .grading-row${id ? `[data-cat="${id}"]` : ''}`)];
+
+// The categories in the order of their rows, as GRADING_ORDER_KEY stores it: '' (no row) for the
+// default order. The saved order stays while the rows still follow it.
 function gradingOrderFromDom() {
-  const ids = [...document.querySelectorAll('#grade-table tbody.grading-cat')].map(t => t.dataset.cat);
-  const order = orderedGradingCategories(ids.join(',')).map(c => c.id).join(',');
-  return order === GRADING_DEFAULT_ORDER ? '' : order;
+  const used = [...new Set(gradingRows().map(tr => tr.dataset.cat))];
+  const full = order => orderedGradingCategories(order).map(c => c.id);
+  const order = [document.getElementById('grade-table')?.dataset.order, ''].map(full)
+    .find(ids => ids.filter(id => used.includes(id)).join() === used.join()) || full(used.join());
+  return order.join() === GRADING_DEFAULT_ORDER ? '' : order.join();
 }
 
 // quiet: part of saving Info, which says it saved once both parts have.
@@ -2036,12 +2061,11 @@ async function saveGradingSettings({ quiet = false } = {}) {
   const toUpsert = [];
   const base = { sheet_name: S.course, is_archive: S.isArchive, type: 'metadata', d: '', e: '', f: '', g: '', h: '', i: '', j: '' };
 
-  const doneMap = {};
-  document.querySelectorAll('.grade-done').forEach(s => doneMap[s.dataset.donekey] = s.value);
-  for (const inp of document.querySelectorAll('.grade-val')) {
-    const key = inp.dataset.key;
-    const val = inp.value.trim();
-    const done = doneMap[key] || '';
+  const rowsOf = cat => gradingRows(cat.id).map(tr => ({
+    key: tr.dataset.origKey, val: tr.querySelector('.grade-val').value.trim(), done: tr.querySelector('.grade-done').checked ? 'Done' : '' }));
+  // Those with one key of their own (Final, Attendance): one taken away is saved empty.
+  for (const { key, id } of GRADING_CATEGORIES.filter(c => !c.multi)) {
+    const { val = '', done = '' } = rowsOf({ id })[0] || {};
     if (!val && !existMap[key]) continue;
     const uid = existMap[key]?.row_uid || newCourseRowUid();
     const idx = existMap[key]?.row_index || (maxIdx += 10, maxIdx);
@@ -2070,13 +2094,10 @@ async function saveGradingSettings({ quiet = false } = {}) {
     const newGradeRows = [];
     const kept = new Set();
     let i = 0;
-    document.querySelectorAll(`tr.grading-row[data-cat="${cat.id}"]`).forEach(tr => {
-      const val = tr.querySelector('.grade-val-multi')?.value?.trim() || '';
-      const done = tr.querySelector('.grade-done-multi')?.value || '';
+    rowsOf(cat).forEach(({ key: orig, val, done }) => {
       if (!val) return;
       const key = `${cat.id}${++i}_percentage`;
       newGradeRows.push({ ...base, row_uid: newCourseRowUid(), row_index: ++gradeRowIdx, b: key, c: val, d: done });
-      const orig = tr.dataset.origKey;
       if (orig) { kept.add(orig); if (orig !== key) keyMap[orig] = key; }
     });
     // Entries removed (or emptied): exams that counted as them become Custom.
@@ -2209,61 +2230,35 @@ async function loadMetadataSettings() {
     </div></div>
   </div>`;
 
-  // ── Weights ──
-  h += weightsGroupHtml(metaMap);
-
-  // ── Appearance ──
-  const hdVal = metaMap['header_decoration']?.c || '';
-  const tpTitle = metaMap['title']?.c || metaMap['code']?.c || S.course;
-  const tpSub = [metaMap['code']?.c, metaMap['semester']?.c].filter(Boolean).join(', ') || 'Course page preview';
-  h += `<div class="settings-group">
+  // ── Weights, and beside them where there is room, Appearance and Lecturers ──
+  const icon = metaMap['header_decoration']?.c ? courseIconClass(metaMap['header_decoration'].c) : '';
+  h += `<div class="info-columns"><div>${weightsGroupHtml(metaMap)}</div><div>
+  <div class="settings-group">
     <div class="settings-head"><span style="display:flex;align-items:center;gap:6px"><i class="fa-solid fa-palette"></i>Appearance</span></div>
     <div class="settings-body">
-      <div class="form-group">
-        <label class="form-label">Header Icon <span class="form-hint" style="display:inline;margin-left:6px">Font Awesome class or &lt;i&gt; tag</span></label>
-        <div class="icon-input-wrap">
-          <input type="text" class="meta-field" data-metakey="header_decoration" value="${x(hdVal)}"
-                 data-fa-icon data-fa-preview="tp-icon" spellcheck="false" autocomplete="off">
-          <span class="fa-preview" style="font-size:1.8em;width:32px;color:var(--primary-text)">${faIconHtml(hdVal)}</span>
-          <a class="icon-find-link" href="${FA_SEARCH_URL}" target="_blank" rel="noopener noreferrer" title="Find an icon on Font Awesome"><i class="fa-solid fa-magnifying-glass"></i></a>
-        </div>
-      </div>
-      <div class="form-group">
-        <label class="form-label">Theme Colours <span class="form-hint" style="display:inline;margin-left:6px">pick a swatch or type a hex value</span></label>
-        <div class="color-picker-row">
-          ${THEME_COLOR_NAMES.map((name, i) => {
+      <div class="color-picker-row" role="group" aria-label="Theme colours">
+        ${THEME_COLOR_NAMES.map((name, i) => {
     const val = /^#[0-9a-f]{6}$/i.test(themeParts[i] || '') ? themeParts[i] : THEME_COLOR_DEFAULTS[i];
     return `<div class="color-picker-item">
-              <input type="color" id="tc_${i}" value="${val}" oninput="onThemeSwatchInput(${i})">
-              <input type="text" class="tc-hex" id="tcx_${i}" value="${val}" maxlength="7" spellcheck="false" autocomplete="off"
-                     oninput="onThemeHexInput(${i})" onblur="normalizeThemeHexInput(${i})">
-              <span class="color-label">${name}</span>
-            </div>`;
+            <label class="form-label" for="tcx_${i}">${name}</label>
+            <input type="color" id="tc_${i}" value="${val}" aria-label="${name}" oninput="onThemeSwatchInput(${i})">
+            <input type="text" class="tc-hex" id="tcx_${i}" value="${val}" maxlength="7" spellcheck="false" autocomplete="off"
+                   oninput="onThemeHexInput(${i})" onblur="normalizeThemeHexInput(${i})">
+          </div>`;
   }).join('')}
-        </div>
-        <input type="hidden" class="meta-field" data-metakey="theme_colours" id="theme_colours_field" value="${x(themeStr)}">
-        <div class="theme-preview" id="theme-preview">
-          <div class="tp-header">
-            <span id="tp-icon" class="fa-preview" data-fallback="fa-solid fa-graduation-cap" style="font-size:1.5em;width:26px">${faIconHtml(hdVal, 'fa-solid fa-graduation-cap')}</span>
-            <div class="tp-head-text">
-              <div class="tp-title">${x(tpTitle)}</div>
-              <div class="tp-sub">${x(tpSub)}</div>
-            </div>
-            <span class="tp-chip"><i class="fa-regular fa-clock" style="margin-right:4px"></i>Timetable</span>
-          </div>
-          <div class="tp-body">
-            <div class="tp-module"><i class="fa-solid fa-layer-group"></i>Module — Lecture Slides</div>
-            <div class="tp-row">
-              <span class="tp-pill" style="background:var(--tp-primary,#3949ab)">Primary</span>
-              <span class="tp-pill" style="background:var(--tp-secondary,#ffa726)">Secondary</span>
-              <span class="tp-pill" style="background:var(--tp-tertiary,#2196f3)">Tertiary</span>
-              <span class="tp-pill" style="background:var(--tp-accent,#9c27b0)">Accent</span>
-              <span class="tp-pill" style="background:var(--tp-success,#43a047)">Success</span>
-            </div>
-          </div>
-        </div>
-        <div class="form-hint" style="margin-top:6px">Live preview of the public course page with these colours. <button type="button" class="link-btn" onclick="resetThemeColours()">Reset to default colours</button></div>
       </div>
+      <input type="hidden" class="meta-field" data-metakey="theme_colours" id="theme_colours_field" value="${x(themeStr)}">
+      <div class="theme-preview" id="theme-preview">
+        <div class="tp-header">
+          ${iconPickHtml('info-icon', icon, { fallback: 'fa-solid fa-graduation-cap', attrs: 'class="meta-field" data-metakey="header_decoration"' })}
+          <div class="tp-head-text">
+            <div class="tp-title">${x(metaMap['title']?.c || metaMap['code']?.c || S.course)}</div>
+            <div class="tp-sub">${x([metaMap['code']?.c, metaMap['semester']?.c].filter(Boolean).join(', '))}</div>
+          </div>
+        </div>
+        <div class="tp-body"><div class="tp-module"><i class="fa-solid fa-layer-group" aria-hidden="true"></i>Module</div></div>
+      </div>
+      <div class="appearance-foot"><span class="form-hint">Click the icon to change it.</span><button type="button" class="link-btn" onclick="resetThemeColours()">Reset the colours</button></div>
     </div>
   </div>`;
 
@@ -2275,29 +2270,24 @@ async function loadMetadataSettings() {
     </div>
     <div class="settings-body">
       ${assigned.length ? `<div class="info-lecturers">${assigned.map(l =>
-    `<span class="info-lecturer">${userAvatar(l.name, safeCourseUrl(l.photo), 'info-lecturer-avatar')}${x(l.name)}</span>`).join('')}</div>`
-      : '<div class="form-hint">No lecturers assigned yet.</div>'}
-      <div class="form-hint">Lecturers are the accounts assigned to this course in Settings. Their names and photos come from their profiles.</div>
+    `<span class="info-lecturer">${userAvatar(l.name, safeCourseUrl(l.photo), 'info-lecturer-avatar')}${x(l.name)}</span>`).join('')}</div>
+      <p class="form-hint">Names and photos come from their profiles.</p>` : '<p class="form-hint">No lecturers assigned yet.</p>'}
     </div>
-  </div>`;
+  </div></div></div>`;
 
-  h += `</div>`;
-
+  // ── Keys the fields above do not cover, from older courses ──
+  _removedKeys = [];
   if (extras.length) {
-    h += `<div style="margin-top:18px;margin-bottom:8px;font-size:0.72em;font-weight:700;color:#9e9e9e;text-transform:uppercase;letter-spacing:0.07em">Custom / Other Keys</div>`;
-    for (const r of extras) {
-      h += `<div class="material-card" data-custom-key="${x(r.b)}">
-        <div class="card-main">
-          <div class="card-title">${x(r.b)}</div>
-          ${r.c ? `<div class="card-detail">${x(r.c)}</div>` : ''}
-        </div>
-        <div class="card-actions">
-          <button class="btn-secondary btn-sm" onclick="openEditCustomMeta('${xjs(r.row_uid)}')"><i class="fa-solid fa-pen" style="margin-right:5px"></i>Edit</button>
-          <button class="btn-red btn-sm" onclick="deleteRow('${xjs(r.row_uid)}')"><i class="fa-solid fa-trash" style="margin-right:5px"></i>Delete</button>
-        </div>
-      </div>`;
-    }
+    h += `<div class="settings-group">
+      <div class="settings-head"><span style="display:flex;align-items:center;gap:6px"><i class="fa-solid fa-key"></i>Other keys</span></div>
+      <div class="settings-body">${extras.map((r, i) => `<div class="key-row" data-key-uid="${x(r.row_uid)}">
+        <label for="info-key-${i}">${x(r.b)}</label>
+        <input type="text" id="info-key-${i}" class="meta-field" data-metakey="${x(r.b)}" value="${x(r.c)}" autocomplete="off">
+        <button type="button" class="row-remove" title="Delete" aria-label="Delete ${x(r.b)}" onclick="removeKeyRow(this)"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>
+      </div>`).join('')}</div>
+    </div>`;
   }
+  h += '</div>';
 
   body.innerHTML = h;
   body.querySelectorAll('[data-programmes-field]').forEach(renderProgrammeChips);
@@ -2317,12 +2307,17 @@ async function loadMetadataSettings() {
   updateThemePreview();
 }
 
-const canManageLecturerAssignments = () => isCourseAdmin();
-
-function updateDynamicCardLabel(input, fallback) {
-  const lbl = input.closest('.dynamic-card')?.querySelector('.dcl-text');
-  if (lbl) lbl.textContent = input.value.trim() || fallback;
+// Other keys taken off the tab, deleted by its Save.
+let _removedKeys = [];
+function removeKeyRow(button) {
+  const row = button.closest('.key-row'), group = row.closest('.settings-group');
+  _removedKeys.push(row.dataset.keyUid);
+  row.remove();
+  if (!group.querySelector('.key-row')) group.remove();
+  markDirty();
 }
+
+const canManageLecturerAssignments = () => isCourseAdmin();
 
 // A timetable is one row: its handle, the Name (which suggests the site's class timetables and
 // fills in both IDs from one), the two IDs, then Preview, Duplicate, Hide and Delete. Preview and
@@ -2336,17 +2331,17 @@ function timetableCardHtml(n, metaMap) {
 }
 
 function timetableRowHtml({ name = '', tid = '', cid = '', hidden = false } = {}) {
-  return `<div class="dynamic-card timetable-card${hidden ? ' is-hidden' : ''}">
+  return `<div class="timetable-card${hidden ? ' is-hidden' : ''}">
     <div class="tt-row">
-      <span class="drag-handle tt-grip" title="Drag to reorder"><i class="fa-solid fa-grip-vertical" aria-hidden="true"></i></span>
+      ${DRAG_HANDLE}
       <span class="tt-name-cell"><input type="text" name="tt_name" value="${x(name)}" placeholder="Name" aria-label="Name" data-suggest="class-timetable" autocomplete="off"><span class="badge tt-hidden-badge">Hidden</span></span>
       <input type="text" name="tt_id" value="${x(tid)}" inputmode="numeric" placeholder="Timetable ID" aria-label="Timetable ID" onchange="refreshTimetablePreview(this)">
       <input type="text" name="tt_class" value="${x(cid)}" inputmode="numeric" placeholder="Class ID" aria-label="Class ID" onchange="refreshTimetablePreview(this)">
-      <span class="dynamic-card-actions">
+      <span class="item-tools">
         ${timetablePreviewButtonHtml(false)}
-        <button class="btn-action-vis" type="button" onclick="copyTimetableCard(this)" title="Duplicate" aria-label="Duplicate timetable"><i class="fa-regular fa-copy" aria-hidden="true"></i></button>
+        <button class="row-edit-btn" type="button" onclick="copyTimetableCard(this)" title="Duplicate" aria-label="Duplicate timetable"><i class="fa-regular fa-copy" aria-hidden="true"></i></button>
         ${timetableHideButtonHtml(hidden)}
-        <button class="btn-action-del" type="button" onclick="removeTimetableCard(this)" title="Delete" aria-label="Delete timetable"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>
+        <button class="row-remove" type="button" onclick="removeTimetableCard(this)" title="Delete" aria-label="Delete timetable"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>
       </span>
       <input type="hidden" name="tt_hidden" value="${hidden ? '1' : ''}">
     </div>
@@ -2394,12 +2389,12 @@ SUGGEST_SOURCES['class-timetable'] = {
 
 function timetablePreviewButtonHtml(open) {
   const label = open ? 'Close preview' : 'Preview timetable';
-  return `<button class="btn-action-test" type="button" data-tt-preview onclick="toggleTimetablePreview(this)" title="${label}" aria-label="${label}" aria-expanded="${open}"><i class="fa-solid ${open ? 'fa-calendar-xmark' : 'fa-calendar-week'}" aria-hidden="true"></i></button>`;
+  return `<button class="row-edit-btn" type="button" data-tt-preview onclick="toggleTimetablePreview(this)" title="${label}" aria-label="${label}" aria-expanded="${open}"><i class="fa-solid ${open ? 'fa-calendar-xmark' : 'fa-calendar-week'}" aria-hidden="true"></i></button>`;
 }
 
 function timetableHideButtonHtml(hidden) {
   const label = hidden ? 'Hidden from the course page — click to show' : 'Shown on the course page — click to hide';
-  return `<button class="btn-action-vis" type="button" data-tt-hide onclick="toggleTimetableHidden(this)" title="${label}" aria-label="${label}" aria-pressed="${hidden}"><i class="fa-solid ${hidden ? 'fa-eye-slash' : 'fa-eye'}" aria-hidden="true"></i></button>`;
+  return `<button class="row-edit-btn" type="button" data-tt-hide onclick="toggleTimetableHidden(this)" title="${label}" aria-label="${label}" aria-pressed="${hidden}"><i class="fa-solid ${hidden ? 'fa-eye-slash' : 'fa-eye'}" aria-hidden="true"></i></button>`;
 }
 
 function toggleTimetableHidden(button) {
@@ -2493,10 +2488,10 @@ function copyTimetableCard(btn) {
 }
 
 function removeTimetableCard(btn) {
-  btn.closest('.dynamic-card').remove();
+  btn.closest('.timetable-card').remove();
   markDirty();
   const list = document.getElementById('timetables-list');
-  if (!list.querySelector('.dynamic-card')) {
+  if (!list.querySelector('.timetable-card')) {
     list.insertAdjacentHTML('beforeend', `<div id="no-tt-msg" class="form-hint" style="padding:4px 0">No timetables yet.</div>`);
   }
 }
@@ -2515,15 +2510,88 @@ function fromIsoDatetime(str) {
   return str;
 }
 
-// ── Link preview button ──
-function updateLinkPreview(inp, btn) {
-  refreshLinksCount(inp);
-  if (typeof btn === 'string') btn = document.getElementById(btn);
-  if (!btn) return;
-  const url = inp.value.trim();
-  btn.href = safeCourseUrl(url) || '#';
-  btn.style.display = url ? 'flex' : 'none';
+// ── Links ──
+// What an address gives a file: what its View button opens, what Download downloads (nothing
+// for a web page) and, where the address tells, its type (js/suggest.js). null when it is none.
+const SITE_TYPES = [
+  [/^forms\.gle$/, 'Google Form'], [/(^|\.)(youtube\.com|youtu\.be)$/, 'YouTube Video'], [/(^|\.)github\.com$/, 'GitHub Repository'],
+  [/(^|\.)wikipedia\.org$/, 'Wikipedia Article'], [/(^|\.)figma\.com$/, 'Figma Design'], [/(^|\.)canva\.com$/, 'Canva Design'],
+  [/(^|\.)(zoom\.us|teams\.microsoft\.com|teams\.live\.com|meet\.google\.com)$/, 'Online Meeting'],
+];
+function linkOf(text) {
+  let url = String(text || '').trim();
+  if (/^[\w-]+(\.[\w-]+)+([/?#:]|$)/.test(url)) url = `https://${url}`;
+  let address;
+  try { address = new URL(url); } catch { return null; }
+  if (/\s/.test(url) || !/^https?:$/.test(address.protocol) || !/\.|^localhost$/.test(address.hostname)) return null;
+  const site = address.hostname.toLowerCase(), named = label => fileTypeNamed(label);
+  const id = pattern => url.match(pattern)?.[1];
+  let m;
+  // Google Drive file (PDF, PPTX, etc.)
+  if ((m = id(/drive\.google\.com\/file\/d\/([^/?&#]+)/) || id(/drive\.google\.com\/open\?id=([^&]+)/))) {
+    return { url, view: `https://drive.google.com/file/d/${m}/preview`, download: `https://drive.google.com/uc?export=download&id=${m}` };
+  }
+  if (/drive\.google\.com\/drive\/(u\/\d+\/)?folders\//.test(url)) return { url, view: url, download: '', type: named('Google Drive Folder') };
+  // Docs, Sheets and Slides view in Google's full viewer (the sharing link). /preview is
+  // the embed renderer: in a new tab it intermittently fails with "Google Docs encountered
+  // an error" (several signed-in accounts, large decks). On phones the link may open the app.
+  for (const [kind, label, download] of [['document', 'Google Doc', 'export?format=pdf'], ['spreadsheets', 'Google Sheets', 'export?format=xlsx'], ['presentation', 'Google Slides', 'export/pptx']]) {
+    if ((m = id(new RegExp(`docs\\.google\\.com/${kind}/d/(?!e/)([^/?&#]+)`)))) {
+      const file = `https://docs.google.com/${kind}/d/${m}/`;
+      return { url, view: `${file}edit?usp=sharing`, download: file + download, type: named(label) };
+    }
+  }
+  if (/docs\.google\.com\/forms\//.test(url)) return { url, view: url, download: '', type: named('Google Form') };
+  // OneDrive (1drv.ms, onedrive.live.com), then SharePoint or OneDrive for Business.
+  if (/(^|\.)(1drv\.ms|onedrive\.live\.com)$/.test(site)) return { url, view: url, download: url.replace(/\?.*$/, '').replace(/embed$/, 'download') };
+  if (/(^|\.)sharepoint\.com$/.test(site)) return { url, view: url + (url.includes('?') ? '&web=1' : '?web=1'), download: url };
+  // Any other page or file on the web: View opens it.
+  const known = SITE_TYPES.find(([pattern]) => pattern.test(site));
+  const ending = /\.([a-z0-9]{2,5})$/i.exec(address.pathname)?.[1];
+  const byEnding = ending && !/^(html?|php|aspx?|jsp)$/i.test(ending) ? fileTypeOf(address.pathname, '') : null;
+  return { url, view: url, download: '', type: named(known ? known[1] : byEnding?.label || 'Web Link') };
 }
+
+// A file's link, once typed, pasted or picked, fills in the rest of its form: the View and
+// Download links, and the subtitle and icon of its type while those are empty or came from the
+// link before. data-filled is the link they were last filled from, so leaving the field
+// untouched keeps links set by hand.
+function fillFromLink(field) {
+  const was = field.dataset.filled || '', now = field.value.trim();
+  if (now === was) return true;
+  const link = linkOf(now), before = linkOf(was);
+  fieldNote(field, now && !link ? 'This is not a web address.' : '');
+  if (now && !link) return false;
+  field.value = field.dataset.filled = link?.url || '';
+  refreshLinkField(field);
+  for (const [id, key] of [['mf_e', 'view'], ['mf_f', 'download']]) {
+    const input = document.getElementById(id);
+    if (!input || (!link?.[key] && input.value.trim() !== (before?.[key] || ''))) continue;
+    input.value = link?.[key] || '';
+    refreshLinkField(input);
+  }
+  const subtitle = document.querySelector('#inline-edit-panel [data-suggest="file-type"]');
+  if (link?.type && subtitle && (!subtitle.value.trim() || subtitle.value === before?.type?.label)) {
+    subtitle.value = link.type.label;
+    applyFileTypeIcon(subtitle, link.type);
+  }
+  markDirty();
+  return true;
+}
+
+// A field that holds a link, with a button to open it.
+function linkFieldHtml(id, value, attrs = '') {
+  const url = safeCourseUrl(value);
+  return `<span class="link-field"><input type="text" ${id ? `id="${id}" ` : ''}value="${x(value)}" data-link inputmode="url" spellcheck="false" autocomplete="off"${attrs ? ` ${attrs}` : ''}>
+    <a class="link-open" href="${x(url || '#')}" target="_blank" rel="noopener noreferrer" title="Open" aria-label="Open the link"${url ? '' : ' hidden'}><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a></span>`;
+}
+function refreshLinkField(input) {
+  const open = input.closest('.link-field')?.querySelector('.link-open'), url = safeCourseUrl(input.value);
+  if (open) { open.href = url || '#'; open.hidden = !url; }
+  if (input.closest('#iep-more')) refreshMoreSet();
+}
+document.addEventListener('input', event => { if (event.target.matches?.('[data-link]')) refreshLinkField(event.target); });
+
 function updatePhotoPreview(inp, img) {
   if (!img) return;
   const url = inp.value.trim();
@@ -2531,70 +2599,12 @@ function updatePhotoPreview(inp, img) {
   img.style.display = url ? 'block' : 'none';
 }
 
-// ── Autofill Google Drive / OneDrive links ──
-function autofillDriveLink(inp, force = false) {
-  const url = inp.value.trim();
-  // Leaving the field fills only a link that changed, so tabbing through it keeps View and
-  // Download links set by hand. data-filled holds the link they were last filled from.
-  if (!url || (!force && inp.dataset.filled === url)) return;
-  let viewUrl = '', dlUrl = '';
-
-  // Google Drive file (PDF, PPTX, etc.)
-  let m = url.match(/drive\.google\.com\/file\/d\/([^\/\?&#]+)/);
-  if (m) {
-    const id = m[1];
-    viewUrl = `https://drive.google.com/file/d/${id}/preview`;
-    dlUrl = `https://drive.google.com/uc?export=download&id=${id}`;
-  }
-  // Docs, Sheets and Slides view in Google's full viewer (the sharing link). /preview is
-  // the embed renderer: in a new tab it intermittently fails with "Google Docs encountered
-  // an error" (several signed-in accounts, large decks). On phones the link may open the app.
-  // Google Docs
-  if (!viewUrl) {
-    m = url.match(/docs\.google\.com\/document\/d\/([^\/\?&#]+)/);
-    if (m) { const id = m[1]; viewUrl = `https://docs.google.com/document/d/${id}/edit?usp=sharing`; dlUrl = `https://docs.google.com/document/d/${id}/export?format=pdf`; }
-  }
-  // Google Sheets
-  if (!viewUrl) {
-    m = url.match(/docs\.google\.com\/spreadsheets\/d\/([^\/\?&#]+)/);
-    if (m) { const id = m[1]; viewUrl = `https://docs.google.com/spreadsheets/d/${id}/edit?usp=sharing`; dlUrl = `https://docs.google.com/spreadsheets/d/${id}/export?format=xlsx`; }
-  }
-  // Google Slides
-  if (!viewUrl) {
-    m = url.match(/docs\.google\.com\/presentation\/d\/([^\/\?&#]+)/);
-    if (m) { const id = m[1]; viewUrl = `https://docs.google.com/presentation/d/${id}/edit?usp=sharing`; dlUrl = `https://docs.google.com/presentation/d/${id}/export/pptx`; }
-  }
-  // Google Drive open?id=...
-  if (!viewUrl) {
-    m = url.match(/drive\.google\.com\/open\?id=([^&]+)/);
-    if (m) { const id = m[1]; viewUrl = `https://drive.google.com/file/d/${id}/preview`; dlUrl = `https://drive.google.com/uc?export=download&id=${id}`; }
-  }
-  // OneDrive 1drv.ms / onedrive.live.com
-  if (!viewUrl && (url.includes('1drv.ms') || url.includes('onedrive.live.com'))) {
-    viewUrl = url; dlUrl = url.replace(/\?.*$/, '').replace(/embed$/, 'download');
-  }
-  // SharePoint / OneDrive for Business
-  if (!viewUrl && url.includes('sharepoint.com')) {
-    viewUrl = url.includes('?') ? url + '&web=1' : url + '?web=1'; dlUrl = url;
-  }
-
-  if (!viewUrl) {
-    if (force) toast('Unrecognised link, use a Google Drive or OneDrive URL', 'err');
-    return;
-  }
-  const viewEl = document.getElementById('mf_e');
-  const dlEl = document.getElementById('mf_f');
-  if (viewEl) { viewEl.value = viewUrl; updateLinkPreview(viewEl, 'lp_e'); }
-  if (dlEl) { dlEl.value = dlUrl; updateLinkPreview(dlEl, 'lp_f'); }
-  inp.dataset.filled = url;
-  toast('View & Download links filled', 'ok');
-}
-
 // ── Google Drive Picker ──
 // Browse Drive, or upload into it, instead of pasting a link. Sign-in grants no Drive scope,
 // so the GIS token client asks for one (consent the first time only). drive.file reaches only
 // the files picked or uploaded here, which is enough to share an upload with students. The
-// file then goes through autofillDriveLink(), like a pasted link.
+// file's link then fills in its form like a pasted one (fillFromLink). For a new file several can
+// be chosen at once: the others become files of their own below it (addPickedFiles).
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const DRIVE_API = 'https://www.googleapis.com/drive/v3';
 const DRIVE_FOLDER_TYPE = 'application/vnd.google-apps.folder';
@@ -2731,9 +2741,9 @@ async function openDrivePicker(inp) {
     const sharedDrives = new google.picker.DocsView(google.picker.ViewId.DOCS)
       .setEnableDrives(true).setIncludeFolders(true).setSelectFolderEnabled(false);
     showDrivePicker(token, [myDrive, sharedWithMe, sharedDrives, google.picker.ViewId.RECENTLY_PICKED],
-      doc => {
-        fillPickedFile(inp, doc);
-        showDriveShareDialog(token, doc.id);
+      docs => {
+        addPickedFiles(inp, docs);
+        showDriveShareDialog(token, docs.map(doc => doc.id));
       });
   } catch (e) {
     unlockPickerScroll();
@@ -2752,10 +2762,11 @@ async function uploadToDrive(inp) {
     const [token] = await Promise.all([getDriveToken(), loadPickerApi()]);
     const path = [DRIVE_UPLOAD_ROOT, driveCourseFolderName()];
     const upload = new google.picker.DocsUploadView().setParent(await driveFolder(token, path));
-    showDrivePicker(token, [upload], async doc => {
-      fillPickedFile(inp, doc);
-      await shareDriveFile(token, doc.id);
-      showDriveShareDialog(token, doc.id);
+    showDrivePicker(token, [upload], async docs => {
+      addPickedFiles(inp, docs);
+      const ids = docs.map(doc => doc.id);
+      await shareDriveFiles(token, ids);
+      showDriveShareDialog(token, ids);
     }, 'Upload to Google Drive: ' + path.join(' / '));
   } catch (e) {
     unlockPickerScroll();
@@ -2777,6 +2788,7 @@ function showDrivePicker(token, views, onPicked, title) {
     .setCallback((data) => onDrivePicked(data, onPicked));
   views.forEach(view => builder.addView(view));
   if (title) builder.setTitle(title);
+  if (_fresh.has(_inlineEditUid)) builder.enableFeature(google.picker.Feature.MULTISELECT_ENABLED);
   if (GOOGLE_API_KEY) builder.setDeveloperKey(GOOGLE_API_KEY);
   lockPickerScroll();          // freeze the page before the dialog appears
   watchGoogleDialogFocus();
@@ -2793,19 +2805,52 @@ function onDrivePicked(data, onPicked) {
   if (data.action === google.picker.Action.LOADED) return;
   unlockPickerScroll();
   if (data.action !== google.picker.Action.PICKED) return;
-  const doc = data.docs && data.docs[0];
-  if (doc) onPicked(doc);
+  if (data.docs?.length) onPicked(data.docs);
 }
 
-// The file's link, then View/Download through the paste path, the title and Subtitle while
-// empty, and an icon for its type.
+const pickedFileLink = doc => doc.url || `https://drive.google.com/file/d/${doc.id}/view`;
+
+// The picked file's link, which fills in View and Download; its name as the title while that is
+// empty; its type as the subtitle, unless that says something else than a type; and the icon of
+// its type. The keyboard goes to the title once Google's windows close, so Enter saves.
 function fillPickedFile(inp, doc) {
-  inp.value = doc.url || `https://drive.google.com/file/d/${doc.id}/view`;
-  autofillDriveLink(inp, true);
-  const title = document.getElementById('mf_c');
+  inp.value = pickedFileLink(doc);
+  fillFromLink(inp);
+  const title = document.getElementById('mf_c'), subtitle = document.querySelector('#inline-edit-panel [data-suggest="file-type"]');
   if (title && !title.value.trim() && doc.name) title.value = pickedFileTitle(doc);
-  applyPickedFileType(inp, doc);
+  const type = fileTypeOf(doc.name, doc.mimeType);
+  if (type && subtitle) {
+    if (!subtitle.value.trim() || fileTypeExact(subtitle.value)) subtitle.value = type.label;
+    applyFileTypeIcon(subtitle, type);
+  }
+  if (title) {
+    fieldNote(title, '');
+    _googleOpener = title;
+    title.focus({ preventScroll: true });
+  }
   markDirty();
+}
+
+// Files picked or uploaded for the open form: the first fills it in. More than one can only be
+// chosen for a new file; each of the others becomes one too, below it.
+function addPickedFiles(inp, docs) {
+  if (!inp.isConnected) return; // the form was closed meanwhile
+  const uid = _inlineEditUid;
+  fillPickedFile(inp, docs[0]);
+  let last = document.getElementById('inline-edit-panel');
+  for (const doc of docs.slice(1)) {
+    const link = linkOf(pickedFileLink(doc)), type = fileTypeOf(doc.name, doc.mimeType) || link?.type;
+    const { uid: added, row } = addNewRow(ROW_STORE[uid].type, { b: type?.icon || 'fa-regular fa-file', c: pickedFileTitle(doc), d: type?.label || '',
+      e: link?.view || '', f: link?.download || '', h: link?.url || '' });
+    _fresh.delete(added);
+    last.insertAdjacentHTML('afterend', fileRowHtml(row));
+    last = last.nextElementSibling;
+    last.classList.add('is-lit');
+  }
+  if (docs.length < 2) return;
+  showFolds();
+  markDirty();
+  toast(docs.length === 2 ? 'One more file added below' : `${docs.length - 1} more files added below`, 'ok');
 }
 
 // The name without its extension. Docs, Sheets and Slides have none, so "Lecture 3.2 Notes"
@@ -2840,26 +2885,29 @@ async function driveFolder(token, names) {
   return parent;
 }
 
-// Anyone with the link can view the upload, so students can open it from the course page.
-async function shareDriveFile(token, id) {
+// Anyone with the link can view the uploads, so students can open them from the course page.
+async function shareDriveFiles(token, ids) {
+  const it = ids.length === 1 ? 'it' : 'them';
   try {
-    await driveRequest(token, `/files/${encodeURIComponent(id)}/permissions?supportsAllDrives=true`,
-      { method: 'POST', body: { type: 'anyone', role: 'reader' } });
-    toast('Uploaded. Anyone with the link can view it.', 'ok');
+    for (const id of ids) {
+      await driveRequest(token, `/files/${encodeURIComponent(id)}/permissions?supportsAllDrives=true`,
+        { method: 'POST', body: { type: 'anyone', role: 'reader' } });
+    }
+    toast(`Uploaded. Anyone with the link can view ${it}.`, 'ok');
   } catch (e) {
-    toast(`Uploaded, but not shared: ${e.message} Choose who can open it on the sharing screen.`, 'err');
+    toast(`Uploaded, but not shared: ${e.message} Choose who can open ${it} on the sharing screen.`, 'err');
   }
 }
 
-// Google's own sharing screen for a picked or uploaded file, so who can open it is set or
+// Google's own sharing screen for picked or uploaded files, so who can open them is set or
 // checked every time. Google needs third-party cookies for it, and the browser signed in
 // to the same account; without them the screen shows its own error.
-async function showDriveShareDialog(token, id) {
+async function showDriveShareDialog(token, ids) {
   try {
     await loadShareApi();
     const share = new gapi.drive.share.ShareClient();
     share.setOAuthToken(token);
-    share.setItemIds([id]);
+    share.setItemIds(ids);
     watchGoogleDialogFocus();
     share.showSettingsDialog();
   } catch (e) {
@@ -2899,7 +2947,7 @@ async function manageDriveSharing(button) {
       toast('Your Google account cannot change who can open this file. Ask its owner.', 'err');
       return;
     }
-    showDriveShareDialog(token, id);
+    showDriveShareDialog(token, [id]);
   } catch (e) {
     if (e.status !== 404) { toast('Could not open the sharing screen: ' + e.message, 'err'); return; }
     const tab = window.open(`https://drive.google.com/open?id=${encodeURIComponent(id)}`, '_blank');
@@ -3005,120 +3053,71 @@ function updateThemePreview() {
 }
 
 function updateGradeTotal() {
-  const inputs = document.querySelectorAll('.grade-val, .grade-val-multi');
-  let t = 0;
-  inputs.forEach(i => t += parseFloat(i.value) || 0);
   const el = document.getElementById('grade-total');
-  if (el) {
-    el.textContent = t;
-    el.style.color = Math.abs(t - 100) < 0.01 ? 'var(--success-color)' : (t > 100 ? 'var(--danger-color)' : 'var(--primary-color)');
-  }
+  if (!el) return;
+  const round = n => Math.round(n * 100) / 100;
+  const total = round(gradingRows().reduce((sum, tr) => sum + (parseFloat(tr.querySelector('.grade-val').value) || 0), 0)), left = round(100 - total);
+  el.textContent = `${total} %`;
+  el.className = !left ? 'is-full' : left < 0 ? 'is-over' : '';
+  document.getElementById('grade-left').textContent = !total || !left ? '' : left > 0 ? `${left} % left` : `${-left} % too much`;
 }
 
-const GRADING_DRAG_HANDLE = '<td class="gt-drag"><div class="drag-handle" title="Drag to reorder"><i class="fa-solid fa-grip-vertical"></i></div></td>';
-
-function gradingCatHeadHtml(cat, withAdd) {
-  return `<tr class="grading-cat-head" data-cat="${cat.id}">
-      ${GRADING_DRAG_HANDLE}
-      <td colspan="4"><i class="${cat.icon}" style="margin-right:6px;opacity:0.6;width:14px;text-align:center;display:inline-block"></i>${x(cat.label)}</td>
-      <td class="gt-del">${withAdd ? `<button type="button" class="btn-secondary btn-icon" onclick="addGradingRow('${cat.id}')" title="Add ${x(cat.label)}"><i class="fa-solid fa-plus"></i></button>` : ''}</td>
+// data-orig-key: the saved key, so exams can follow when the entries are renumbered.
+function gradingRowHtml(cat, key, row) {
+  return `<tr class="grading-row" data-cat="${cat.id}"${row ? ` data-orig-key="${x(key)}"` : ''}>
+      <td class="gt-drag">${DRAG_HANDLE}</td>
+      <td class="gt-icon"><i class="${cat.icon}" aria-hidden="true"></i></td>
+      <td class="gt-label"><span class="gt-name">${x(cat.label)}</span></td>
+      <td class="gt-pct"><input type="number" min="0" max="100" step="any" class="grade-val" data-key="${x(key)}" value="${x(row?.c)}" oninput="updateGradeTotal()"> %</td>
+      <td class="gt-done"><label title="Green on the course page"><input type="checkbox" class="grade-done" data-donekey="${x(key)}"${/^\s*done\s*$/i.test(row?.d || '') ? ' checked' : ''}>Done</label></td>
+      <td class="gt-del"><button type="button" class="row-remove" title="Remove" aria-label="Remove" onclick="removeGradingRow(this)"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></td>
     </tr>`;
 }
 
-function gradingRowHtml(catId, label, key, row) {
-  const val = row?.c || '';
-  const done = row?.d || '';
-  // data-orig-key: the saved key, so exams can follow when the entries are renumbered.
-  return `<tr class="grading-row" data-cat="${x(catId)}"${row ? ` data-orig-key="${x(key)}"` : ''}>
-      ${GRADING_DRAG_HANDLE}
-      <td class="gt-label"><span class="gt-name">${x(label)}</span></td>
-      <td class="gt-pct"><input type="number" min="0" max="100" class="grade-val-multi" data-key="${x(key)}" value="${x(val)}" oninput="updateGradeTotal()"></td>
-      <td class="gt-unit">%</td>
-      <td class="gt-done"><select class="grade-done-multi" data-donekey="${x(key)}">
-        <option value=""${done === '' ? ' selected' : ''}>—</option>
-        <option value="Done"${done === 'Done' ? ' selected' : ''}>Done</option>
-      </select></td>
-      <td class="gt-del"><button type="button" class="btn-red btn-icon" onclick="removeGradingRow(this)" title="Remove"><i class="fa-solid fa-xmark"></i></button></td>
-    </tr>`;
-}
-
-// Fixed (non-multi) categories — e.g. Final, Attendance — get a header for visual parity
-// with the multi-entry categories, but their single row has no add/remove controls.
-function fixedGradingRowHtml(cat, row) {
-  const val = row?.c || '';
-  const done = row?.d || '';
-  return `<tr>
-      <td class="gt-drag"></td>
-      <td class="gt-label">${x(cat.label)}</td>
-      <td class="gt-pct"><input type="number" min="0" max="100" class="grade-val" data-key="${x(cat.key)}" value="${x(val)}" oninput="updateGradeTotal()"></td>
-      <td class="gt-unit">%</td>
-      <td class="gt-done"><select class="grade-done" data-donekey="${x(cat.key)}">
-        <option value=""${done === '' ? ' selected' : ''}>—</option>
-        <option value="Done"${done === 'Done' ? ' selected' : ''}>Done</option>
-      </select></td>
-      <td class="gt-del"></td>
-    </tr>`;
-}
-
-// Each category is its own <tbody>, so it drags as a block with its entries (as a module
-// with its materials), and a multi category's entries drag within it.
-function renderGradingRows(metaMap) {
-  let total = 0;
-  let html = '';
-  for (const cat of orderedGradingCategories(metaMap[GRADING_ORDER_KEY]?.c)) {
-    html += `<tbody class="grading-cat" data-cat="${cat.id}">`;
-    if (!cat.multi) {
-      const row = metaMap[cat.key];
-      total += parseFloat(row?.c || '') || 0;
-      html += gradingCatHeadHtml(cat, false);
-      html += fixedGradingRowHtml(cat, row);
-      html += '</tbody>';
-      continue;
-    }
-    html += gradingCatHeadHtml(cat, true);
-    const entries = gradingEntriesFor(cat, metaMap);
-    entries.forEach((e, i) => {
-      const row = metaMap[e.key];
-      total += parseFloat(row?.c || '') || 0;
-      // Only number entries once there are 2+ (e.g. "Quiz" alone, but "Quiz 1"/"Quiz 2" when there are several).
-      const label = entries.length > 1 ? `${cat.label} ${i + 1}` : cat.label;
-      html += gradingRowHtml(cat.id, label, e.key, row);
+// After any change to the rows: a category's are numbered once it has two ("Quiz" alone, then
+// "Quiz 1" and "Quiz 2"), the total is added up, and one that can only be there once is not
+// offered again.
+function refreshWeights() {
+  for (const cat of GRADING_CATEGORIES) {
+    const rows = gradingRows(cat.id);
+    rows.forEach((tr, i) => {
+      const name = tr.querySelector('.gt-name').textContent = rows.length > 1 ? `${cat.label} ${i + 1}` : cat.label;
+      tr.querySelector('.grade-val').setAttribute('aria-label', `${name}, percent of the grade`);
+      tr.querySelector('.grade-done').setAttribute('aria-label', `${name} is done`);
     });
-    html += '</tbody>';
+    document.querySelector(`#weights-group [data-weight="${cat.id}"]`).hidden = !cat.multi && rows.length > 0;
   }
-  return { html, total };
-}
-
-function relabelGradingCategory(catId) {
-  const cat = GRADING_CATEGORIES.find(c => c.id === catId);
-  if (!cat) return;
-  const rows = document.querySelectorAll(`tr.grading-row[data-cat="${catId}"]`);
-  rows.forEach((row, i) => {
-    const name = row.querySelector('.gt-name');
-    if (name) name.textContent = rows.length > 1 ? `${cat.label} ${i + 1}` : cat.label;
-  });
-}
-
-function addGradingRow(catId) {
-  const cat = GRADING_CATEGORIES.find(c => c.id === catId);
-  if (!cat) return;
-  const head = document.querySelector(`tr.grading-cat-head[data-cat="${catId}"]`);
-  if (!head) return;
-  const rows = document.querySelectorAll(`tr.grading-row[data-cat="${catId}"]`);
-  const n = rows.length + 1;
-  const html = gradingRowHtml(catId, cat.label, `${catId}${n}_percentage`, null);
-  const last = rows.length ? rows[rows.length - 1] : head;
-  last.insertAdjacentHTML('afterend', html);
-  relabelGradingCategory(catId);
   updateGradeTotal();
+}
+
+// Goes after its category's last, or for the first of one, where the order puts it.
+function addGradingRow(id) {
+  const cat = GRADING_CATEGORIES.find(c => c.id === id), rows = gradingRows(id);
+  const order = orderedGradingCategories(gradingOrderFromDom()).map(c => c.id);
+  const next = gradingRows().find(tr => order.indexOf(tr.dataset.cat) > order.indexOf(id));
+  const html = gradingRowHtml(cat, cat.key || `${id}${rows.length + 1}_percentage`, null);
+  if (rows.length) rows.at(-1).insertAdjacentHTML('afterend', html);
+  else if (next) next.insertAdjacentHTML('beforebegin', html);
+  else document.querySelector('#grade-table > tbody').insertAdjacentHTML('beforeend', html);
+  refreshWeights();
+  gradingRows(id).at(-1).querySelector('.grade-val').focus();
+  markDirty();
 }
 
 function removeGradingRow(btn) {
-  const tr = btn.closest('tr');
-  const catId = tr.dataset.cat;
-  tr.remove();
-  relabelGradingCategory(catId);
-  updateGradeTotal();
+  btn.closest('tr').remove();
+  refreshWeights();
+  markDirty();
+}
+
+// After a drag: dragged among its own category's rows it trades places with them; dragged past
+// others, the rest of its category follows, in the order they had (`before`).
+function settleGradingRows(moved, before) {
+  const id = moved.dataset.cat, now = gradingRows(), at = now.indexOf(moved);
+  const among = [now[at - 1], now[at + 1]].some(tr => tr?.dataset.cat === id);
+  const order = [...new Set(now.filter(tr => tr === moved || tr.dataset.cat !== id).map(tr => tr.dataset.cat))];
+  moved.parentElement.append(...order.flatMap(cat => (cat === id && !among ? before : now).filter(tr => tr.dataset.cat === cat)));
+  refreshWeights();
 }
 
 async function saveSettings({ quiet = false } = {}) {
@@ -3138,11 +3137,10 @@ async function saveSettings({ quiet = false } = {}) {
   const toUpsert = [];
   const base = { sheet_name: S.course, is_archive: S.isArchive, type: 'metadata', d: '', e: '', f: '', g: '', h: '', i: '', j: '' };
 
-  const pushField = (key, val, extra = {}) => {
+  // A row keeps what it holds beside its value.
+  const pushField = (key, val) => {
     if (!val && !existMap[key]) return;
-    const uid = existMap[key]?.row_uid || newCourseRowUid();
-    const idx = existMap[key]?.row_index || (maxIdx += 10, maxIdx);
-    toUpsert.push({ ...base, row_uid: uid, row_index: idx, b: key, c: val, ...extra });
+    toUpsert.push({ ...(existMap[key] || { ...base, row_uid: newCourseRowUid(), row_index: maxIdx += 10, b: key }), c: val });
   };
 
   for (const inp of document.querySelectorAll('.meta-field')) {
@@ -3151,8 +3149,9 @@ async function saveSettings({ quiet = false } = {}) {
     pushField(key, key === 'header_decoration' ? faIconClass(inp.value) : inp.value.trim());
   }
 
-  const { error } = await saveCourseRows(toUpsert, []);
+  const { error } = await saveCourseRows(toUpsert, _removedKeys);
   if (error) { toast('Save failed: ' + error.message, 'err'); resetBtn(); return false; }
+  _removedKeys = [];
 
   // Timetables and the weights save separately (saveTimetablesWork/saveGradingSettings), not here.
 
@@ -3166,40 +3165,18 @@ async function saveSettings({ quiet = false } = {}) {
   return true;
 }
 
-function openEditCustomMeta(uid) {
-  if (!requirePermission(canEditMetadata(ROW_STORE[uid]?.b))) return;
-  const row = ROW_STORE[uid];
-  if (!row) return;
-  document.getElementById('modal-title').textContent = 'Edit: ' + row.b;
-  document.getElementById('modal-body').innerHTML = `
-    <input type="hidden" id="m_uid" value="${x(row.row_uid)}">
-    <input type="hidden" id="m_sheet" value="${x(row.sheet_name)}">
-    <input type="hidden" id="m_archive" value="${row.is_archive}">
-    <input type="hidden" id="m_index" value="${row.row_index}">
-    <input type="hidden" id="m_type" value="_custom">
-    <div class="form-group"><label class="form-label">Key</label><input type="text" id="mf_b" value="${x(row.b)}" ${isCourseAdmin() ? '' : 'disabled'}></div>
-    <div class="form-group"><label class="form-label">Value</label><input type="text" id="mf_c" value="${x(row.c || '')}"></div>
-    <div class="form-group"><label class="form-label">Status (col D)</label><input type="text" id="mf_d" value="${x(row.d || '')}"></div>
-  `;
-  FIELDS['_custom'] = [{ col: 'b' }, { col: 'c' }, { col: 'd' }];
-  document.getElementById('modal-foot').style.display = '';
-  // The shared modal's button keeps the last dialog's label (New course, Copy) otherwise.
-  document.getElementById('modal-save').innerHTML = '<i class="fa-solid fa-check" style="margin-right:5px"></i>Save';
-  document.getElementById('modal-save').onclick = modalSave;
-  document.getElementById('modal-overlay').classList.add('open');
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
 // Module hierarchy (modules + materials + funfacts)
 // ─────────────────────────────────────────────────────────────────────────────
 
 // ── Row actions ──────────────────────────────────────────────────────────
-// Every row shows at most a quiet Edit, an "Add" menu when it holds items, and a ⋯ menu
-// for everything else (Delete lives there, so it is never one stray tap away). Menus are
-// part of the row, so their actions find the row with closest('[data-uid]'); they are
-// positioned with fixed coordinates so rounded, clipped containers never cut them off.
+// A row's buttons are quiet: a pencil, and a ⋯ menu for everything else (Delete lives there,
+// so it is never one stray tap away). A click anywhere else on a row opens its form as well, and
+// on a block's header folds it (see "What a click on an item does"). Menus are part of the row,
+// so their actions find the row with closest('[data-uid]'); they are positioned with fixed
+// coordinates so rounded, clipped containers never cut them off.
 function rowEditBtn(uid, label = 'Edit') {
-  return `<button type="button" class="row-edit-btn" title="${label}" aria-label="${label}" onclick="openInlineEdit('${xjs(uid)}')"><i class="fa-solid fa-pen" aria-hidden="true"></i><span>Edit</span></button>`;
+  return `<button type="button" class="row-edit-btn" title="${label}" aria-label="${label}" onclick="openInlineEdit('${xjs(uid)}')"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>`;
 }
 
 // A text menu also takes an icon, which stands in for the text on phones. An item without an
@@ -3215,7 +3192,7 @@ function rowMenuHtml(items, { text = '', icon = '', label = 'More actions', glyp
     // { separator: true }: a thin rule between groups of items.
     if (item.separator) return '<hr class="row-menu-sep" aria-hidden="true">';
     const choice = 'checked' in item;
-    const cls = [item.danger && 'is-danger', choice && 'is-choice', item.checked && 'is-checked'].filter(Boolean).join(' ');
+    const cls = [item.className, item.danger && 'is-danger', choice && 'is-choice', item.checked && 'is-checked'].filter(Boolean).join(' ');
     return `<button type="button" role="${choice ? 'menuitemradio' : 'menuitem'}"${choice ? ` aria-checked="${!!item.checked}"` : ''}${cls ? ` class="${cls}"` : ''}${item.attrs ? ` ${item.attrs}` : ''}${item.title ? ` title="${x(item.title)}"` : ''}${item.disabled ? ' disabled' : ''} onclick="closeRowMenus();${item.action || ''}"><i class="${item.icon}" aria-hidden="true"></i>${item.hint
       ? `<span class="row-menu-text"><span>${item.label}</span><small>${item.hint}</small></span>` : item.label}${item.checked ? '<i class="fa-solid fa-check row-menu-check" aria-hidden="true"></i>' : ''}</button>`;
   }).join('')}</div>
@@ -3268,14 +3245,12 @@ function setRowState(button, value) {
   const col = ROW_STATES[row.type].col;
   if (rowState(row).val === value && row[col] === value) return;
   row[col] = value;
-  const editing = _inlineEditUid === uid;
   rerenderAnchor(uid);
-  if (editing) getEditAnchor(uid, row)?.classList.add('inline-editing-anchor');
   markDirty();
 }
 
-// Marks a header or card hidden, collapsed or older, for its look in the editor. It goes on
-// the part that redraws (getEditAnchor); a module block follows its header (.module:has).
+// Marks a header or row hidden, collapsed or older, for its look in the editor. It goes on
+// the part that redraws (getEditAnchor); a block follows its header (.item-block:has).
 function stateClass(row) {
   return ROW_STATES[row.type] ? ` is-${rowState(row).label.toLowerCase()}` : '';
 }
@@ -3308,27 +3283,122 @@ function closeRowMenus() {
   });
 }
 document.addEventListener('click', event => { if (!event.target.closest('.row-menu')) closeRowMenus(); });
-document.addEventListener('keydown', event => { if (event.key === 'Escape') closeRowMenus(); });
+// Escape closes an open menu, and nothing behind it.
+document.addEventListener('keydown', event => {
+  const open = event.key === 'Escape' && document.querySelector('.row-menu-list:not([hidden])');
+  if (!open) return;
+  event.preventDefault();
+  closeRowMenus();
+  open.previousElementSibling?.focus({ preventScroll: true });
+});
 window.addEventListener('scroll', closeRowMenus, { passive: true });
 window.addEventListener('resize', closeRowMenus, { passive: true });
 
-// A module or project header: handle, icon and title, then the state icon and the actions
-// at the top right. What goes inside is added from the bar at the block's foot (addBarHtml).
-function blockHeaderHtml(p, { fallbackTitle, fallbackIcon = '', drag = true, badge = '', actions }) {
+// ── Blocks: a module or an assignment ──
+// A header, then what is in it, a row each, and last the bar that adds more (addBarHtml). The
+// header has a handle, the fold, the icon, the title with the subtitle beside it, then the state
+// icon, the pencil and ⋯.
+const DRAG_HANDLE = '<div class="drag-handle" title="Drag to reorder"><i class="fa-solid fa-grip-vertical" aria-hidden="true"></i></div>';
+
+function blockHeaderHtml(p, { fallbackTitle, fallbackIcon = '', badge = '', isRef = false, actions }) {
   const icon = p.d || fallbackIcon;
-  return `<div class="module-header${stateClass(p)}">
-        ${drag ? '<div class="drag-handle" title="Drag to reorder"><i class="fa-solid fa-grip-vertical"></i></div>' : ''}
-        <div class="mod-icon">${icon ? `<i class="${x(icon)}"></i>` : ''}</div>
-        <div class="mod-info">
-          <div class="mod-title">${badge}${x(p.c || fallbackTitle)}</div>
-          ${p.e ? `<div class="mod-sub">${x(p.e)}</div>` : ''}
-        </div>
-        <div class="mod-tools">
-          ${stateButtonHtml(p)}
-          <div class="card-actions">${actions}</div>
-        </div>
-      </div>`;
+  return `<div class="block-head${stateClass(p)}">
+    ${DRAG_HANDLE}
+    ${isRef ? '<span class="block-fold"></span>' : `<button type="button" class="block-fold" onclick="setFolded([this.closest('.item-block')])"><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button>`}
+    <span class="block-icon">${icon ? `<i class="${x(icon)}" aria-hidden="true"></i>` : ''}</span>
+    <div class="block-names"><span class="block-title">${x(p.c || fallbackTitle)}</span>${badge}${p.e ? `<span class="block-sub">${x(p.e)}</span>` : ''}</div>
+    <span class="block-count"></span>
+    <div class="block-tools">${stateButtonHtml(p)}${actions}</div>
+  </div>`;
 }
+
+const blockHtml = (p, header, body) => `<div class="item-block${_folded.has(p.row_uid) ? ' is-folded' : ''}" data-uid="${x(p.row_uid)}">${header}<div class="block-body">${body}</div></div>`;
+const blockOf = uid => document.querySelector('#section-body > .item-block' + attrSel(uid));
+
+// ── Folding ──
+// Folded, a block is its header alone, to find or drag one among many. Which ones are is kept
+// per tab of each course, in this browser. It changes nothing for students: how a block opens
+// for them is its state icon.
+let _folded = new Set();
+const foldKey = () => `admin_folded:${S.course}:${S.isArchive}:${S.section}`;
+function readFolded() {
+  try { _folded = new Set(JSON.parse(localStorage.getItem(foldKey())) || []); } catch { _folded = new Set(); }
+}
+const foldableBlocks = () => [...document.querySelectorAll('#section-body > .item-block[data-uid]:not(.is-ref)')];
+
+// Folds blocks, or unfolds them; with no `folded`, the other way round from now. One with a form
+// open in it stays as it is.
+function setFolded(blocks, folded = !blocks[0]?.classList.contains('is-folded')) {
+  blocks.filter(block => !block.querySelector('#inline-edit-panel')).forEach(block => block.classList.toggle('is-folded', folded));
+  showFolds();
+  try {
+    if (_folded.size) localStorage.setItem(foldKey(), JSON.stringify([..._folded]));
+    else localStorage.removeItem(foldKey());
+  } catch { }
+}
+function foldAll() {
+  const blocks = foldableBlocks();
+  setFolded(blocks, blocks.some(block => !block.classList.contains('is-folded')));
+}
+
+// The folds as they are now: each header's arrow and, folded, how much is inside; and what the
+// toolbar's button would do. After anything that draws or removes a block.
+function showFolds() {
+  const blocks = foldableBlocks();
+  _folded = new Set(blocks.filter(block => block.classList.contains('is-folded')).map(block => block.dataset.uid));
+  for (const block of blocks) {
+    const folded = _folded.has(block.dataset.uid), button = block.querySelector(':scope > .block-head > .block-fold');
+    if (!button) continue;
+    const n = block.querySelectorAll('.block-files > [data-uid], .block-facts > [data-uid], .proj-groups-grid > [data-uid]').length;
+    block.querySelector(':scope > .block-head > .block-count').textContent = n ? `${n} ${n === 1 ? 'item' : 'items'}` : 'Empty';
+    button.title = folded ? 'Unfold' : 'Fold';
+    button.setAttribute('aria-label', button.title);
+    button.setAttribute('aria-expanded', String(!folded));
+  }
+  const all = document.getElementById('fold-all');
+  if (!all) return;
+  all.hidden = blocks.length < 2;
+  const unfold = _folded.size === blocks.length;
+  all.innerHTML = `<i class="fa-solid ${unfold ? 'fa-angles-down' : 'fa-angles-up'}" aria-hidden="true"></i>${unfold ? 'Unfold all' : 'Fold all'}`;
+}
+
+// The toolbar of a tab: Fold all where it has blocks, its Add button, and Save (last, by its
+// style, whatever comes before it).
+function tabToolbarHtml(addHtml, { folds = false, menu = '' } = {}) {
+  return `<div class="section-topbar">
+    <button class="btn-sm btn-save-section is-clean" id="section-save-btn" disabled title="Nothing to save" onclick="saveCurrentSection()"><i class="fa-solid fa-floppy-disk" style="margin-right:6px"></i>Save</button>
+    ${folds ? '<div class="add-bar bar-nav"><button type="button" class="btn-sm btn-secondary" id="fold-all" onclick="foldAll()" hidden></button></div>' : ''}
+    ${addHtml ? `<div class="add-bar">${addHtml}</div>` : ''}
+    ${menu}
+  </div>`;
+}
+const addButtonHtml = (action, label) => `<button onclick="${action}" class="btn-sm btn-green"><i class="fa-solid fa-plus" style="margin-right:5px"></i>${label}</button>`;
+
+// ── Rows ──
+// An item, on one line where there is room: handle, icon, title, what more there is to say, then
+// its buttons with the ⋯ menu last. `title` and `sub` are markup.
+function itemRowHtml(row, { icon = '', colour = '', title, sub = '', className = '', attrs = '', buttons = '', menu = [], drag = true }) {
+  return `<div class="item-row${className ? ` ${className}` : ''}" data-uid="${x(row.row_uid)}"${attrs}>
+    ${drag ? DRAG_HANDLE : '<span class="drag-handle-gap"></span>'}
+    <span class="item-icon"${colour ? ` style="--item-colour:${colour}"` : ''}>${icon ? `<i class="${x(icon)}" aria-hidden="true"></i>` : ''}</span>
+    <div class="item-main"><div class="item-title">${title}</div>${sub ? `<div class="item-sub">${sub}</div>` : ''}</div>
+    <div class="item-tools">${buttons}${rowEditBtn(row.row_uid)}${rowMenuHtml([...menu, DELETE_ITEM])}</div>
+  </div>`;
+}
+
+// What a click on an item does, away from its buttons, its handle and anything to type in: a row
+// (or a group's head) opens its form; a block's header folds or unfolds it, and one of an
+// assignment shown among the modules goes to the assignment.
+document.addEventListener('click', event => {
+  const at = event.target;
+  if (event.defaultPrevented || !at.closest?.('#section-body') || at.closest('button, a, input, select, textarea, label, .drag-handle, .row-menu, .inline-edit-panel, [inert], .permission-locked')) return;
+  if (getSelection()?.type === 'Range') return; // the end of selecting text
+  const head = at.closest('.block-head'), block = head?.parentElement;
+  if (block?.classList.contains('is-ref')) return showProjectFromModules(block.dataset.uid);
+  if (block?.dataset.uid) return setFolded([block]);
+  const item = at.closest('.item-row[data-uid]') || at.closest('.pgb-headwrap')?.parentElement;
+  if (item) openInlineEdit(item.dataset.uid);
+});
 
 function moduleHeaderHtml(p) {
   return blockHeaderHtml(p, {
@@ -3337,65 +3407,46 @@ function moduleHeaderHtml(p) {
   });
 }
 
-// The row of dashed "add" buttons at the foot of a module, project or group: new items go
-// where they will show. Each item is [label, action].
-function addBarHtml(items, label) {
-  return `<div class="block-add-bar" role="group" aria-label="${x(label)}">${items.map(([text, action]) =>
-    `<button type="button" class="block-add-btn" onclick="${action}"><i class="fa-solid fa-plus" aria-hidden="true"></i>${text}</button>`).join('')}</div>`;
+// The "add" buttons at the foot of a module, assignment or group: new items go where they will
+// show. Each item is [label, action, class]; what is added less often is in the ⋯ menu after
+// them (more: rowMenuHtml's items).
+function addBarHtml(items, label, more = []) {
+  return `<div class="block-add-bar" role="group" aria-label="${x(label)}">${items.map(([text, action, className]) =>
+    `<button type="button" class="block-add-btn${className ? ` ${className}` : ''}" onclick="${action}"><i class="fa-solid fa-plus" aria-hidden="true"></i>${text}</button>`).join('')}${
+    more.length ? rowMenuHtml(more, { label: 'More to add', className: 'block-add-more' }) : ''}</div>`;
 }
+// Student uploads show once their part of the database is set up (js/course-uploads.js).
+const NEEDS_UPLOADS = 'needs-uploads';
 
 function moduleAddBarHtml(moduleUid) {
   const uid = xjs(moduleUid);
   return addBarHtml([
-    ['Material', `addMaterialOrFunfact('${uid}','material')`],
-    ['PigeonFiles', `addMaterialOrFunfact('${uid}','${PIGEON}')`],
+    ['File', `addMaterialOrFunfact('${uid}','material')`],
     ['Fun fact', `addMaterialOrFunfact('${uid}','funfact')`],
-  ], 'Add to this module');
+  ], 'Add to this module', [
+    { label: 'Student uploads', icon: UPLOAD_ICON, className: NEEDS_UPLOADS, action: `addMaterialOrFunfact('${uid}','${UPLOAD}')` },
+    { label: 'PigeonFiles', icon: PIGEON_ICON, action: `addMaterialOrFunfact('${uid}','${PIGEON}')` },
+  ]);
 }
 
-const EMPTY_BLOCK_HTML = '<div class="empty-content block-empty">Nothing here yet.</div>';
-
-// New content goes before the block's add bar, which stays last.
-function insertIntoBlock(contentEl, html, first = false) {
-  const bar = contentEl.querySelector(':scope > .block-add-bar');
-  if (first) contentEl.insertAdjacentHTML('afterbegin', html);
-  else if (bar) bar.insertAdjacentHTML('beforebegin', html);
-  else contentEl.insertAdjacentHTML('beforeend', html);
+function funfactRowHtml(c) {
+  return itemRowHtml(c, { icon: 'fa-solid fa-lightbulb', className: 'is-fact', title: x(plainText(c.b)) || 'Empty' });
 }
 
-function funfactCardHtml(c) {
-  return `<div class="funfact-card" data-uid="${x(c.row_uid)}">
-    <div class="drag-handle" title="Drag to reorder"><i class="fa-solid fa-grip-vertical"></i></div>
-    <i class="fa-solid fa-lightbulb" style="color:var(--secondary-text);font-size:1.1em;flex-shrink:0"></i>
-    <div class="card-main">
-      <div class="card-title">${x(plainText(c.b))}</div>
-    </div>
-    <div class="card-actions">${rowEditBtn(c.row_uid)}${rowMenuHtml([DELETE_ITEM])}</div>
-  </div>`;
+// Files and fun facts are separate lists, always there, so a new item has a place and dragging
+// can never mix the two.
+function moduleBodyHtml(children, moduleUid) {
+  const files = children.filter(c => c.type !== 'funfact'), facts = children.filter(c => c.type === 'funfact');
+  return `<div class="block-files">${files.map(fileRowHtml).join('')}</div>
+    <div class="block-facts">${facts.map(funfactRowHtml).join('')}</div>
+    ${moduleUid ? moduleAddBarHtml(moduleUid) : ''}`;
 }
-
-function moduleContentHtml(children, moduleUid) {
-  const materials = children.filter(c => c.type !== 'funfact');
-  const funfacts = children.filter(c => c.type === 'funfact');
-  let h = `<div class="module-content">`;
-  // The materials/funfacts wrapper divs always render, even when empty, so adding a material
-  // or fun fact always has somewhere to insert into — only the placeholder text is conditional.
-  if (!children.length) h += EMPTY_BLOCK_HTML;
-  h += `<div class="module-materials">${materials.map(c => materialCardHtml(c)).join('')}</div>`;
-  h += `<div class="module-funfacts">${funfacts.map(c => funfactCardHtml(c)).join('')}</div>`;
-  if (moduleUid) h += moduleAddBarHtml(moduleUid);
-  h += `</div>`;
-  return h;
-}
+const moduleBlockHtml = (p, children) => blockHtml(p, moduleHeaderHtml(p), moduleBodyHtml(children, p.row_uid));
 
 function renderHier(rows) {
-  let h = `<div class="section-topbar">
-    <button class="btn-sm btn-save-section is-clean" id="section-save-btn" disabled title="Nothing to save" onclick="saveCurrentSection()"><i class="fa-solid fa-floppy-disk" style="margin-right:6px"></i>Save</button>
-    <div class="add-bar">
-      <button onclick="addModule()" class="btn-sm btn-green"><i class="fa-solid fa-plus" style="margin-right:5px"></i>Add module</button>
-    </div>
-  </div>`;
-  if (!rows.length) return h + `<div class="empty-content">No modules or assignments yet.</div>`;
+  readFolded();
+  let h = tabToolbarHtml(addButtonHtml('addModule()', 'Add module'), { folds: true });
+  if (!rows.length) return h + `<div class="empty-content">No modules yet.</div>`;
 
   // Walk the row_index-ordered rows into top-level items. A 'module' starts a module group
   // (materials/funfacts attach to it); a 'project' is a standalone ref (its content lives in
@@ -3414,48 +3465,49 @@ function renderHier(rows) {
   if (orphan) items.unshift(orphan);
 
   for (const g of items) {
-    if (g.kind === 'project') {
-      h += projectRefCardHtml(g.parent);
-    } else if (g.kind === 'module') {
-      h += `<div class="module" data-uid="${x(g.parent.row_uid)}">
-        ${moduleHeaderHtml(g.parent)}
-        ${moduleContentHtml(g.children, g.parent.row_uid)}
-      </div>`;
-    } else {
-      h += `<div class="module">
-        <div class="module-header">
-          <div class="mod-icon"></div>
-          <div class="mod-info"><div class="mod-title">Orphaned items</div></div>
-        </div>
-        ${moduleContentHtml(g.children)}
-      </div>`;
-    }
+    if (g.kind === 'project') h += projectRefHtml(g.parent);
+    else if (g.kind === 'module') h += moduleBlockHtml(g.parent, g.children);
+    else h += `<div class="item-block"><div class="block-head"><div class="block-names"><span class="block-title">Orphaned items</span></div></div>
+      <div class="block-body">${moduleBodyHtml(g.children)}</div></div>`;
   }
   return h;
 }
 
-// Compact, drag-to-reorder stand-in for a project shown inside the Modules view. It carries
-// the project's data-uid so it takes part in the unified top-level ordering, but its only
-// action is Edit, which jumps to the Projects tab (where its content is edited).
-function projectRefCardHtml(p) {
-  return `<div class="module project-ref" data-uid="${x(p.row_uid)}">${projectRefHeaderHtml(p)}</div>`;
+// Compact, drag-to-reorder stand-in for an assignment shown among the modules. It carries the
+// assignment's data-uid so it takes part in the one ordering of both; its content is in the
+// Assignments tab, where a click on it (or its pencil, with the form open) goes.
+function projectRefHtml(p) {
+  return `<div class="item-block is-ref" data-uid="${x(p.row_uid)}">${projectRefHeaderHtml(p)}</div>`;
 }
 
 function projectRefHeaderHtml(p) {
   return blockHeaderHtml(p, {
-    fallbackTitle: 'Untitled Assignment', fallbackIcon: 'fa-solid fa-diagram-project',
-    badge: '<span class="proj-ref-badge">Assignment</span>',
-    actions: `<button type="button" class="row-edit-btn" title="Edit in Assignments" aria-label="Edit in Assignments" onclick="editProjectFromModules('${xjs(p.row_uid)}')"><i class="fa-solid fa-pen" aria-hidden="true"></i><span>Edit</span></button>`,
+    fallbackTitle: 'Untitled Assignment', fallbackIcon: 'fa-solid fa-diagram-project', isRef: true,
+    badge: '<span class="item-badge">Assignment</span>',
+    actions: `<button type="button" class="row-edit-btn" title="Edit in Assignments" aria-label="Edit in Assignments" onclick="showProjectFromModules('${xjs(p.row_uid)}', true)"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>`,
   });
 }
 
-// Edit a project from the Modules view → switch to the Projects tab and open its editor.
-// Goes through selectSection so unsaved module-order changes still prompt to save.
-async function editProjectFromModules(uid) {
-  _openProjectAfterLoad = uid;
+// From the Modules tab to an assignment in its own tab, with `edit` its form open. Goes through
+// selectSection so unsaved module-order changes still prompt to save.
+async function showProjectFromModules(uid, edit = false) {
+  _showAfterLoad = { uid, edit };
   const tab = document.querySelector('.section-tab[data-sec="projects"]');
   await selectSection('projects', tab);
-  if (S.section !== 'projects') _openProjectAfterLoad = null; // switch was cancelled
+  if (S.section !== 'projects') _showAfterLoad = null; // switch was cancelled
+}
+
+// Brings an item into view and lights it up for a moment.
+function showItem(uid) {
+  const el = document.querySelector('#section-body ' + attrSel(uid));
+  if (!el) return;
+  const block = el.closest('.item-block.is-folded');
+  if (block) setFolded([block], false);
+  el.scrollIntoView({ block: 'nearest' });
+  el.classList.remove('is-lit');
+  void el.offsetWidth; // so it runs again
+  el.classList.add('is-lit');
+  el.addEventListener('animationend', () => el.classList.remove('is-lit'), { once: true });
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -3476,38 +3528,39 @@ function projectAddBarHtml(projectUid, hasDescription) {
   const uid = xjs(projectUid);
   return addBarHtml([
     ['File', `addProjectFile('${uid}')`],
-    ['PigeonFiles', `addProjectFile('${uid}',true)`],
+    ['Student uploads', `addProjectFile('${uid}','${UPLOAD}')`, NEEDS_UPLOADS],
     ...(hasDescription ? [] : [['Description', `addProjectDescription('${uid}')`]]),
     ['Group', `addProjectGroup('${uid}')`],
-  ], 'Add to this assignment');
+  ], 'Add to this assignment', [{ label: 'PigeonFiles', icon: PIGEON_ICON, action: `addProjectFile('${uid}','${PIGEON}')` }]);
 }
 
 function refreshProjectAddBar(projectUid) {
-  const contentEl = document.querySelector('#section-body > .module' + attrSel(projectUid) + ' > .module-content');
-  const bar = contentEl?.querySelector(':scope > .block-add-bar');
-  if (bar) bar.outerHTML = projectAddBarHtml(projectUid, !!contentEl.querySelector(':scope > .project-desc-card'));
+  const body = blockOf(projectUid)?.querySelector(':scope > .block-body');
+  const bar = body?.querySelector(':scope > .block-add-bar');
+  if (bar) bar.outerHTML = projectAddBarHtml(projectUid, !!body.querySelector(':scope > .is-desc'));
 }
 
-// The description as the course page shows it (its formatting, not its tags), under a small
-// label, with a bar in the course's colour down its side.
-function projectDescCardHtml(d) {
-  const text = String(d.b || '');
-  const shown = hasRichTags(text) ? richPreview(text) : x(text.trim());
-  return `<div class="material-card project-desc-card" data-uid="${x(d.row_uid)}">
-    <div class="card-main">
-      <div class="proj-desc-label"><i class="fa-solid fa-align-left" aria-hidden="true"></i>Description</div>
-      <div class="proj-desc-text${hasRichTags(text) ? '' : ' is-plain'}">${shown || '<span class="proj-desc-empty">Empty</span>'}</div>
-    </div>
-    <div class="card-actions">${rowEditBtn(d.row_uid)}${rowMenuHtml([DELETE_ITEM])}</div>
-  </div>`;
+// The description as the course page shows it (its formatting, not its tags), or its words
+// alone while DOMPurify, which the formatting needs, has not loaded.
+function projectDescRowHtml(d) {
+  const text = String(d.b || ''), rich = hasRichTags(text);
+  const shown = rich ? richPreview(text) || x(plainText(text)) : x(text.trim());
+  return itemRowHtml(d, {
+    icon: 'fa-solid fa-align-left', className: 'is-desc', drag: false,
+    title: `<div class="desc-text${rich ? '' : ' is-plain'}">${shown || '<span class="row-empty">Empty</span>'}</div>`,
+  });
 }
 
-// A group's head: its name with the topic under it, Edit and ⋯; then its members, each with
-// their initials, the leader starred (first, also when not among the members).
+// A group's members: columns e to h hold one each and i the rest, with commas between; in old
+// courses j holds a sixth. (d is the leader.)
+const membersOf = g => [g.e, g.f, g.g, g.h, ...String(g.i || '').split(','), g.j].map(m => String(m || '').trim()).filter(Boolean);
+
+// A group's head: its name with the topic under it, the pencil and ⋯; then its members, each
+// with their initials, the leader starred (first, also when not among the members).
 function pgbHeadHtml(g) {
-  const members = [g.e, g.f, g.g, g.h, g.i].map(m => String(m || '').trim()).filter(Boolean);
+  const members = membersOf(g);
   const leader = String(g.d || '').trim();
-  const same = (a, b) => foldText(a) === foldText(b);
+  const same = (a, b) => memberKey(a) === memberKey(b);
   const people = leader && !members.some(m => same(m, leader)) ? [leader, ...members] : members;
   const initials = name => name.split(/\s+/).filter(w => /^\p{L}/u.test(w)).slice(0, 2).map(w => w[0]).join('').toUpperCase();
   return `<div class="pgb-headwrap">
@@ -3515,17 +3568,14 @@ function pgbHeadHtml(g) {
       <span class="pgb-badge" aria-hidden="true"><i class="fa-solid fa-users"></i></span>
       <div class="pgb-title">
         <div class="pgb-name">${x(g.b || 'Group')}</div>
-        ${g.c ? `<div class="pgb-topic">${x(g.c)}</div>` : ''}
+        ${g.c ? `<div class="pgb-topic">${x(plainText(g.c))}</div>` : ''}
       </div>
-      <div class="card-actions">
-        ${rowEditBtn(g.row_uid, 'Edit group')}
-        ${rowMenuHtml([DELETE_ITEM], { label: 'More group actions' })}
-      </div>
+      <div class="item-tools">${rowEditBtn(g.row_uid, 'Edit group')}${rowMenuHtml([DELETE_ITEM], { label: 'More group actions' })}</div>
     </div>
     ${people.length ? `<div class="pgb-members">${people.map(m => {
     const lead = !!leader && same(m, leader);
     return `<span class="member-chip${lead ? ' is-leader' : ''}"${lead ? ' title="Leader"' : ''}><span class="member-initials" aria-hidden="true">${x(initials(m))}</span>${x(m)}${lead ? '<i class="fa-solid fa-star member-star" aria-label="Leader"></i>' : ''}</span>`;
-  }).join('')}</div>` : '<div class="pgb-members pgb-nobody">No members yet</div>'}
+  }).join('')}</div>` : '<div class="pgb-members row-empty" title="The course page shows a group once it has a member">No members yet</div>'}
   </div>`;
 }
 
@@ -3534,26 +3584,27 @@ function pgbHeadHtml(g) {
 function projectGroupBlockHtml(g, files) {
   return `<div class="project-group-block" data-uid="${x(g.row_uid)}">
     ${pgbHeadHtml(g)}
-    <div class="pgb-files">${files.map(f => materialCardHtml(f)).join('')}</div>
+    <div class="pgb-files">${files.map(fileRowHtml).join('')}</div>
     ${addBarHtml([['File', `addGroupFile('${xjs(g.row_uid)}')`]], 'Add to this group')}
   </div>`;
 }
 
-// A project's groups, side by side under their heading (hidden while there are none).
-function projectGroupsHtml(groups) {
-  return `<section class="proj-groups" aria-label="Groups">
-    <div class="proj-groups-head"><i class="fa-solid fa-people-group" aria-hidden="true"></i>Groups</div>
-    <div class="proj-groups-grid">${groups.map(grp => projectGroupBlockHtml(grp.header, grp.files)).join('')}</div>
-  </section>`;
+// A project's description, its files, and its groups side by side under their heading (hidden
+// while there are none).
+function projectBodyHtml({ header, desc, files, groups }) {
+  return `${desc ? projectDescRowHtml(desc) : ''}
+    <div class="block-files">${files.map(fileRowHtml).join('')}</div>
+    <section class="proj-groups" aria-label="Groups">
+      <div class="proj-groups-head">Groups</div>
+      <div class="proj-groups-grid">${groups.map(group => projectGroupBlockHtml(group.header, group.files)).join('')}</div>
+    </section>
+    ${projectAddBarHtml(header.row_uid, !!desc)}`;
 }
+const projectBlockHtml = project => blockHtml(project.header, projectHeaderHtml(project.header), projectBodyHtml(project));
 
 function renderProjects(rows) {
-  let h = `<div class="section-topbar">
-    <button class="btn-sm btn-save-section is-clean" id="section-save-btn" disabled title="Nothing to save" onclick="saveCurrentSection()"><i class="fa-solid fa-floppy-disk" style="margin-right:6px"></i>Save</button>
-    <div class="add-bar">
-      <button onclick="addProject()" class="btn-sm btn-green"><i class="fa-solid fa-plus" style="margin-right:5px"></i>Add assignment</button>
-    </div>
-  </div>`;
+  readFolded();
+  let h = tabToolbarHtml(addButtonHtml('addProject()', 'Add assignment'), { folds: true });
   if (!rows.some(r => r.type === 'project')) return h + `<div class="empty-content">No assignments yet.</div>`;
 
   const projects = []; let curProj = null; let curGrp = null;
@@ -3571,100 +3622,300 @@ function renderProjects(rows) {
 
   // Same Order as the Modules view / public page: highest on top.
   projects.sort((a, b) => (parseFloat(b.header.b) || 0) - (parseFloat(a.header.b) || 0));
-
-  for (const proj of projects) {
-    const p = proj.header;
-    h += `<div class="module" data-uid="${x(p.row_uid)}">
-      ${projectHeaderHtml(p)}
-      <div class="module-content proj-content">`;
-
-    if (!proj.desc && !proj.files.length && !proj.groups.length) h += EMPTY_BLOCK_HTML;
-    if (proj.desc) h += projectDescCardHtml(proj.desc);
-    for (const f of proj.files) h += materialCardHtml(f);
-    h += projectGroupsHtml(proj.groups);
-    h += projectAddBarHtml(p.row_uid, !!proj.desc);
-
-    h += `</div></div>`;
-  }
-  return h;
+  return h + projects.map(projectBlockHtml).join('');
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Cards (links, announcements)
+// Announcements and link buttons: lists of their own (#flat-list)
 // ─────────────────────────────────────────────────────────────────────────────
 
-function flatCardHtml(row) {
-  let t1 = '', t2 = '';
-  if (row.type === 'button') { t1 = row.b; t2 = row.d; }
-  else if (row.type === 'announcement') { t1 = row.e; t2 = row.d; }
-  else { t1 = row.b || row.c || ''; }
-  // A button's icon is column c (b is its label); an announcement's is b.
-  const icon = row.type === 'button' ? row.c : row.type === 'announcement' ? row.b : '';
-  const state = ROW_STATES[row.type];
-  return `<div class="material-card${stateClass(row)}" data-uid="${x(row.row_uid)}">
-      <div class="drag-handle" title="Drag to reorder"><i class="fa-solid fa-grip-vertical"></i></div>
-      ${icon ? `<div class="card-icon"><i class="${x(icon)}"></i></div>` : ''}
-      <div class="card-main">
-        <div class="card-title">${x(t1) || '(empty)'}</div>
-        ${t2 ? `<div class="card-detail">${x(t2)}</div>` : ''}
-      </div>
-      ${state ? stateButtonHtml(row) : ''}
-      <div class="card-actions">${rowEditBtn(row.row_uid)}${rowMenuHtml([DELETE_ITEM])}</div>
-    </div>`;
+const flatListEl = () => document.getElementById('flat-list');
+
+// The colour a saved palette name shows as; '' for one the palette does not have.
+function paletteHex(value) {
+  const colour = PALETTE.find(c => c.val === paletteKey(value));
+  return colour ? colour.hex || courseThemeHexes()[colour.theme] : '';
 }
 
-function renderCards(rows, sec, opts = {}) {
-  const ADD_ICONS = { button: 'fa-solid fa-link', announcement: 'fa-solid fa-plus' };
-  let h = '';
-  if (!opts.bare) {
-    const btns = sec.types.map(t => `<button onclick="addFlatRow('${t}')" class="btn-sm btn-green"><i class="${ADD_ICONS[t] || 'fa-solid fa-plus'}" style="margin-right:5px"></i>Add ${(TYPE_NAMES[t] || t).toLowerCase()}</button>`).join('');
-    h += `<div class="section-topbar">
-      <button class="btn-sm btn-save-section is-clean" id="section-save-btn" disabled title="Nothing to save" onclick="saveCurrentSection()"><i class="fa-solid fa-floppy-disk" style="margin-right:6px"></i>Save</button>
-      <div class="add-bar">${btns}</div>
-      ${tabMenuHtml(sec.id)}
-    </div>`;
-  }
-  if (!rows.length) return h + `<div class="empty-content">No ${sec.label.toLowerCase()} yet.</div>`;
-  for (const row of rows) h += flatCardHtml(row);
-  return h;
+// A lecturer's photo can stand in for an announcement's icon ("professor1").
+const isPersonIcon = icon => /^professor\d+$/i.test(String(icon || '').trim());
+
+function announcementRowHtml(row) {
+  return itemRowHtml(row, {
+    icon: isPersonIcon(row.b) ? 'fa-solid fa-circle-user' : row.b || 'fa-solid fa-bullhorn', colour: paletteHex(row.c || 'orange'),
+    className: stateClass(row).trim(), title: x(row.e || copyExcerpt(row.f, 90)) || 'Untitled', sub: x(row.d), buttons: stateButtonHtml(row),
+  });
 }
 
-function materialCardHtml(c) {
-  // A PigeonFiles card shows its deadline and size limit instead of the subtitle.
-  const pigeon = isPigeon(c);
-  const icon = c.b || (pigeon ? PIGEON_ICON : '');
-  const limits = [c.h && `due ${c.h}`, c.g && `max ${c.g}`].filter(Boolean).join(', ');
-  const detail = pigeon ? (limits && limits[0].toUpperCase() + limits.slice(1)) || c.d : c.d;
-  return `<div class="material-card" data-uid="${x(c.row_uid)}">
-    <div class="drag-handle" title="Drag to reorder"><i class="fa-solid fa-grip-vertical"></i></div>
-    ${icon ? `<div class="card-icon"><i class="${x(icon)}"></i></div>` : ''}
-    <div class="card-main">
-      <div class="card-title">${pigeon ? '<span class="pigeon-badge">PigeonFiles</span>' : ''}${x(c.c || (pigeon ? 'Submission' : 'Untitled'))}</div>
-      ${detail ? `<div class="card-detail">${x(detail)}</div>` : ''}
-    </div>
-    <div class="card-actions">${rowEditBtn(c.row_uid)}${rowMenuHtml([...sharingMenuItems(c), DELETE_ITEM])}</div>
+// The newest first, as on the course page; they are stored the other way round
+// (collectSectionUids).
+function renderAnnouncements(rows) {
+  return tabToolbarHtml(addButtonHtml('addAnnouncement()', 'Add announcement'), { menu: tabMenuHtml('announce') }) +
+    `<div class="item-list" id="flat-list">${rows.length ? [...rows].reverse().map(announcementRowHtml).join('') : '<div class="empty-content">No announcements yet.</div>'}</div>`;
+}
+
+// ── Link buttons ──
+// On the Links tab each is a row of fields, as the timetables above them: the icon on its colour,
+// the label and the link. What is typed goes straight into its row, for Save.
+function linkButtonRowHtml(row) {
+  return `<div class="link-row" data-uid="${x(row.row_uid)}">
+    ${DRAG_HANDLE}
+    ${iconPickHtml(`lb_c_${row.row_uid}`, row.c, { fallback: 'fa-solid fa-up-right-from-square', colour: { id: `lb_e_${row.row_uid}`, value: row.e || 'primary' } })}
+    <input type="text" data-col="b" value="${x(row.b)}" aria-label="Label" placeholder="Label" autocomplete="off">
+    ${linkFieldHtml('', row.d, 'data-col="d" aria-label="Link" placeholder="Link"')}
+    <button type="button" class="row-remove" title="Delete" aria-label="Delete the link" onclick="removeItem(this.closest('[data-uid]'))"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>
   </div>`;
 }
+document.addEventListener('input', event => {
+  const el = event.target.closest?.('.link-row'), row = ROW_STORE[el?.dataset.uid];
+  if (!row) return;
+  const col = event.target.dataset.col || /^lb_([ce])_/.exec(event.target.id)?.[1];
+  if (col) row[col] = event.target.value;
+});
+
+function addLinkButton() {
+  const { uid, row } = addNewRow('button', { e: 'primary' });
+  _fresh.delete(uid); // it has no form to cancel
+  flatListEl().insertAdjacentHTML('beforeend', linkButtonRowHtml(row));
+  refreshEmptyNote();
+  initDnD(SECTIONS.find(s => s.id === 'links'));
+  markDirty();
+  itemEl(uid).querySelector('[data-col="b"]').focus();
+}
+
+// Before Save: a row left empty goes, and a new one needs its label and a web address. An address
+// without https:// gets it.
+function linkButtonsReady() {
+  for (const el of document.querySelectorAll('.link-row')) {
+    const row = ROW_STORE[el.dataset.uid], label = el.querySelector('[data-col="b"]'), link = el.querySelector('[data-col="d"]');
+    if (row.row_index === 0 && !row.b.trim() && !row.d.trim()) { removeItem(el); continue; }
+    const url = linkOf(row.d)?.url;
+    if (url && url !== row.d) { row.d = link.value = url; refreshLinkField(link); }
+    if (row.row_index !== 0) continue;
+    const wrong = !row.b.trim() ? label : !url && !row.d.includes('/') ? link : null;
+    if (!wrong) continue;
+    fieldNote(wrong, wrong === label ? 'Give it a label.' : 'This is not a web address.');
+    wrong.focus();
+    return false;
+  }
+  return true;
+}
+
+// ── Files ──
+// The links of a file, the one it was filled from first.
+const fileLinks = row => [row.h, row.e, row.f, ...customButtonsOf(row.g).map(b => b.url)].map(safeCourseUrl).filter(Boolean);
+// Whether students get a button for it: a group's files show their own View and Download only.
+const hasFileButton = row => !!(isPigeon(row) ? row.e : row.e || row.f || (row.type !== 'group_file' && customButtonsOf(row.g).some(b => b.url)));
+
+function fileRowHtml(c) {
+  if (isUpload(c)) return uploadRowHtml(c);
+  // A PigeonFiles page shows its deadline and size limit instead of the subtitle.
+  const pigeon = isPigeon(c);
+  const limits = [c.h && `due ${c.h}`, c.g && `max ${c.g}`].filter(Boolean).join(', ');
+  const detail = pigeon ? (limits && limits[0].toUpperCase() + limits.slice(1)) || c.d : c.d;
+  const link = pigeon ? safeCourseUrl(c.e) : fileLinks(c)[0];
+  return itemRowHtml(c, {
+    icon: c.b || (pigeon ? PIGEON_ICON : 'fa-regular fa-file'),
+    title: `${x(c.c || (pigeon ? 'Submission' : 'Untitled'))}${pigeon ? '<span class="item-badge is-pigeon">PigeonFiles</span>' : ''}`,
+    sub: `${x(plainText(detail))}${hasFileButton(c) ? '' : '<span class="row-flag" title="Students see no button on it"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>No link</span>'}`,
+    menu: [...(link ? [{ label: pigeon ? 'Open its page' : 'Open the file', icon: 'fa-solid fa-arrow-up-right-from-square', action: `window.open('${xjs(link)}','_blank','noopener')` }] : []),
+      ...sharingMenuItems(c)],
+  });
+}
+
+// ── Upload boxes ──
+
+// "12 Jan, 23:59" (the year too when it is not this one).
+function shortWhen(iso) {
+  const d = new Date(iso);
+  return d.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+    ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
+}
+const uploadTypesText = types => types.map(t => t.slice(1).toUpperCase()).join(', ');
+
+// An upload box: what it takes and until when, and Uploads, the files handed in, with how many
+// of the class did (js/course-uploads.js fills that in). A box not saved yet has no page.
+function uploadRowHtml(c) {
+  const r = uploadRulesOf(c), now = Date.now();
+  const due = r.due && Date.parse(r.due) < now ? (r.late ? `Was due ${shortWhen(r.due)}, late files taken` : `Closed ${shortWhen(r.due)}`) : r.due && `Due ${shortWhen(r.due)}`;
+  const facts = [r.opens && Date.parse(r.opens) > now && `Opens ${shortWhen(r.opens)}`, due || 'No deadline', uploadTypesText(r.types) || 'Any file',
+    r.files > 1 && `Up to ${r.files} files`, `Max ${r.max_mb} MB`].filter(Boolean);
+  const box = xjs(c.h), saved = c.row_index !== 0;
+  return itemRowHtml(c, {
+    icon: c.b || UPLOAD_ICON, className: 'upload-card', attrs: saved ? ` data-upload-box="${x(c.h)}"` : '',
+    title: `${x(c.c || 'Submission')}<span class="item-badge">Student uploads</span>`,
+    sub: facts.map(f => `<span>${x(f)}</span>`).join(''),
+    buttons: saved ? `<button type="button" class="upload-open" title="The files handed in" onclick="showUploads(this,'${box}')"><i class="fa-solid fa-table-list" aria-hidden="true"></i><span>Uploads</span><b class="upload-count"></b></button>` : '',
+    menu: saved ? [
+      { label: 'Open the upload page', icon: 'fa-solid fa-arrow-up-right-from-square', action: `window.open(uploadPageUrl('${box}'),'_blank','noopener')`, title: 'As students see it; you can try it' },
+      { label: 'Copy its link', icon: 'fa-solid fa-link', action: `copyUploadLink('${box}')` }, { separator: true }] : [],
+  });
+}
+
+async function copyUploadLink(box) {
+  try { await navigator.clipboard.writeText(uploadPageUrl(box)); toast('Link copied', 'ok'); }
+  catch { toast('Could not copy the link', 'err'); }
+}
+
+// The files handed in to a box; on a slow connection, once the script that lists them is here.
+async function showUploads(button, box) {
+  button.disabled = true;
+  try {
+    await Promise.all([uploadsReady(), examsReady()]);
+    openUploads(box);
+  } catch (error) { toast(error.message, 'err'); }
+  finally { button.disabled = false; }
+}
+
+// The saved boxes in an item (a box itself, a module, an assignment).
+const uploadBoxesIn = el => [el, ...el.querySelectorAll('[data-upload-box]')].map(e => e.dataset.uploadBox).filter(Boolean);
+
+// What the confirmation says before an item goes: with its boxes, the files students uploaded
+// go too, once saved. '' when it may not go: only a lecturer deletes students' files.
+async function deletionMessage(el) {
+  const boxes = uploadBoxesIn(el), general = 'This item will be permanently deleted.';
+  if (!boxes.length) return general;
+  let lost;
+  try { await uploadsReady(); lost = await uploadsIn(boxes); } // { files, size }
+  catch (error) { toast(error.message, 'err'); return ''; }
+  if (!lost.files) return general;
+  if (S.access?.role === 'student') { toast('Students uploaded files here: only a lecturer can delete it', 'err'); return ''; }
+  return `This item will be permanently deleted, with the ${lost.files === 1 ? 'file' : `${lost.files} files`} students uploaded (${lost.size}).\n\nDownload them first if needed (Uploads).`;
+}
+
+// ── An upload box's rules, in its editor ──
+const UPLOAD_TYPE_SETS = [['PDF', ['.pdf']], ['Word', ['.docx', '.doc']], ['Excel', ['.xlsx', '.xls']], ['PowerPoint', ['.pptx', '.ppt']],
+  ['Images', ['.jpg', '.jpeg', '.png', '.heic']], ['AutoCAD', ['.dwg', '.dxf']], ['ZIP', ['.zip', '.rar', '.7z']]];
+// The parts of a name format, as the database fills them in (upload_private.name_parts), each
+// with what the example under the field shows.
+const UPLOAD_NAME_PARTS = [['id', 'Student ID No.', '2201234'], ['name', 'Name', 'Ana Hoxha'], ['surname', 'Surname', 'Hoxha'], ['group', 'Group', 'A'],
+  ['course', 'Course'], ['title', 'Title'], ['date', 'Date'], ['number', 'File number', '1'], ['own', 'Their own text', 'Report']];
+
+function uploadRulesHtml(row) {
+  const r = uploadRulesOf(row);
+  const field = (label, id, control, { w = 3, hint = '' } = {}) => `<div class="form-group w-${w}"><label class="form-label" for="${id}">${label}</label>${control}${
+    hint ? `<div class="form-hint">${hint}</div>` : ''}</div>`;
+  const select = (id, options, value) => `<select id="${id}">${options.map(([v, text]) => `<option value="${v}"${String(v) === String(value) ? ' selected' : ''}>${text}</option>`).join('')}</select>`;
+  // A choice saved another way (7 re-uploads) stays offered.
+  const counts = (list, value) => [...new Set([...list, ...(value ? [value] : [])])].sort((a, b) => a - b);
+  return `
+    ${field('Opens', 'uf_opens', `<input type="datetime-local" id="uf_opens" value="${localInstant(r.opens)}">`, { w: 4 })}
+    ${field('Deadline', 'uf_due', `<input type="datetime-local" id="uf_due" value="${localInstant(r.due)}">`, { w: 4 })}
+    ${field('After the deadline', 'uf_late', select('uf_late', [['', 'No more uploads'], ['1', 'Still taken, marked late']], r.late ? '1' : ''), { w: 4 })}
+    <p class="form-hint w-12 uf-warning" id="uf_warning" role="status" hidden><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> The deadline is before it opens.</p>
+    ${field('Files per student', 'uf_files', `<input type="number" id="uf_files" min="1" max="20" step="1" value="${r.files}">`)}
+    ${field('Max size (MB)', 'uf_mb', `<input type="number" id="uf_mb" min="1" max="${UPLOAD_MAX_MB}" step="any" value="${r.max_mb}">`, { hint: `Up to ${UPLOAD_MAX_MB}` })}
+    ${field('Re-uploads', 'uf_again', select('uf_again', [[0, 'Not allowed'], ...counts([1, 2, 3, 4, 5, 10], r.times).map(n => [n, `Up to ${n}`]), ['', 'No limit']], r.again ? r.times ?? '' : 0))}
+    ${field('Versions kept', 'uf_keep', select('uf_keep', [...counts([2, 3, 5], r.keep).map(n => [n, `Latest ${n}`]), [0, 'All']], r.keep), { hint: 'Older ones are deleted' })}
+    ${field('File types', 'uf_types', `<div class="uf-pick"><input type="text" id="uf_types" value="${x(uploadTypesText(r.types))}" placeholder="Any" spellcheck="false" autocomplete="off">
+      <span class="uf-chips" role="group" aria-label="Common types">${UPLOAD_TYPE_SETS.map(([label], i) => `<button type="button" class="uf-chip" data-uf-types="${i}">${label}</button>`).join('')}</span></div>`, { w: 12 })}
+    ${field('File names', 'uf_name_mode', select('uf_name_mode', [['keep', 'As the student named it'], ['match', 'Must follow a format'], ['rename', 'Renamed automatically']], r.name_mode), { w: 6 })}
+    <div class="form-group w-6" data-uf-format><label class="form-label" for="uf_name">Name format</label><input type="text" id="uf_name" value="${x(r.name)}" maxlength="120" spellcheck="false" autocomplete="off"></div>
+    <div class="form-group w-12 uf-parts" data-uf-format>
+      <span class="uf-chips" role="group" aria-label="Parts of the name">${UPLOAD_NAME_PARTS.map(([part, label]) => `<button type="button" class="uf-chip" data-uf-part="${part}"><i class="fa-solid fa-plus" aria-hidden="true"></i>${label}</button>`).join('')}</span>
+      <span class="form-hint" id="uf_example"></span></div>`;
+}
+
+// An instant ↔ a datetime-local field, in this computer's time.
+function localInstant(iso) {
+  const d = new Date(iso || NaN), p = n => String(n).padStart(2, '0');
+  return isNaN(d) ? '' : `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+const instantOf = local => { const d = new Date(local || NaN); return isNaN(d) ? null : d.toISOString(); };
+// "PDF, .docx *.dwg" → .pdf, .docx, .dwg
+const typesIn = text => [...new Set((String(text || '').toLowerCase().match(/[a-z0-9]{1,10}/g) || []).map(t => `.${t}`))];
+
+function readUploadRules() {
+  const value = id => String(document.getElementById(id)?.value || '').trim();
+  const number = (id, low, high, fallback) => { const n = parseFloat(value(id).replace(',', '.')); return Number.isFinite(n) ? Math.min(high, Math.max(low, n)) : fallback; };
+  const again = value('uf_again'), name = value('uf_name');
+  return {
+    types: typesIn(value('uf_types')), max_mb: Math.round(number('uf_mb', 0.1, UPLOAD_MAX_MB, 10) * 10) / 10, files: Math.round(number('uf_files', 1, 20, 1)),
+    again: again !== '0', times: Number(again) || null, keep: Number(value('uf_keep')),
+    name_mode: name ? value('uf_name_mode') : 'keep', name,
+    opens: instantOf(value('uf_opens')), due: instantOf(value('uf_due')), late: value('uf_late') === '1',
+  };
+}
+
+// The name a format gives, with the example's parts (upload_private.format_name does the same).
+function exampleName(r) {
+  const header = COURSE_HEADERS.get(JSON.stringify([S.course, S.isArchive])) || {}, today = new Date();
+  const own = { course: header.code || S.course, title: document.getElementById('mf_c')?.value.trim() || 'Submission',
+    date: `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}` };
+  const clean = text => String(text || '').replace(/[\\/:*?"<>|{}\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const spaces = /\s/.test(r.name);
+  let name = r.name;
+  for (const [part, , sample] of UPLOAD_NAME_PARTS) name = name.replace(new RegExp(`\\{${part}\\}`, 'gi'), () => { const t = clean(sample ?? own[part]); return spaces ? t : t.replace(/ /g, '_'); });
+  name = clean(name).replace(/_{2,}/g, '_').replace(/-{2,}/g, '-').replace(/^[ _.-]+|[ _.-]+$/g, '');
+  return name + (r.types[0] || '.pdf');
+}
+
+// The form after a change: what applies, the types ticked, the example.
+function refreshUploadForm(form) {
+  const r = readUploadRules(), at = id => document.getElementById(id);
+  at('uf_keep').disabled = !r.again;
+  at('uf_late').disabled = !r.due;
+  at('uf_warning').hidden = !(r.opens && r.due && r.due <= r.opens);
+  form.querySelectorAll('[data-uf-types]').forEach(b => b.setAttribute('aria-pressed', String(UPLOAD_TYPE_SETS[b.dataset.ufTypes][1].some(t => r.types.includes(t)))));
+  const format = at('uf_name_mode').value !== 'keep';
+  form.querySelectorAll('[data-uf-format]').forEach(el => { el.hidden = !format; });
+  if (!format) return;
+  at('uf_example').textContent = r.name ? `Example: ${exampleName(r)}` : 'Empty: files keep their names';
+}
+
+document.addEventListener('input', e => { const form = e.target.closest?.('.upload-form'); if (form) refreshUploadForm(form); });
+document.addEventListener('change', e => {
+  const form = e.target.closest?.('.upload-form');
+  if (!form) return;
+  // A first format to start from.
+  if (e.target.id === 'uf_name_mode' && e.target.value !== 'keep' && !document.getElementById('uf_name').value.trim()) document.getElementById('uf_name').value = '{id}_{surname}_{title}';
+  // Numbers and types as they will be saved.
+  const r = readUploadRules();
+  if (e.target.id === 'uf_files') e.target.value = r.files;
+  if (e.target.id === 'uf_mb') e.target.value = r.max_mb;
+  if (e.target.id === 'uf_types') e.target.value = uploadTypesText(r.types);
+  refreshUploadForm(form);
+});
+document.addEventListener('click', e => {
+  const chip = e.target.closest?.('.uf-chip'), form = chip?.closest('.upload-form');
+  if (!form) return;
+  if (chip.dataset.ufTypes) {
+    const field = document.getElementById('uf_types'), set = UPLOAD_TYPE_SETS[chip.dataset.ufTypes][1], types = typesIn(field.value);
+    field.value = uploadTypesText(types.some(t => set.includes(t)) ? types.filter(t => !set.includes(t)) : [...types, ...set]);
+  } else {
+    const field = document.getElementById('uf_name'), text = `{${chip.dataset.ufPart}}`, at = field.selectionStart ?? field.value.length;
+    // A "_" between two parts, unless something is there already.
+    const before = field.value.slice(0, at), glue = before && !/[\s_.-]$/.test(before) ? '_' : '';
+    field.setRangeText(glue + text, at, field.selectionEnd ?? at, 'end');
+    field.focus();
+  }
+  refreshUploadForm(form);
+  markDirty();
+});
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Row CRUD
+// Adding and editing items
 // ─────────────────────────────────────────────────────────────────────────────
 
-// ── Inline editing (replaces the old modal for Modules/Projects/Links/Announcements) ──
-// Only one row is ever being edited inline at a time; opening a new one commits + collapses
-// whatever was previously open first. Nothing here touches the database — edits, adds,
-// deletes, and drag reordering are all purely local until the tab's Save button is clicked.
+// An item is edited where it stands: its form takes its row's place (for a module, an assignment
+// and a group, only their header's). One is open at a time, and opening another keeps what was
+// typed in the first. Nothing here touches the database: edits, adds, deletes and moves wait in
+// the page for Save, the form's or the tab's, which writes the whole tab.
 
 let _inlineEditUid = null;
+let _inlineEditSnapshot = null; // the form's values when it opened, as JSON
 let _newRowSeq = 0;
+// Items just added, until their form is kept once: Cancel, or leaving it untouched, takes them away.
+const _fresh = new Set();
 
 function attrSel(uid) { return `[data-uid="${String(uid).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"]`; }
+const itemEl = uid => document.querySelector('#section-body ' + attrSel(uid));
 
 function addNewRow(type, defaults = {}) {
   const uid = newCourseRowUid();
   const row = { row_uid: uid, sheet_name: S.course, is_archive: S.isArchive, row_index: 0, type, b: '', c: '', d: '', e: '', f: '', g: '', h: '', i: '', j: '', ...defaults };
   ROW_STORE[uid] = row;
-  markDirty(); // a new (unsaved) row now exists
+  _fresh.add(uid);
   return { uid, row };
 }
 
@@ -3678,158 +3929,138 @@ function currentDatetimeStr() {
   return `${dd}-${mm}-${yyyy}, ${hh}:${min}`;
 }
 
-// The element whose outerHTML gets replaced when an inline edit closes, and right after
-// which the edit panel gets inserted. For module/project/project_group this is just the
-// header portion, so re-rendering it never disturbs already-rendered children.
+// The part of an item that its form stands in for and that redraws after it (rerenderAnchor):
+// the header of a module, an assignment or a group, so what is inside is never disturbed.
 function getEditAnchor(uid, row) {
-  const el = document.querySelector('#section-body ' + attrSel(uid));
-  if (!el) return null;
-  if (row.type === 'module' || row.type === 'project') return el.querySelector(':scope > .module-header') || el;
-  if (row.type === 'project_group') return el.querySelector(':scope > .pgb-headwrap') || el;
-  return el;
+  const el = itemEl(uid);
+  const head = { module: '.block-head', project: '.block-head', project_group: '.pgb-headwrap' }[row.type];
+  return el && head ? el.querySelector(`:scope > ${head}`) || el : el;
 }
-
-// JSON of the field values shown in the open panel, taken when it opens — compared against
-// the current DOM on close to know whether there are unsaved edits.
-let _inlineEditSnapshot = null;
 
 function openInlineEdit(uid) {
   const row = ROW_STORE[uid];
   if (!row) { toast('Row not in cache, reload the section', 'err'); return; }
-  // Clicking the same Edit toggle again is a request to close (and may prompt to save).
+  // Its own Edit again asks to close it (and may ask to save).
   if (_inlineEditUid === uid) { requestCloseInlineEdit(); return; }
-  closeInlineEdit();
-  // Drop any panel still mid-collapse from a previous close so we never get two at once.
-  document.getElementById('inline-edit-panel')?.remove();
+  closeInlineEdit(false, uid);
   const anchor = getEditAnchor(uid, row);
   if (!anchor) return;
-  let inner;
-  if (row.type === 'project_group') {
-    inner = buildInlineGroupFieldsHtml(row);
-  } else {
-    const schema = fieldsFor(row);
-    if (!schema || schema === 'dynamic') { toast('No schema for type: ' + row.type, 'err'); return; }
-    inner = buildInlineFieldsHtml(row, schema);
-  }
+  const folded = !anchor.matches('.block-head') && anchor.closest('.item-block.is-folded');
+  if (folded) setFolded([folded], false);
   _inlineEditUid = uid;
   const panel = document.createElement('div');
-  panel.className = 'inline-edit-panel';
   panel.id = 'inline-edit-panel';
-  // All chrome/fields live on .iep-inner so the outer grid row can collapse to zero height.
-  // Every panel gets the same Save / Cancel footer (Save persists like the big section Save).
-  panel.innerHTML = `<div class="iep-inner">${inner}<div class="inline-edit-foot">
-        <button type="button" class="btn-secondary btn-sm" onclick="requestCloseInlineEdit()"><i class="fa-solid fa-xmark" style="margin-right:5px"></i>Cancel</button>
-        <button type="button" class="btn-sm btn-save-section" onclick="inlineSave()"><i class="fa-solid fa-floppy-disk" style="margin-right:5px"></i>Save</button>
-      </div></div>`;
-  anchor.classList.add('inline-editing-anchor');
-  anchor.insertAdjacentElement('afterend', panel);
+  panel.className = `inline-edit-panel${isUpload(row) ? ' upload-form' : ''}${anchor.matches('.block-head') ? ' is-head' : ''}`;
+  panel.setAttribute('role', 'group');
+  panel.setAttribute('aria-label', (_fresh.has(uid) ? 'New ' : 'Edit ') + itemKind(row));
+  panel.innerHTML = itemFormHtml(row);
+  anchor.classList.add('is-editing');
+  anchor.after(panel);
   if (row.type === 'project_group') classListFor(S.course, S.isArchive).promise.then(refreshGroupPoolHint);
-  _inlineEditSnapshot = readInlineFieldsJson(row);
+  if (isUpload(row)) refreshUploadForm(panel);
+  _inlineEditSnapshot = JSON.stringify(readItemForm(row));
   setDnDDisabled(true);
-  // Force a reflow at 0fr, then flip to .open so the accordion actually animates the expand.
-  void panel.offsetHeight;
-  panel.classList.add('open');
-  // Focus the first field once the panel has mostly opened.
-  setTimeout(() => {
-    if (_inlineEditUid !== uid) return; // panel already closed/switched meanwhile
-    panel.querySelector('input:not([type=hidden]), textarea, select')?.focus();
-  }, 180);
+  refreshSaveState();
+  // A new file starts with its link, which fills in the rest; everything else with its title or
+  // first field. On a phone a file's link waits for a tap: the keyboard would cover the Drive buttons.
+  const link = _fresh.has(uid) && panel.querySelector('[data-file-link]');
+  if (!link) (panel.querySelector('.icon-field > input[type=text]') || panel.querySelector('input:not([type=hidden]), textarea'))?.focus({ preventScroll: true });
+  else if (!matchMedia('(pointer: coarse)').matches) link.focus({ preventScroll: true });
+  // All of it in view, its top first.
+  const room = innerHeight - parseFloat(getComputedStyle(panel).scrollMarginTop || 0);
+  panel.scrollIntoView({ block: panel.offsetHeight > room ? 'start' : 'nearest' });
 }
+// What the form is called for a screen reader.
+const itemKind = row => (isPigeon(row) ? 'PigeonFiles submission' : isUpload(row) ? 'student uploads' : {
+  module: 'module', project: 'assignment', project_group: 'group', funfact: 'fun fact', project_description: 'description', announcement: 'announcement' }[row.type] || 'file');
 
-// Tears the panel down. Commits DOM → ROW_STORE first (unless discarding) — this MUST happen
-// before the panel is removed, since the fields live inside it. When `animate` is set (the
-// user-facing Cancel / toggle paths), the panel collapses shut first; programmatic callers
-// (Save, switching rows) tear down instantly since the section re-renders anyway.
-function closeInlineEdit(discard, animate) {
-  if (!_inlineEditUid) return;
-  const uid = _inlineEditUid;
-  const row = ROW_STORE[uid];
-  if (row && !discard && (inlinePanelDirty() || row.row_index === 0)) {
-    if (row.type === 'project_group') commitInlineGroupFields(row);
-    else {
-      const schema = fieldsFor(row);
-      if (schema && schema !== 'dynamic') commitInlineFieldsFromDom(row, schema);
-    }
-  }
-  // Clear state up front so a follow-up open can't double-commit or race this teardown.
-  _inlineEditUid = null;
-  _inlineEditSnapshot = null;
+// Closes the form, keeping what was typed unless `discard`. A new item goes again when it is
+// cancelled, or left with nothing typed; not `keep` (something is being added to it), nor one
+// that needs nothing typed.
+function closeInlineEdit(discard = false, keep = '') {
+  const uid = _inlineEditUid, row = ROW_STORE[uid];
+  if (!uid) return;
+  IconPicker.close();
+  const fresh = _fresh.has(uid);
+  const kept = !discard && (inlinePanelDirty() || (fresh && (uid === keep || !neededBy(row || {}))));
+  if (row && kept) Object.assign(row, readItemForm(row));
+  _inlineEditUid = _inlineEditSnapshot = null;
   setDnDDisabled(false);
-  const panel = document.getElementById('inline-edit-panel');
-  // Remove the panel and re-render the edited card together at the end, so the card stays
-  // flush-attached while the panel collapses, then swaps instantly (no fade) once it's gone.
-  const finish = () => { if (panel) panel.remove(); if (row) rerenderAnchor(uid); };
-  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (panel && animate && !reduce) {
-    panel.classList.remove('open'); // collapse shut, then tear down after the transition
-    setTimeout(finish, 300);
-  } else {
-    finish();
-  }
+  document.getElementById('inline-edit-panel')?.remove();
+  if (kept) _fresh.delete(uid);
+  if (row && fresh && !kept) { _fresh.delete(uid); removeItem(itemEl(uid)); delete ROW_STORE[uid]; }
+  else if (row) rerenderAnchor(uid);
+  refreshSaveState();
 }
 
-// User-facing close (Cancel button, or toggling the Edit button off). Prompts to save when
-// there are unsaved edits so a stray click can't quietly drop them.
+// Cancel, Escape, or Edit again: asks first when something was typed, so a stray key can't
+// quietly drop it. The keyboard goes back to the item.
 async function requestCloseInlineEdit() {
-  if (!_inlineEditUid) return;
+  const uid = _inlineEditUid;
+  if (!uid) return;
   if (inlinePanelDirty()) {
     const choice = await confirmDialog('You have unsaved changes to this item.',
       { title: 'Unsaved Changes', okLabel: 'Save', okIcon: 'fa-floppy-disk', altLabel: 'Discard' });
-    if (choice === true) { await inlineSave(); return; }
-    if (choice === 'alt') { closeInlineEdit(true, true); return; } // discard, animated
-    return; // Cancel — keep editing
+    if (choice === true) { await saveCurrentSection(); return; }
+    if (choice !== 'alt') return; // keep editing
   }
-  closeInlineEdit(false, true); // commit, animated collapse
-}
-
-// Save the open panel exactly like the big section Save (commit → persist → reload). Because
-// saveSectionChanges() calls closeInlineEdit() first, the panel's edits are committed and
-// written in the same pass.
-async function inlineSave() {
-  if (!S.section) { closeInlineEdit(); return; }
-  return await saveCurrentSection();
+  closeInlineEdit(true);
+  itemEl(uid)?.querySelector('.row-edit-btn')?.focus({ preventScroll: true });
 }
 
 function inlinePanelDirty() {
-  if (!_inlineEditUid || _inlineEditSnapshot == null) return false;
   const row = ROW_STORE[_inlineEditUid];
-  if (!row) return false;
-  return readInlineFieldsJson(row) !== _inlineEditSnapshot;
+  return !!row && _inlineEditSnapshot !== null && JSON.stringify(readItemForm(row)) !== _inlineEditSnapshot;
 }
 
-// Reads the panel's live field values (without mutating ROW_STORE) as a stable JSON string.
-function readInlineFieldsJson(row) {
-  if (row.type === 'project_group') return JSON.stringify(readGroupFieldsFromDom());
-  const schema = fieldsFor(row);
-  if (!schema || schema === 'dynamic') return '';
-  return JSON.stringify(readInlineFieldsFromDom(schema));
+// A short note under a field that keeps its item from being saved, until it is typed in.
+function fieldNote(field, text) {
+  const group = field?.closest('.form-group, .link-row');
+  if (!group) return;
+  group.querySelector('.field-note')?.remove();
+  field.toggleAttribute('aria-invalid', !!text);
+  if (!text) return;
+  field.setAttribute('aria-invalid', 'true');
+  group.insertAdjacentHTML('beforeend', `<p class="form-hint field-note" role="alert">${x(text)}</p>`);
+}
+document.addEventListener('input', event => { if (event.target.matches?.(':is(#inline-edit-panel, .link-row) [aria-invalid]')) fieldNote(event.target, ''); });
+
+// Before a tab is saved: true when everything new in it has what it needs. If not, that item's
+// form is open, with a note under what is missing.
+function itemsReady() {
+  if (!linkButtonsReady()) return false;
+  const panel = document.getElementById('inline-edit-panel'), open = ROW_STORE[_inlineEditUid];
+  // The link being typed fills in the rest first.
+  const link = panel?.querySelector('[data-file-link]');
+  if (link) fillFromLink(link);
+  const wrong = panel?.querySelector('[aria-invalid]');
+  if (wrong) { wrong.focus(); return false; }
+  // An older item may be saved without a title it never had, but not with its title taken away.
+  let missing = open && isIncomplete(open, readItemForm(open)) && (open.row_index === 0 || !isIncomplete(open)) ? open : null;
+  missing ||= [...document.querySelectorAll('#section-body [data-uid]')].map(el => ROW_STORE[el.dataset.uid])
+    .find(row => row && row !== open && row.row_index === 0 && isIncomplete(row));
+  if (!missing) return true;
+  if (missing !== open) openInlineEdit(missing.row_uid);
+  const [cols, note] = neededBy(missing), field = document.getElementById(`mf_${cols[0]}`);
+  fieldNote(field, note);
+  field?.focus();
+  return false;
 }
 
-// Dragging is suspended for the section while an inline editor is open.
+// Enter in a form's one-line field saves, unless it just took a suggestion (js/suggest.js); in a
+// group's members it goes on to the next one.
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Enter' || event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (!event.target.matches?.('#inline-edit-panel input:not([type=radio])')) return;
+  event.preventDefault();
+  if (event.target.matches('.member-input')) nextMember(event.target);
+  else saveCurrentSection();
+});
+
+// Dragging waits while a form is open.
 function setDnDDisabled(disabled) {
-  document.querySelectorAll('#section-body, #section-body .module-materials, #section-body .module-funfacts, #section-body > .module > .module-content, #section-body .pgb-files, #links-cards-body')
+  document.querySelectorAll('#section-body, #section-body :is(.block-files, .block-facts, .pgb-files), #flat-list')
     .forEach(el => { const s = window.Sortable && Sortable.get(el); if (s) s.option('disabled', disabled); });
-}
-
-// A file's View / Download / Open links fold under a "Links" toggle. It starts closed and
-// remembers being opened per module (or project) of each course, in this browser.
-function linksOpenKey(row) {
-  const parent = document.querySelector('#section-body ' + attrSel(row.row_uid))?.closest('.module[data-uid]');
-  return `admin_links_open:${S.course}:${S.isArchive}:${parent?.dataset.uid || row.type}`;
-}
-function rememberLinksOpen(details) {
-  try {
-    if (details.open) localStorage.setItem(details.dataset.linksKey, '1');
-    else localStorage.removeItem(details.dataset.linksKey);
-  } catch { }
-}
-// "View, Download" beside the closed toggle: which links are filled in.
-function linksSetText(names) { return names.length ? names.join(', ') : 'None set'; }
-function refreshLinksCount(inp) {
-  const details = inp.closest('.iep-links');
-  if (!details) return;
-  details.querySelector('.iep-links-count').textContent = linksSetText(
-    [...details.querySelectorAll('input[data-link-name]')].filter(i => i.value.trim()).map(i => i.dataset.linkName));
 }
 
 // ── Rich text toolbar ──
@@ -3966,95 +4197,108 @@ document.addEventListener('keydown', e => {
   richFormat(e.target, id);
 });
 
-function buildInlineFieldsHtml(row, schema) {
-  let h = '';
-  let group = null;
-  for (const f of schema) {
-    const raw = row[f.col] || '';
-    const v = raw || f.default || '';
-    if (f.group !== group) {
-      if (group) h += `</div></details>`;
-      group = f.group || null;
-      if (group) {
-        const key = linksOpenKey(row);
-        let open = false;
-        try { open = localStorage.getItem(key) === '1'; } catch { }
-        const names = schema.filter(g => g.group === group && g.link && row[g.col]).map(g => g.label.replace(/ Link$/, ''));
-        h += `<details class="iep-links" data-links-key="${x(key)}"${open ? ' open' : ''} ontoggle="rememberLinksOpen(this)">
-          <summary><i class="fa-solid fa-chevron-right iep-links-chevron" aria-hidden="true"></i>Links
-            <span class="iep-links-count">${x(linksSetText(names))}</span></summary><div class="iep-links-body">`;
-      }
-    }
-    h += `<div class="form-group">${f.ta
-      ? `<div class="q-text-head"><label class="form-label" for="mf_${f.col}">${x(f.label)}</label>${richToolbarHtml()}</div>`
-      : `<label class="form-label">${x(f.label)}</label>`}`;
-    if (f.ta) {
-      h += `<textarea id="mf_${f.col}" data-rich>${xh(v)}</textarea>${richShowsAsHtml(v)}`;
-    } else if (f.sel) {
-      const opts = f.sel.map(o => {
-        const oval = (typeof o === 'object') ? o.val : o;
-        const olbl = (typeof o === 'object') ? o.lbl : (o || '—');
-        return `<option value="${x(oval)}"${v === oval ? ' selected' : ''}>${x(olbl)}</option>`;
-      }).join('');
-      h += `<select id="mf_${f.col}">${opts}</select>`;
-    } else if (f.dt) {
-      h += `<input type="datetime-local" id="mf_${f.col}" value="${x(toIsoDatetime(v))}">`;
-    } else if (f.icon) {
-      h += `<div class="icon-input-wrap">
-        <input type="text" id="mf_${f.col}" value="${x(v)}" data-fa-icon spellcheck="false" autocomplete="off"
-               placeholder="fa-solid fa-folder or its &lt;i&gt; tag">
-        <span class="fa-preview" style="font-size:1.6em;width:28px;color:var(--primary-text)">${faIconHtml(v)}</span>
-        <a class="icon-find-link" href="${FA_SEARCH_URL}" target="_blank" rel="noopener noreferrer" title="Find an icon on Font Awesome"><i class="fa-solid fa-magnifying-glass"></i></a>
-      </div>`;
-    } else if (f.link) {
-      h += `<div class="icon-input-wrap">
-        <input type="text" id="mf_${f.col}" value="${x(v)}"${f.group ? ` data-link-name="${x(f.label.replace(/ Link$/, ''))}"` : ''}
-               ${f.pigeon ? 'placeholder="https://pigeonfiles.com/u/…" spellcheck="false" ' : ''}oninput="updateLinkPreview(this,'lp_${f.col}')${f.pigeon ? ';checkPigeonLink(this)' : ''}">
-        <a id="lp_${f.col}" href="${x(safeCourseUrl(v) || '#')}" target="_blank" rel="noopener noreferrer"
-           class="btn btn-sm" style="flex-shrink:0;padding:6px 10px;background:var(--primary-color);color:white;border-radius:10px;text-decoration:none;display:${v ? 'flex' : 'none'};align-items:center;gap:4px;border:none">
-          <i class="fa-solid fa-arrow-up-right-from-square" style="font-size:0.85em"></i>
-        </a>
-      </div>`;
-      if (f.pigeon) h += `<p class="form-hint pigeon-link-warning" role="status"${!v || PIGEON_LINK_RE.test(v.trim()) ? ' hidden' : ''}>
-          <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> This is not a PigeonFiles share link. Those look like https://pigeonfiles.com/u/…</p>
-        <div class="form-hint">Students upload through this link. On PigeonFiles, create an upload page with the same file types,
-          max file size and expiration date, then copy its Share link.${PIGEON_URL ? ` <a href="${x(PIGEON_URL)}" target="_blank" rel="noopener noreferrer">Open PigeonFiles
-          <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a>` : ''}</div>`;
-    } else if (f.autofill) {
-      // Drive first (the usual way in), then Upload, then the link itself, smaller.
-      h += `<div class="icon-input-wrap drive-link-wrap">
-        <button type="button" class="btn-sm" title="Choose a file already in your Google Drive"
-                onclick="openDrivePicker(document.getElementById('mf_${f.col}'))"><i class="fa-brands fa-google-drive" aria-hidden="true"></i>Drive</button>
-        <button type="button" class="btn-sm btn-secondary" title="Upload a file from this device to your Google Drive"
-                onclick="uploadToDrive(document.getElementById('mf_${f.col}'))"><i class="fa-solid fa-arrow-up-from-bracket" aria-hidden="true"></i>Upload</button>
-        <input type="text" id="mf_${f.col}" value="${x(v)}" data-filled="${x(v)}" placeholder="or paste a link" aria-label="Link"
-               onpaste="setTimeout(()=>autofillDriveLink(this,true),50)"
-               onblur="autofillDriveLink(this)">
-      </div>`;
-    } else if (f.colour) {
-      h += paletteSwatchesHtml(raw, `mf_${f.col}`);
-    } else if (f.buttons) {
-      h += `<div class="cb-list" id="mf_${f.col}">${customButtonsOf(raw).map(customButtonRowHtml).join('')}</div>
-        <button type="button" class="btn-sm btn-secondary cb-add" onclick="addCustomButton(this)"><i class="fa-solid fa-plus" aria-hidden="true" style="margin-right:5px"></i>Add button</button>`;
-    } else {
-      h += `<input type="text" id="mf_${f.col}" value="${x(v)}"${f.faList ? ' data-fa-list spellcheck="false"' : ''}${f.fileType
-        ? ' data-suggest="file-type" autocomplete="off" placeholder="PDF Document, Lecture Slides, Dataset…"'
-        : f.placeholder ? ` placeholder="${x(f.placeholder)}"` : ''}>`;
-    }
-    if (f.hint && !f.sel && !f.icon && !f.dt && !f.link && !f.autofill) h += `<div class="form-hint">${x(f.hint)}</div>`;
-    h += `</div>`;
-  }
-  if (group) h += `</div></details>`;
-  return h;
+// ── The form ──
+// An item's icon: a button showing it, which opens the picker (js/icons.js). The class is in a
+// hidden field (`attrs`: more attributes for it); with `colour` ({ id, value }) so is a palette
+// colour, chosen in the same panel.
+function iconPickHtml(id, icon, { fallback = '', colour = null, attrs = '' } = {}) {
+  return `<button type="button" class="icon-pick${colour ? ' has-colour' : ''}" data-icon-pick="${x(id)}"${fallback ? ` data-fallback="${x(fallback)}"` : ''}${
+    colour ? ` data-colour-pick="${x(colour.id)}" style="--pick-colour:${paletteHex(colour.value) || 'var(--primary-color)'}"` : ''}
+      title="${colour ? 'Icon and colour' : 'Icon'}" aria-label="${colour ? 'Icon and colour' : 'Icon'}" aria-haspopup="dialog" aria-expanded="false">${faIconHtml(isPersonIcon(icon) ? 'fa-solid fa-circle-user' : icon || fallback)}</button>
+    <input type="hidden" id="${x(id)}" data-fa-icon${attrs ? ` ${attrs}` : ''} value="${x(icon)}">${colour ? `<input type="hidden" id="${x(colour.id)}" value="${x(colour.value)}">` : ''}`;
+}
+IconPicker.colours = { html: value => paletteSwatchesHtml(value), value: readPaletteSwatches, css: value => paletteHex(value) || 'var(--primary-color)' };
+
+// The icon an item shows until it has one of its own.
+const fallbackIcon = row => ({ module: 'fa-solid fa-folder', project: 'fa-solid fa-diagram-project', announcement: 'fa-solid fa-bullhorn' }[row.type]
+  || (isPigeon(row) ? PIGEON_ICON : isUpload(row) ? UPLOAD_ICON : 'fa-regular fa-file'));
+
+// An item's form: its fields (FIELDS), those that fold away, then a foot with their toggle at
+// the left, and Cancel and Save.
+function itemFormHtml(row) {
+  const schema = fieldsFor(row), more = Array.isArray(schema) ? schema.filter(f => f.more) : [];
+  const fields = schema === 'people' ? groupFormHtml(row) : schema.filter(f => !f.more).map(f => fieldHtml(row, f)).join('');
+  let open = false;
+  try { open = more.length && localStorage.getItem(linksOpenKey(row)) === '1'; } catch { }
+  return `<div class="iep-grid">${fields}</div>
+    ${more.length ? `<div class="iep-grid" id="iep-more"${open ? '' : ' hidden'}>${more.map(f => fieldHtml(row, f)).join('')}</div>` : ''}
+    <div class="iep-foot">
+      ${more.length ? `<button type="button" class="iep-more-btn" aria-expanded="${open}" aria-controls="iep-more" onclick="toggleMoreFields(this)"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i>${
+        more.some(f => f.buttons) ? 'Links and buttons' : 'Links'}<span class="iep-more-set">${x(moreSet(row))}</span></button>` : ''}
+      <button type="button" class="btn-secondary btn-sm" onclick="requestCloseInlineEdit()">Cancel</button>
+      <button type="button" class="btn-sm btn-save-section" onclick="saveCurrentSection()"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>Save</button>
+    </div>`;
 }
 
-// One of a file's own buttons in its editor: label, link, colour (PALETTE), remove.
+function fieldHtml(row, f) {
+  if (f.rules) return uploadRulesHtml(row);
+  const id = `mf_${f.col}`, value = row[f.col] || '', label = `<label class="form-label" for="${id}">${x(f.label)}</label>`;
+  const group = (control, { head = label, hint = '' } = {}) => `<div class="form-group w-${f.w || 12}">${head}${control}${hint ? `<div class="form-hint">${hint}</div>` : ''}</div>`;
+  if (f.ta) return group(`<textarea id="${id}" data-rich>${xh(value)}</textarea>${richShowsAsHtml(value)}`, { head: `<div class="q-text-head">${label}${richToolbarHtml()}</div>` });
+  if (f.lines) return group(`<textarea id="${id}" rows="1" class="iep-lines">${xh(value)}</textarea>`);
+  // A date typed in another form, before this field was one, is kept until it is changed.
+  if (f.dt) return group(`<input type="datetime-local" id="${id}" value="${x(toIsoDatetime(value))}"${value && !toIsoDatetime(value) ? ` data-keep="${x(value)}"` : ''}>`);
+  if (f.file) {
+    // An older file may only have the links the course page uses.
+    const link = value || row.e || row.f || '';
+    return group(`<div class="file-pick">
+      <button type="button" class="btn-sm" title="Choose from your Google Drive" onclick="openDrivePicker(document.getElementById('${id}'))"><i class="fa-brands fa-google-drive" aria-hidden="true"></i>Drive</button>
+      <button type="button" class="btn-sm btn-secondary" title="Upload to your Google Drive" onclick="uploadToDrive(document.getElementById('${id}'))"><i class="fa-solid fa-arrow-up-from-bracket" aria-hidden="true"></i>Upload</button>
+      ${linkFieldHtml(id, link, `data-file-link data-filled="${x(link)}" placeholder="or paste a link" onpaste="setTimeout(() => fillFromLink(this))" onchange="fillFromLink(this)"`)}
+    </div>`);
+  }
+  if (f.link) {
+    const field = linkFieldHtml(id, value, f.more ? `data-set-name="${x(f.label.replace(/ link$/, ''))}"` : f.pigeon ? 'oninput="checkPigeonLink(this)"' : '');
+    if (!f.pigeon) return group(field);
+    return group(`${field}<p class="form-hint pigeon-link-warning" role="status"${!value || PIGEON_LINK_RE.test(value.trim()) ? ' hidden' : ''}><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Not a PigeonFiles share link (https://pigeonfiles.com/u/…).</p>`,
+      { hint: `Create the upload page there with the same rules, then paste its share link.${PIGEON_URL ? ` <a href="${x(PIGEON_URL)}" target="_blank" rel="noopener noreferrer">Open PigeonFiles <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a>` : ''}` });
+  }
+  if (f.links) {
+    const icons = String(row[f.links] || '').split(',').map(icon => icon.trim());
+    const list = value.split(',').map((url, i) => [url.trim(), icons[i] || '']).filter(([url]) => url);
+    return group(`<div class="link-list" id="${id}">${list.map(([url, icon]) => linkItemHtml(url, icon)).join('')}</div>
+      <button type="button" class="block-add-btn" onclick="addLinkItem(this)"><i class="fa-solid fa-plus" aria-hidden="true"></i>Link</button>`, { head: `<div class="form-label">${x(f.label)}</div>` });
+  }
+  if (f.buttons) {
+    return group(`<div class="cb-list" id="${id}">${customButtonsOf(value).map(customButtonRowHtml).join('')}</div>
+      <button type="button" class="block-add-btn" onclick="addCustomButton(this)"><i class="fa-solid fa-plus" aria-hidden="true"></i>Button</button>`, { head: `<div class="form-label">${x(f.label)}</div>` });
+  }
+  const input = `<input type="text" id="${id}" value="${x(value)}" autocomplete="off"${f.fileType ? ' data-suggest="file-type"' : ''}>`;
+  if (!f.icon) return group(input);
+  return group(`<div class="icon-field">${iconPickHtml(`mf_${f.icon}`, row[f.icon] || (row.row_index === 0 && f.newIcon) || '',
+    { fallback: fallbackIcon(row), colour: f.colour && { id: `mf_${f.colour}`, value: row[f.colour] || (row.type === 'announcement' ? 'orange' : '') } })}${input}</div>`);
+}
+
+// ── A file's other links and its own buttons ──
+// They fold away under the form, closed until wanted: the file's link fills in View and Download.
+// Left open, they open again in that module or assignment, in this browser.
+function linksOpenKey(row) {
+  return `admin_links_open:${S.course}:${S.isArchive}:${itemEl(row.row_uid)?.closest('.item-block[data-uid]')?.dataset.uid || row.type}`;
+}
+function toggleMoreFields(button) {
+  const more = document.getElementById('iep-more'), open = more.hidden, key = linksOpenKey(ROW_STORE[_inlineEditUid]);
+  more.hidden = !open;
+  button.setAttribute('aria-expanded', String(open));
+  try { if (open) localStorage.setItem(key, '1'); else localStorage.removeItem(key); } catch { }
+}
+// "View, Download, 2 buttons" beside the toggle: which are set.
+function moreSet(row) {
+  const buttons = row.type === 'group_file' ? 0 : customButtonsOf(row.g).filter(b => b.url).length;
+  return [row.e && 'View', row.f && 'Download', buttons && `${buttons} ${buttons === 1 ? 'button' : 'buttons'}`].filter(Boolean).join(', ') || 'None set';
+}
+function refreshMoreSet() {
+  const text = document.querySelector('#inline-edit-panel .iep-more-set'), row = ROW_STORE[_inlineEditUid];
+  if (text && row) text.textContent = moreSet({ ...row, ...readItemForm(row) });
+}
+document.addEventListener('input', event => { if (event.target.closest?.('#iep-more')) refreshMoreSet(); });
+
+// One of a file's own buttons: label, link, colour (PALETTE), remove.
 function customButtonRowHtml(b = { label: '', url: '', color: 'orange' }) {
   return `<div class="cb-row">
-    <input type="text" class="cb-label" value="${x(b.label)}" placeholder="Open" aria-label="Button label">
-    <input type="text" class="cb-url" value="${x(b.url)}" placeholder="Link" aria-label="Button link" spellcheck="false">
+    <input type="text" class="cb-label" value="${x(b.label)}" placeholder="Open" title="What the button says" aria-label="What the button says">
+    ${linkFieldHtml('', b.url, 'data-button-link placeholder="Link" aria-label="Link"')}
     ${paletteSwatchesHtml(b.color)}
-    <button type="button" class="btn-red btn-icon" title="Remove button" aria-label="Remove button" onclick="this.closest('.cb-row').remove()"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+    <button type="button" class="row-remove" title="Remove" aria-label="Remove the button" onclick="removeFormRow(this,'.cb-row')"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
   </div>`;
 }
 function addCustomButton(addButton) {
@@ -4064,92 +4308,95 @@ function addCustomButton(addButton) {
 }
 function readCustomButtons(list) {
   return [...list.querySelectorAll('.cb-row')].map(row => ({
-    label: row.querySelector('.cb-label').value.trim(), url: row.querySelector('.cb-url').value.trim(),
+    label: row.querySelector('.cb-label').value.trim(), url: row.querySelector('[data-button-link]').value.trim(),
     color: readPaletteSwatches(row.querySelector('.colour-swatches')),
   }));
 }
 
-function readInlineFieldsFromDom(schema) {
-  const o = {};
-  for (const f of schema) {
-    const el = document.getElementById('mf_' + f.col);
+// A link of an announcement: its icon and address. They are saved as two lists with commas
+// between, so a comma in an address goes in as %2C.
+function linkItemHtml(url = '', icon = '') {
+  return `<div class="link-item">${iconPickHtml(`lk_${++_newRowSeq}`, icon, { fallback: 'fa-solid fa-up-right-from-square' })}
+    ${linkFieldHtml('', url, 'aria-label="Address"')}
+    <button type="button" class="row-remove" title="Remove" aria-label="Remove the link" onclick="removeFormRow(this,'.link-item')"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>`;
+}
+function addLinkItem(addButton) {
+  const list = addButton.previousElementSibling;
+  list.insertAdjacentHTML('beforeend', linkItemHtml());
+  list.lastElementChild.querySelector('[data-link]').focus();
+}
+function readLinkItems(list) {
+  const items = [...list.querySelectorAll('.link-item')].map(item => ({ url: item.querySelector('[data-link]').value.trim(), icon: faIconClass(item.querySelector('[data-fa-icon]').value) }))
+    .filter(({ url }) => url).map(({ url, icon }) => ({ url: (linkOf(url)?.url || url).replace(/,/g, '%2C'), icon }));
+  return [items.map(i => i.url).join(','), items.some(i => i.icon) ? items.map(i => i.icon).join(',') : ''];
+}
+function removeFormRow(button, row) {
+  button.closest(row).remove();
+  refreshMoreSet();
+  markDirty();
+}
+
+// ── Reading it ──
+// The form's values by column, as they will be saved, without touching the item.
+function readItemForm(row) {
+  const schema = fieldsFor(row), out = {}, at = col => document.getElementById(`mf_${col}`);
+  if (schema === 'people') return readGroupForm();
+  for (const f of schema || []) {
+    if (f.rules) { out[f.col] = JSON.stringify(readUploadRules()); continue; }
+    const el = at(f.col);
     if (!el) continue;
-    if (f.buttons) { o[f.col] = customButtonsValue(readCustomButtons(el)); continue; }
-    if (f.colour) { o[f.col] = readPaletteSwatches(el); continue; }
-    // Icon fields keep the class, also when a Font Awesome <i> tag was set without typing.
-    o[f.col] = f.dt && el.value ? fromIsoDatetime(el.value) : f.icon ? faIconClass(el.value)
-      : f.faList ? faIconList(el.value) : (el.value || '');
+    if (f.buttons) out[f.col] = customButtonsValue(readCustomButtons(el));
+    else if (f.links) [out[f.col], out[f.links]] = readLinkItems(el);
+    else if (f.dt) out[f.col] = el.value ? fromIsoDatetime(el.value) : el.dataset.keep || '';
+    else out[f.col] = el.value || '';
+    if (f.icon) out[f.icon] = faIconClass(at(f.icon).value);
+    if (f.colour) out[f.colour] = at(f.colour).value;
   }
-  return o;
+  return out;
 }
 
-function commitInlineFieldsFromDom(row, schema) {
-  Object.assign(row, readInlineFieldsFromDom(schema));
-}
-
-function buildInlineGroupFieldsHtml(row) {
-  // cols e,f,g,h each store one member; col i stores member5,member6,... comma-separated
-  const allMembers = ['e', 'f', 'g', 'h'].map(c => row[c] || '').filter(Boolean);
-  if (row.i) allMembers.push(...row.i.split(',').map(s => s.trim()).filter(Boolean));
-  allMembers.push(''); // one empty slot at end
-  let membersHtml = '';
-  allMembers.forEach((val, i) => { membersHtml += memberRowHtml(i + 1, val); });
-  return `
-    <div class="form-group"><label class="form-label">Group Name</label><input type="text" id="mf_b" value="${x(row.b || '')}"></div>
-    <div class="form-group"><label class="form-label">Supervisor</label><input type="text" id="mf_c" value="${x(row.c || '')}"></div>
-    <div class="form-group"><label class="form-label">Leader</label><input type="text" id="mf_d" value="${x(row.d || '')}" data-suggest="student" autocomplete="off"></div>
-    <div style="margin-bottom:4px;font-size:0.77em;font-weight:700;color:#9e9e9e;text-transform:uppercase;letter-spacing:0.05em"><i class="fa-solid fa-person" style="margin-right:5px;opacity:0.6"></i>Members</div>
-    <div id="members-list">${membersHtml}</div>
-    <button type="button" class="btn-secondary btn-sm" onclick="addMemberSlot()" style="margin-top:4px"><i class="fa-solid fa-plus" style="margin-right:5px"></i>Add member</button>
-    <p id="group-pool-hint" class="form-hint" hidden></p>
-  `;
-}
-
-function readGroupFieldsFromDom() {
-  const members = [...document.querySelectorAll('#members-list .member-input')].map(inp => inp.value.trim()).filter(Boolean);
-  return {
-    b: (document.getElementById('mf_b')?.value || '').trim(),
-    c: (document.getElementById('mf_c')?.value || '').trim(),
-    d: (document.getElementById('mf_d')?.value || '').trim(),
-    e: members[0] || '', f: members[1] || '', g: members[2] || '', h: members[3] || '',
-    i: members.slice(4).join(',')
-  };
-}
-
-function commitInlineGroupFields(row) {
-  Object.assign(row, readGroupFieldsFromDom());
-}
-
+// Draws an item again after a change to its row.
 function rerenderAnchor(uid) {
-  const row = ROW_STORE[uid];
-  if (!row) return;
-  const anchor = getEditAnchor(uid, row);
+  const row = ROW_STORE[uid], anchor = row && getEditAnchor(uid, row);
   if (!anchor) return;
-  let html;
-  if (row.type === 'module') html = moduleHeaderHtml(row);
-  else if (row.type === 'project') html = S.section === 'modules' ? projectRefHeaderHtml(row) : projectHeaderHtml(row);
-  else if (row.type === 'project_group') html = pgbHeadHtml(row);
-  else if (row.type === 'funfact') html = funfactCardHtml(row);
-  else if (row.type === 'material' || row.type === 'project_file' || row.type === 'group_file') html = materialCardHtml(row);
-  else if (row.type === 'project_description') html = projectDescCardHtml(row);
-  else if (row.type === 'button' || row.type === 'announcement') html = flatCardHtml(row);
-  else return;
-  anchor.outerHTML = html;
+  const draw = { module: moduleHeaderHtml, project: S.section === 'modules' ? projectRefHeaderHtml : projectHeaderHtml, project_group: pgbHeadHtml,
+    funfact: funfactRowHtml, project_description: projectDescRowHtml, announcement: announcementRowHtml }[row.type] || fileRowHtml;
+  anchor.outerHTML = draw(row);
+  if (row.type === 'module' || row.type === 'project') showFolds();
+  if (isUpload(row)) window.drawUploadCounts?.(); // js/course-uploads.js
 }
 
-function memberRowHtml(n, val) {
-  return `<div class="form-group member-row" style="display:flex;align-items:center;gap:6px">
-    <label class="form-label" style="min-width:84px;margin:0">Member ${n}</label>
-    <input type="text" class="member-input" value="${x(val)}" style="flex:1" data-suggest="student" autocomplete="off">
-    <button type="button" class="btn-secondary btn-icon" style="flex-shrink:0" aria-label="Remove member ${n}"
-            onclick="this.closest('.member-row').remove();refreshGroupPoolHint()"><i class="fa-solid fa-xmark"></i></button>
-  </div>`;
+// ── A project group ──
+function groupFormHtml(row) {
+  const members = membersOf(row);
+  // An empty field to type on; for a new group a few, as groups have about that many.
+  const empty = row.row_index === 0 && !members.length ? 3 : 1;
+  return `<div class="form-group w-6"><label class="form-label" for="mf_b">Name</label><input type="text" id="mf_b" value="${x(row.b || '')}" autocomplete="off"></div>
+    <div class="form-group w-6"><label class="form-label" for="mf_c">Topic</label><input type="text" id="mf_c" value="${x(row.c || '')}" autocomplete="off"></div>
+    <div class="form-group w-3"><label class="form-label" for="mf_d">Leader</label><input type="text" id="mf_d" value="${x(row.d || '')}" data-suggest="student" autocomplete="off"></div>
+    <div class="form-group w-9"><div class="form-label" id="members-label">Members</div>
+      <div class="member-list" id="members-list" role="group" aria-labelledby="members-label">${[...members, ...Array(empty).fill('')].map(memberFieldHtml).join('')}
+        <button type="button" class="block-add-btn" onclick="addMemberSlot()"><i class="fa-solid fa-plus" aria-hidden="true"></i>Member</button></div>
+      <p id="group-pool-hint" class="form-hint" hidden></p></div>`;
 }
-
+function memberFieldHtml(name = '') {
+  return `<span class="member-field"><input type="text" class="member-input" value="${x(name)}" data-suggest="student" autocomplete="off" aria-label="Member">
+    <button type="button" class="row-remove" title="Remove" aria-label="Remove the member" onclick="this.parentElement.remove();refreshGroupPoolHint();markDirty()"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></span>`;
+}
 function addMemberSlot() {
-  const list = document.getElementById('members-list');
-  const count = list.querySelectorAll('.member-row').length;
-  list.insertAdjacentHTML('beforeend', memberRowHtml(count + 1, ''));
+  const button = document.querySelector('#members-list > .block-add-btn');
+  button.insertAdjacentHTML('beforebegin', memberFieldHtml());
+  button.previousElementSibling.querySelector('input').focus();
+}
+// On to the next empty member field, with a new one at the end, so names can be typed in a row.
+function nextMember(after) {
+  const next = [...document.querySelectorAll('#members-list .member-input')].find(el => el !== after && !el.value.trim());
+  if (next) next.focus(); else addMemberSlot();
+}
+function readGroupForm() {
+  const value = id => (document.getElementById(id)?.value || '').trim();
+  const members = [...document.querySelectorAll('#members-list .member-input')].map(el => el.value.trim()).filter(Boolean);
+  return { b: value('mf_b'), c: value('mf_c'), d: value('mf_d'), e: members[0] || '', f: members[1] || '', g: members[2] || '', h: members[3] || '', i: members.slice(4).join(','), j: '' };
 }
 
 // ── Suggestions (js/suggest.js) ──
@@ -4157,7 +4404,7 @@ function addMemberSlot() {
 // Subtitle: file types. Picking one, or typing one in full, also sets the Icon when it is
 // empty or still a file-type icon, so an icon chosen by hand stays.
 function applyFileTypeIcon(field, type) {
-  const icon = field.closest('.iep-inner')?.querySelector('[data-fa-icon]');
+  const icon = field.closest('.inline-edit-panel')?.querySelector('[data-fa-icon]');
   if (!icon || !type || (icon.value.trim() && !FILE_TYPE_ICONS.has(faIconClass(icon.value)))) return;
   if (icon.value === type.icon) return;
   icon.value = type.icon;
@@ -4175,15 +4422,6 @@ SUGGEST_SOURCES['file-type'] = {
 document.addEventListener('change', event => {
   if (event.target.matches?.('input[data-suggest="file-type"]')) applyFileTypeIcon(event.target, fileTypeExact(event.target.value));
 });
-
-// A picked or uploaded Drive file: its type fills an empty Subtitle, and the Icon as above.
-function applyPickedFileType(inp, doc) {
-  const type = fileTypeOf(doc.name, doc.mimeType);
-  const subtitle = inp.closest('.iep-inner')?.querySelector('input[data-suggest="file-type"]');
-  if (!type || !subtitle) return;
-  if (!subtitle.value.trim()) subtitle.value = type.label;
-  applyFileTypeIcon(subtitle, type);
-}
 
 // Group leader and members: the course's class list (Students tab), without anyone already in
 // a group of this project. EIS's R / R EX status in the note goes after the name, where the
@@ -4209,10 +4447,10 @@ const memberKey = name => foldText(String(name || '').replace(/\s+R(\s+EX)?\s*$/
 // Names in this project's other groups, and in the open group's other fields.
 function groupNamesInUse(except) {
   const used = new Set();
-  const project = document.querySelector('#section-body ' + attrSel(_inlineEditUid))?.closest('.module[data-uid]');
+  const project = itemEl(_inlineEditUid)?.closest('.item-block[data-uid]');
   project?.querySelectorAll('.project-group-block[data-uid]').forEach(block => {
     const g = block.dataset.uid === _inlineEditUid ? null : ROW_STORE[block.dataset.uid];
-    if (g) [g.d, g.e, g.f, g.g, g.h, ...String(g.i || '').split(',')].forEach(n => n?.trim() && used.add(memberKey(n)));
+    if (g) [g.d, ...membersOf(g)].forEach(n => n?.trim() && used.add(memberKey(n)));
   });
   document.querySelectorAll('#inline-edit-panel #mf_d, #inline-edit-panel .member-input').forEach(el => {
     if (el !== except && el.value.trim()) used.add(memberKey(el.value));
@@ -4258,198 +4496,124 @@ SUGGEST_SOURCES.student = {
       return { value: [s.full_name, status].filter(Boolean).join(' '), label: s.full_name, badge: status, detail: s.student_no };
     });
   },
-  // On to the next empty member field, adding one at the end, so names can be picked in a row.
-  picked(input) {
-    const list = document.getElementById('members-list');
-    if (!list) return;
-    let next = [...list.querySelectorAll('.member-input')].find(el => el !== input && !el.value.trim());
-    if (!next) { addMemberSlot(); next = [...list.querySelectorAll('.member-input')].pop(); }
-    next.focus();
-  }
+  picked: nextMember
 };
 document.addEventListener('change', event => {
   if (event.target.matches?.('input[data-suggest="student"]')) refreshGroupPoolHint();
 });
 
-// ── Staged delete: just removes the DOM node (after confirming). Nothing is deleted from
-// the database until the tab's Save button diffs the final DOM state against it. ──
-
+// ── Deleting and adding ──
+// Delete takes the item off the page; Save then deletes from the database what is no longer on it.
 async function stageDeleteRow(btn) {
   const el = btn.closest('[data-uid]');
   if (!el) return;
-  const ok = await confirmDialog('This item will be permanently deleted.', { title: 'Delete Item', okLabel: 'Delete', danger: true });
-  if (!ok) return;
-  if (_inlineEditUid === el.dataset.uid) {
-    _inlineEditUid = null;
-    const panel = document.getElementById('inline-edit-panel');
-    if (panel) panel.remove();
-  }
-  const moduleContent = el.closest('.module-content');
-  const projectUid = el.classList.contains('project-desc-card') ? el.closest('.module[data-uid]')?.dataset.uid : null;
+  const message = await deletionMessage(el);
+  if (!message || !(await confirmDialog(message, { title: 'Delete Item', okLabel: 'Delete', danger: true }))) return;
+  if (el.contains(document.getElementById('inline-edit-panel'))) closeInlineEdit(true);
+  removeItem(el);
+}
+function removeItem(el) {
+  if (!el) return;
+  const project = el.matches('.is-desc') && el.closest('.item-block')?.dataset.uid;
   el.remove();
-  if (moduleContent) refreshModuleContentPlaceholder(moduleContent);
-  if (projectUid) refreshProjectAddBar(projectUid); // its Description button comes back
-  refreshTopLevelPlaceholder();
-  markDirty(); // a row was removed but not yet persisted
+  if (project) refreshProjectAddBar(project); // its Description button comes back
+  refreshEmptyNote();
+  showFolds();
+  markDirty();
 }
 
-function refreshModuleContentPlaceholder(contentEl) {
-  const hasContent = !!contentEl.querySelector('[data-uid]');
-  const placeholder = contentEl.querySelector(':scope > .empty-content');
-  if (!hasContent && !placeholder) contentEl.insertAdjacentHTML('afterbegin', EMPTY_BLOCK_HTML);
-  else if (hasContent && placeholder) placeholder.remove();
+// "No modules yet." while a tab's list is empty.
+function refreshEmptyNote() {
+  const list = flatListEl() || document.getElementById('section-body'), sec = SECTIONS.find(s => s.id === S.section);
+  const note = list.querySelector(':scope > .empty-content');
+  if (list.querySelector(':scope > [data-uid], :scope > .item-block')) note?.remove();
+  else if (!note) list.insertAdjacentHTML('beforeend', `<div class="empty-content">No ${sec.label.toLowerCase()} yet.</div>`);
 }
 
-function refreshTopLevelPlaceholder() {
-  const sec = SECTIONS.find(s => s.id === S.section);
-  if (!sec) return;
-  const body = document.getElementById('section-body');
-  if (!body) return;
-  const listEl = sec.id === 'links' ? (document.getElementById('links-cards-body') || body) : body;
-  const hasItems = !!listEl.querySelector(':scope > [data-uid], :scope > .module');
-  let placeholder = listEl.querySelector(':scope > .empty-content');
-  if (!hasItems && !placeholder) listEl.insertAdjacentHTML('beforeend', `<div class="empty-content">No ${sec.label.toLowerCase()} yet.</div>`);
-  else if (hasItems && placeholder) placeholder.remove();
+// A new item is drawn where it will be and its form opened there.
+function placeNewItem(list, where, uid, html) {
+  list.insertAdjacentHTML(where, html);
+  refreshEmptyNote();
+  initDnD(SECTIONS.find(s => s.id === S.section));
+  showFolds();
+  markDirty();
+  openInlineEdit(uid);
 }
-
-// ── Add flows: create the row locally, insert its (empty) card into the right spot,
-// then immediately open it for inline editing — no dialogue, no DB write yet. ──
+// A new module or assignment goes on top.
+function placeNewBlock(uid, html) {
+  const first = document.querySelector('#section-body > .item-block');
+  if (first) placeNewItem(first, 'beforebegin', uid, html);
+  else placeNewItem(document.getElementById('section-body'), 'beforeend', uid, html);
+}
+// The Order (column b, highest on top) above every module and assignment, which share it: both
+// tabs load the other's rows for that. Column f says how it shows: a new one starts expanded.
+function topOrder() {
+  return String(1 + Math.max(0, ...Object.values(ROW_STORE)
+    .filter(r => (r.type === 'module' || r.type === 'project') && r.sheet_name === S.course && r.is_archive === S.isArchive).map(r => parseInt(r.b) || 0)));
+}
 
 function addModule() {
   closeInlineEdit();
-  const body = document.getElementById('section-body');
-  const emptyMsg = body.querySelector(':scope > .empty-content');
-  if (emptyMsg) emptyMsg.remove();
-  const uids = [...body.querySelectorAll(':scope > .module[data-uid]')].map(el => el.dataset.uid);
-  const maxOrder = Math.max(0, ...uids.map(u => parseInt(ROW_STORE[u]?.b) || 0));
-  // f = Default State. Empty means Hidden on the public site, so a new module starts as SHOW.
-  const { uid, row } = addNewRow('module', { b: String(maxOrder + 1), d: 'fa-solid fa-folder', f: 'SHOW' });
-  const html = `<div class="module" data-uid="${x(uid)}">${moduleHeaderHtml(row)}${moduleContentHtml([], uid)}</div>`;
-  const topbar = body.querySelector(':scope > .section-topbar');
-  if (topbar) topbar.insertAdjacentHTML('afterend', html); else body.insertAdjacentHTML('afterbegin', html);
-  initDnD(SECTIONS.find(s => s.id === 'modules'));
-  openInlineEdit(uid);
-}
-
-function addMaterialOrFunfact(moduleUid, type) {
-  closeInlineEdit();
-  const moduleEl = document.querySelector('#section-body > .module' + attrSel(moduleUid));
-  if (!moduleEl) return;
-  const listEl = moduleEl.querySelector(type === 'funfact' ? '.module-funfacts' : '.module-materials');
-  if (!listEl) return;
-  const emptyMsg = moduleEl.querySelector(':scope > .module-content > .empty-content');
-  if (emptyMsg) emptyMsg.remove();
-  const { uid, row } = type === PIGEON ? addNewRow('material', { i: PIGEON }) : addNewRow(type);
-  listEl.insertAdjacentHTML('beforeend', type === 'funfact' ? funfactCardHtml(row) : materialCardHtml(row));
-  initDnD(SECTIONS.find(s => s.id === 'modules'));
-  openInlineEdit(uid);
+  const { uid, row } = addNewRow('module', { b: topOrder(), d: 'fa-solid fa-folder', f: 'SHOW' });
+  placeNewBlock(uid, moduleBlockHtml(row, []));
 }
 
 function addProject() {
   closeInlineEdit();
-  const body = document.getElementById('section-body');
-  const emptyMsg = body.querySelector(':scope > .empty-content');
-  if (emptyMsg) emptyMsg.remove();
-  // Modules and projects share one Order, so a new project goes above both (this tab loads
-  // the modules' rows for that).
-  const maxOrder = Math.max(0, ...Object.values(ROW_STORE)
-    .filter(r => (r.type === 'module' || r.type === 'project') && r.sheet_name === S.course && r.is_archive === S.isArchive)
-    .map(r => parseInt(r.b) || 0));
-  // See addModule: empty f = Hidden on the public site, so default a new project to SHOW.
-  const { uid, row } = addNewRow('project', { b: String(maxOrder + 1), f: 'SHOW' });
-  const html = `<div class="module" data-uid="${x(uid)}">${projectHeaderHtml(row)}<div class="module-content">${EMPTY_BLOCK_HTML}${projectAddBarHtml(uid, false)}</div></div>`;
-  const topbar = body.querySelector(':scope > .section-topbar');
-  if (topbar) topbar.insertAdjacentHTML('afterend', html); else body.insertAdjacentHTML('afterbegin', html);
-  initDnD(SECTIONS.find(s => s.id === 'projects'));
-  openInlineEdit(uid);
+  const { uid, row } = addNewRow('project', { b: topOrder(), f: 'SHOW' });
+  placeNewBlock(uid, projectBlockHtml({ header: row, desc: null, files: [], groups: [] }));
 }
 
-function addProjectFile(projectUid, pigeon = false) {
-  closeInlineEdit();
-  const moduleEl = document.querySelector('#section-body > .module' + attrSel(projectUid));
-  if (!moduleEl) return;
-  const contentEl = moduleEl.querySelector(':scope > .module-content');
-  if (!contentEl) return;
-  const emptyMsg = contentEl.querySelector(':scope > .empty-content');
-  if (emptyMsg) emptyMsg.remove();
-  const { uid, row } = addNewRow('project_file', pigeon ? { i: PIGEON } : {});
-  // Files come before the groups, as they load.
-  const groups = contentEl.querySelector(':scope > .proj-groups, :scope > .project-group-block');
-  if (groups) groups.insertAdjacentHTML('beforebegin', materialCardHtml(row));
-  else insertIntoBlock(contentEl, materialCardHtml(row));
-  initDnD(SECTIONS.find(s => s.id === 'projects'));
-  openInlineEdit(uid);
+// What marks a new material or assignment file as a PigeonFiles submission or an upload box.
+const markedRow = kind => (kind === PIGEON ? { i: PIGEON } : kind === UPLOAD ? { i: UPLOAD, h: crypto.randomUUID() } : {});
+
+function addMaterialOrFunfact(moduleUid, type) {
+  closeInlineEdit(false, moduleUid);
+  const list = blockOf(moduleUid)?.querySelector(type === 'funfact' ? '.block-facts' : '.block-files');
+  if (!list) return;
+  const { uid, row } = type === PIGEON || type === UPLOAD ? addNewRow('material', markedRow(type)) : addNewRow(type);
+  placeNewItem(list, 'beforeend', uid, type === 'funfact' ? funfactRowHtml(row) : fileRowHtml(row));
 }
 
-function hasProjectDescription(projectUid) {
-  const moduleEl = document.querySelector('#section-body > .module' + attrSel(projectUid));
-  return !!(moduleEl && moduleEl.querySelector(':scope > .module-content > .project-desc-card'));
+function addProjectFile(projectUid, kind = '') {
+  closeInlineEdit(false, projectUid);
+  const list = blockOf(projectUid)?.querySelector('.block-files');
+  if (!list) return;
+  const { uid, row } = addNewRow('project_file', markedRow(kind));
+  placeNewItem(list, 'beforeend', uid, fileRowHtml(row));
 }
 
+// One per assignment, at its top (the button only shows while there is none).
 function addProjectDescription(projectUid) {
-  if (hasProjectDescription(projectUid)) { toast('This assignment already has a description, edit it below', 'err'); return; }
-  closeInlineEdit();
-  const moduleEl = document.querySelector('#section-body > .module' + attrSel(projectUid));
-  if (!moduleEl) return;
-  const contentEl = moduleEl.querySelector(':scope > .module-content');
-  if (!contentEl) return;
-  const emptyMsg = contentEl.querySelector(':scope > .empty-content');
-  if (emptyMsg) emptyMsg.remove();
+  closeInlineEdit(false, projectUid);
+  const body = blockOf(projectUid)?.querySelector(':scope > .block-body');
+  if (!body || body.querySelector(':scope > .is-desc')) return;
   const { uid, row } = addNewRow('project_description');
-  contentEl.insertAdjacentHTML('afterbegin', projectDescCardHtml(row));
+  placeNewItem(body, 'afterbegin', uid, projectDescRowHtml(row));
   refreshProjectAddBar(projectUid);
-  initDnD(SECTIONS.find(s => s.id === 'projects'));
-  openInlineEdit(uid);
 }
 
 function addProjectGroup(projectUid) {
-  closeInlineEdit();
-  const moduleEl = document.querySelector('#section-body > .module' + attrSel(projectUid));
-  if (!moduleEl) return;
-  const contentEl = moduleEl.querySelector(':scope > .module-content');
-  if (!contentEl) return;
-  const emptyMsg = contentEl.querySelector(':scope > .empty-content');
-  if (emptyMsg) emptyMsg.remove();
+  closeInlineEdit(false, projectUid);
+  const grid = blockOf(projectUid)?.querySelector('.proj-groups-grid');
+  if (!grid) return;
   const { uid, row } = addNewRow('project_group');
-  let grid = contentEl.querySelector(':scope > .proj-groups > .proj-groups-grid');
-  if (!grid) {
-    insertIntoBlock(contentEl, projectGroupsHtml([]));
-    grid = contentEl.querySelector(':scope > .proj-groups > .proj-groups-grid');
-  }
-  grid.insertAdjacentHTML('beforeend', projectGroupBlockHtml(row, []));
-  initDnD(SECTIONS.find(s => s.id === 'projects'));
-  openInlineEdit(uid);
+  placeNewItem(grid, 'beforeend', uid, projectGroupBlockHtml(row, []));
 }
 
 function addGroupFile(groupUid) {
-  closeInlineEdit();
-  const groupEl = document.querySelector('#section-body .project-group-block' + attrSel(groupUid));
-  if (!groupEl) return;
+  closeInlineEdit(false, groupUid);
+  const list = itemEl(groupUid)?.querySelector(':scope > .pgb-files');
+  if (!list) return;
   const { uid, row } = addNewRow('group_file');
-  let filesEl = groupEl.querySelector(':scope > .pgb-files');
-  if (!filesEl) {
-    groupEl.querySelector(':scope > .pgb-headwrap').insertAdjacentHTML('afterend', '<div class="pgb-files"></div>');
-    filesEl = groupEl.querySelector(':scope > .pgb-files');
-  }
-  filesEl.insertAdjacentHTML('beforeend', materialCardHtml(row));
-  initDnD(SECTIONS.find(s => s.id === 'projects'));
-  openInlineEdit(uid);
+  placeNewItem(list, 'beforeend', uid, fileRowHtml(row));
 }
 
-function addFlatRow(type) {
+// News goes on top, dated now and pinned (shown at the top of the course page).
+function addAnnouncement() {
   closeInlineEdit();
-  const defaults = {};
-  // A new announcement is news, so it starts pinned (shown at the top of the course page).
-  if (type === 'announcement') { defaults.d = currentDatetimeStr(); defaults.i = 'SHOW'; }
-  const { uid, row } = addNewRow(type, defaults);
-  const body = document.getElementById('section-body');
-  const container = document.getElementById('links-cards-body') || body;
-  const emptyMsg = container.querySelector(':scope > .empty-content');
-  if (emptyMsg) emptyMsg.remove();
-  container.insertAdjacentHTML('beforeend', flatCardHtml(row));
-  const sec = SECTIONS.find(s => s.types.includes(type));
-  initDnD(sec);
-  openInlineEdit(uid);
+  const { uid, row } = addNewRow('announcement', { b: 'fa-solid fa-bullhorn', c: 'orange', d: currentDatetimeStr(), i: 'SHOW' });
+  placeNewItem(flatListEl(), 'afterbegin', uid, announcementRowHtml(row));
 }
 
 // ── Save: diff the section's current DOM state against the database and reconcile ──
@@ -4458,23 +4622,21 @@ function collectSectionUids(sec) {
   const body = document.getElementById('section-body');
   if (sec.hier || sec.proj) {
     // allUids = rows this section actually owns (for the upsert/delete diff and row_index).
-    // topUids = every top-level card in DOM order (used only to assign the shared Order).
-    // In the Modules view, project refs are top-level too, but they are NOT owned here — their
+    // topUids = every top-level block in DOM order (used only to assign the shared Order).
+    // In the Modules view, assignments are top-level too, but they are NOT owned here: their
     // rows stay untouched apart from the Order (`b`) written back in saveSectionChanges.
     const allUids = [];
     const topUids = [];
-    body.querySelectorAll(':scope > .module').forEach(modEl => {
-      const uid = modEl.dataset.uid;
-      if (!uid) return;
-      topUids.push(uid);
-      if (modEl.classList.contains('project-ref')) return; // owned by the Projects tab
-      allUids.push(uid);
-      modEl.querySelectorAll('.module-content [data-uid]').forEach(el => allUids.push(el.dataset.uid));
+    body.querySelectorAll(':scope > .item-block[data-uid]').forEach(block => {
+      topUids.push(block.dataset.uid);
+      if (block.classList.contains('is-ref')) return; // owned by the Assignments tab
+      allUids.push(block.dataset.uid);
+      block.querySelectorAll('.block-body [data-uid]').forEach(el => allUids.push(el.dataset.uid));
     });
     return { allUids, topUids };
   }
-  const container = document.getElementById('links-cards-body') || body;
-  const allUids = [...container.querySelectorAll(':scope > [data-uid]')].map(el => el.dataset.uid);
+  const allUids = [...flatListEl().querySelectorAll(':scope > [data-uid]')].map(el => el.dataset.uid);
+  if (sec.id === 'announce') allUids.reverse(); // stored oldest first
   return { allUids, topUids: allUids };
 }
 
@@ -4482,7 +4644,8 @@ async function saveSectionChanges(sectionId) {
   if (!requirePermission(canEditSection(sectionId))) return false;
   const sec = SECTIONS.find(s => s.id === sectionId);
   if (!sec) return;
-  closeInlineEdit();
+  const saved = _inlineEditUid; // shown once it is saved
+  closeInlineEdit(false, saved);
 
   const btn = document.getElementById('section-save-btn');
   const origHtml = btn ? btn.innerHTML : '';
@@ -4544,46 +4707,17 @@ async function saveSectionChanges(sectionId) {
   const { error } = await saveCourseRows(toUpsert, toDelete);
   if (error) { toast('Save failed: ' + error.message, 'err'); resetBtn(); return false; }
 
-  toast('Saved', 'ok');
+  // The files of the upload boxes deleted go too (stageDeleteRow said so). Any left behind, by
+  // a connection lost here, show at the top of the Assignments tab.
+  const boxes = toDelete.map(uid => ROW_STORE[uid]).filter(isUpload).map(row => row.h);
+  let left = '';
+  if (boxes.length && S.access?.role !== 'student') {
+    try { await uploadsReady(); await deleteUploads(S.course, S.isArchive, boxes); } catch (e) { left = e.message; }
+  }
+  if (left) toast('Saved, but not all uploaded files were deleted: ' + left, 'err'); else toast('Saved', 'ok');
+  _showAfterLoad = saved && { uid: saved };
   await loadSection(sectionId);
   return true;
-}
-
-async function modalSave() {
-  if (!requirePermission(canEditSection(S.section))) return;
-  const btn = document.getElementById('modal-save');
-  btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin" style="margin-right:5px"></i>Saving…';
-  const type = document.getElementById('m_type').value;
-  const row = {
-    row_uid: document.getElementById('m_uid').value,
-    sheet_name: document.getElementById('m_sheet').value,
-    is_archive: document.getElementById('m_archive').value === 'true',
-    row_index: parseInt(document.getElementById('m_index').value),
-    type: type === '_custom' ? 'metadata' : type,
-    b: '', c: '', d: '', e: '', f: '', g: '', h: '', i: '', j: ''
-  };
-  for (const f of (FIELDS[type] || [])) {
-    const el = document.getElementById('mf_' + f.col);
-    if (!el) continue;
-    row[f.col] = f.dt && el.value ? fromIsoDatetime(el.value) : (el.value || '');
-  }
-  const { error } = await saveCourseRows(row);
-  btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-check" style="margin-right:5px"></i>Save';
-  if (error) { toast('Save failed: ' + error.message, 'err'); return; }
-  ROW_STORE[row.row_uid] = row;
-  toast('Saved', 'ok'); closeModal();
-  if (S.section === 'info') await loadMetadataSettings();
-  else await loadSection(S.section);
-}
-
-async function deleteRow(uid) {
-  if (!requirePermission(canEditSection(S.section) && (ROW_STORE[uid]?.type !== 'metadata' || canEditMetadata(ROW_STORE[uid]?.b)))) return;
-  if (!await confirmDialog('This row will be permanently deleted.', { title: 'Delete Row', okLabel: 'Delete', danger: true })) return;
-  const { error } = await saveCourseRows([], [uid]);
-  if (error) { toast('Delete failed: ' + error.message, 'err'); return; }
-  delete ROW_STORE[uid]; toast('Deleted', 'ok');
-  if (S.section === 'info') await loadMetadataSettings();
-  else await loadSection(S.section);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -4675,10 +4809,10 @@ function copyBandEnd(rows, sectionId) {
 function openCopyDialog(button) {
   const uid = button.closest('[data-uid]')?.dataset.uid;
   closeInlineEdit(); // an open editor's changes go into the copy
-  const el = uid && document.querySelector('#section-body > .module' + attrSel(uid));
+  const el = uid && blockOf(uid);
   const head = ROW_STORE[uid];
   if (!el || !COPY_CHILD_TYPES[head?.type]) return;
-  const children = [...el.querySelectorAll('.module-content [data-uid]')].map(child => ROW_STORE[child.dataset.uid]).filter(Boolean);
+  const children = [...el.querySelectorAll('.block-body [data-uid]')].map(child => ROW_STORE[child.dataset.uid]).filter(Boolean);
   const rows = [head, ...children.filter(row => COPY_CHILD_TYPES[head.type].includes(row.type))];
   const isModule = head.type === 'module';
   const count = (type, one, many) => {
@@ -4692,12 +4826,13 @@ function openCopyDialog(button) {
   openCopyModal({
     kind: head.type, sectionId: isModule ? 'modules' : 'projects', rows,
     // The tab's order, to place the copy among the target's items (see placeCopy).
-    order: [...document.querySelectorAll('#section-body > .module[data-uid]')].map(m => ROW_STORE[m.dataset.uid]).filter(Boolean),
+    order: [...document.querySelectorAll('#section-body > .item-block[data-uid]')].map(m => ROW_STORE[m.dataset.uid]).filter(Boolean),
     title: isModule ? 'Copy Module' : 'Copy Assignment',
     summary: copySourceHtml(head.d || (isModule ? 'fa-solid fa-folder' : 'fa-solid fa-diagram-project'),
       head.c || (isModule ? 'Untitled Module' : 'Untitled Assignment'),
       contents || (isModule ? 'No materials or fun facts' : 'No description or files')),
-    note: children.some(row => row.type === 'project_group') ? 'Groups are not copied: they list this course\'s students.' : '',
+    note: [children.some(row => row.type === 'project_group') && 'Groups are not copied: they list this course\'s students.',
+      children.some(isUpload) && 'Student uploads are copied without the files and dates.'].filter(Boolean).join(' '),
   });
 }
 
@@ -4892,14 +5027,9 @@ function copyValueHtml(key, value) {
 // A course's grading entries in display order (its categories' order), numbered as saving
 // numbers them.
 function gradingFromDom() {
-  const entries = [];
-  for (const cat of orderedGradingCategories(gradingOrderFromDom())) {
-    const inputs = cat.multi ? [...document.querySelectorAll(`tr.grading-row[data-cat="${cat.id}"] .grade-val-multi`)]
-      : [document.querySelector(`.grade-val[data-key="${cat.key}"]`)];
-    inputs.map(input => input?.value.trim()).filter(Boolean).forEach((value, i) =>
-      entries.push({ cat, key: cat.multi ? `${cat.id}${i + 1}_percentage` : cat.key, value }));
-  }
-  return entries;
+  return orderedGradingCategories(gradingOrderFromDom()).flatMap(cat => gradingRows(cat.id)
+    .map(tr => tr.querySelector('.grade-val').value.trim()).filter(Boolean)
+    .map((value, i) => ({ cat, key: cat.multi ? `${cat.id}${i + 1}_percentage` : cat.key, value })));
 }
 
 function gradingFromMeta(meta) {
@@ -5003,7 +5133,7 @@ const COPY_TABS = {
         name: field(card, 'tt_name'), tid: field(card, 'tt_id'), cls: field(card, 'tt_class'), hidden: field(card, 'tt_hidden') === '1'
       }))
         .filter(t => t.name || t.tid);
-      const buttons = [...document.querySelectorAll('#links-cards-body > [data-uid]')].map(el => ROW_STORE[el.dataset.uid])
+      const buttons = [...document.querySelectorAll('#flat-list > [data-uid]')].map(el => ROW_STORE[el.dataset.uid])
         .filter(Boolean).map(row => ({ kind: 'button', row }));
       return [...timetables, ...buttons].map((item, i) => ({ ...item, id: String(i) }));
     },
@@ -5048,7 +5178,7 @@ const COPY_TABS = {
     title: 'Copy Announcements', heading: 'Announcements', head: ['Announcement', 'Copy', 'Replaces'], pick: true,
     empty: 'This course has no announcements yet.',
     hint: () => 'Announcements start unticked, as most are about one semester. Copies are dated now, and replace an announcement with the same title.',
-    source: () => [...document.querySelectorAll('#section-body > .material-card[data-uid]')].map(el => ROW_STORE[el.dataset.uid])
+    source: () => [...document.querySelectorAll('#flat-list > [data-uid]')].map(el => ROW_STORE[el.dataset.uid])
       .filter(Boolean).map((row, i) => ({ id: String(i), row })),
     rows: (source, state) => source.map(({ id, row }) => {
       const match = state?.announcements.find(a => announcementKey(a) === announcementKey(row));
@@ -5060,7 +5190,8 @@ const COPY_TABS = {
     write(source, state, ids, out) {
       let index = copyBandEnd(state.rows, 'announce');
       const d = currentDatetimeStr();
-      for (const { id, row } of source.filter(item => ids.has(item.id))) {
+      // Listed newest first, stored the other way round (collectSectionUids).
+      for (const { row } of source.filter(item => ids.has(item.id)).reverse()) {
         const match = state.announcements.find(a => announcementKey(a) === announcementKey(row));
         out.upserts.push({ ...(match || { row_uid: newCourseRowUid(), sheet_name: state.sheet, is_archive: false, row_index: index += 10 }), ...copyCols(row), d });
       }
@@ -5116,6 +5247,13 @@ async function copyTabTo(copy, target, ids) {
   return error ? { error } : {};
 }
 
+// An upload box's rules as they are copied: without its opening and deadline, or with those of
+// the box they go to.
+function copiedRules(row, to = null) {
+  const { opens = null, due = null } = to ? uploadRulesOf(to) : {};
+  return JSON.stringify({ ...uploadRulesOf(row), opens, due });
+}
+
 async function copyRowsTo(copy, target) {
   const [head, ...children] = copy.rows;
   const own = group => group.children.filter(row => COPY_CHILD_TYPES[head.type].includes(row.type));
@@ -5132,15 +5270,17 @@ async function copyRowsTo(copy, target) {
   }
 
   const match = groups.find(group => sameCopyHead(group.head, head));
+  const targetBoxes = match ? own(match).filter(isUpload) : [];
   if (match) {
-    const content = rows => JSON.stringify(rows.map(row => COPY_COLS.map(col => String(row[col] || '').trim())));
+    const content = rows => JSON.stringify(rows.map(row => ({ ...row, ...(isUpload(row) ? { h: '', j: copiedRules(row) } : {}) }))
+      .map(row => COPY_COLS.map(col => String(row[col] || '').trim())));
     const identical = content(own(match)) === content(children);
     const what = head.type === 'module' ? 'materials and fun facts' : 'description and files';
     const name = `“${head.c || (head.type === 'module' ? 'Untitled Module' : 'Untitled Assignment')}”`;
     const label = courseLabel(target, target.sheet_name);
     const message = (identical ? `${label} already has ${name}, with the same ${what}.` : `${label} already has ${head.type === 'module' ? 'a module' : 'an assignment'} named ${name}.`) +
       '\n\nReplace it with this copy?' + (identical ? '' : ` Its ${what} are replaced too.`) +
-      (head.type === 'project' ? ' Its groups stay.' : '');
+      (head.type === 'project' ? ' Its groups stay.' : '') + (targetBoxes.length ? ' Files students uploaded stay.' : '');
     const replace = await confirmDialog(message, {
       title: head.type === 'module' ? 'Module Already Exists' : 'Assignment Already Exists',
       okLabel: 'Replace', okIcon: 'fa-arrows-rotate', danger: true,
@@ -5150,14 +5290,25 @@ async function copyRowsTo(copy, target) {
 
   // Appended to the end of its tab's band, so its rows stay together.
   let index = copyBandEnd(data || [], head.type === 'module' ? 'modules' : 'projects');
-  const upserts = copy.rows.map(row => ({
-    ...copyCols(row), row_uid: newCourseRowUid(), sheet_name: target.sheet_name, is_archive: false, row_index: index += 10,
-  }));
+  // Of the target's upload boxes, one with a copied box's title takes its rules and keeps its
+  // dates and files; another one goes only if nobody uploaded to it.
+  const staying = new Set();
+  const upserts = copy.rows.map(row => {
+    const made = { ...copyCols(row), row_uid: newCourseRowUid(), sheet_name: target.sheet_name, is_archive: false, row_index: index += 10 };
+    if (!isUpload(row)) return made;
+    const same = targetBoxes.find(box => !staying.has(box) && copyText(box.c) === copyText(row.c));
+    if (same) staying.add(same);
+    return { ...made, ...(same ? { row_uid: same.row_uid, h: same.h } : { h: crypto.randomUUID() }), j: copiedRules(row, same) };
+  });
   const deletes = [];
   if (match) {
-    deletes.push(match.head.row_uid, ...own(match).map(row => row.row_uid));
+    const others = targetBoxes.filter(box => !staying.has(box));
+    const { data: counts } = others.length ? await sb.rpc('upload_counts', { p_sheet: target.sheet_name, p_archive: false }) : {};
+    const kept = others.filter(box => !counts || counts.boxes[box.h]?.files > 0);
+    kept.forEach(box => staying.add(box));
+    deletes.push(match.head.row_uid, ...own(match).filter(row => !staying.has(row)).map(row => row.row_uid));
     // Groups list the target's own students: they stay, moved to follow the new project.
-    upserts.push(...match.children.filter(row => row.type === 'project_group' || row.type === 'group_file')
+    upserts.push(...[...kept, ...match.children.filter(row => row.type === 'project_group' || row.type === 'group_file')]
       .map(row => ({ ...row, row_index: index += 10 })));
   }
   upserts.push(...placeCopy(copy, groups.map(group => group.head), match?.head, upserts[0]));
@@ -5309,16 +5460,17 @@ async function openNewCourseModal() {
   document.getElementById('modal-save').onclick = createCourse;
   document.getElementById('modal-foot').style.display = '';
   document.getElementById('modal-body').innerHTML = `
-    <form id="nc-form" class="nc-form" novalidate onsubmit="event.preventDefault();createCourse()">
+    <form id="nc-form" class="nc-form" novalidate onsubmit="event.preventDefault();createCourse()"
+      oninput="newCourseFilled(event.target)" onchange="newCourseFilled(event.target)">
       <section class="nc-section" aria-labelledby="nc-identity">
         <h4 class="nc-section-title" id="nc-identity">Course identity</h4>
         <div class="sg-grid">
           <div class="form-group"><label class="form-label" for="nc_code">Course code <span class="nc-required" aria-hidden="true">*</span></label>
-            <input type="text" id="nc_code" required maxlength="60" placeholder="e.g. CE 101" autocomplete="off" oninput="updateNewCourseKey()"></div>
-          <div class="form-group"><label class="form-label" for="nc_title">Title <span class="nc-required" aria-hidden="true">*</span></label>
-            <input type="text" id="nc_title" required maxlength="200" placeholder="e.g. Engineering Mechanics" autocomplete="off"></div>
+            <input type="text" id="nc_code" required maxlength="60" autocomplete="off" oninput="updateNewCourseKey()"></div>
+          <div class="form-group nc-wide"><label class="form-label" for="nc_title">Title <span class="nc-required" aria-hidden="true">*</span></label>
+            <input type="text" id="nc_title" required maxlength="200" autocomplete="off"></div>
           <div class="form-group"><label class="form-label" for="nc_year">Academic year <span class="nc-required" aria-hidden="true">*</span></label>
-            <input type="text" id="nc_year" required placeholder="e.g. 2026–2027" autocomplete="off" oninput="onYearInput(this);updateNewCourseDates()" onblur="normalizeYearField(this);updateNewCourseDates()"></div>
+            <input type="text" id="nc_year" required autocomplete="off" oninput="onYearInput(this);updateNewCourseDates()" onblur="normalizeYearField(this);updateNewCourseDates()"></div>
           <div class="form-group"><label class="form-label" for="nc_sem">Semester <span class="nc-required" aria-hidden="true">*</span></label>
             <select id="nc_sem" required onchange="updateNewCourseDates()">${['', 'Fall Semester', 'Spring Semester', 'Summer Semester'].map(v => option(v)).join('')}</select></div>
           <div class="form-group"><label class="form-label" for="nc_type">Type</label>
@@ -5342,12 +5494,12 @@ async function openNewCourseModal() {
           <div class="form-group"><label class="form-label" for="nc_holiday_startdate">Holiday start date</label>
             <input type="date" id="nc_holiday_startdate" data-date-key="holiday_startdate"></div>
         </div>
-        <p class="form-hint" id="nc-dates-hint" aria-live="polite">Choose the academic year and semester to use the dates of that term's other courses.</p>
+        <p class="form-hint" id="nc-dates-hint" aria-live="polite">The academic year and semester fill these in.</p>
       </section>
       <section class="nc-section" aria-labelledby="nc-lecturers-title">
         <h4 class="nc-section-title" id="nc-lecturers-title">Lecturers</h4>
         <div id="nc-lecturers" class="nc-lecturers"><div class="form-hint">Loading lecturers…</div></div>
-        <p class="form-hint">They see this course in their sidebar and on their teaching website, with their name on the course page. You can change this later in Settings.</p>
+        <p class="form-hint">You can change this later in Settings.</p>
       </section>
       <p id="nc-status" class="access-form-status is-error" role="alert"></p>
     </form>`;
@@ -5413,11 +5565,10 @@ function updateNewCourseDates() {
   box.hidden = !presets.length;
   markNewCourseDates();
   document.getElementById('nc-dates-hint').textContent = !termKey(year, semester)
-    ? 'Choose the academic year and semester to use the dates of that term\'s other courses.'
-    : !presets.length ? `No other ${termName(year, semester)} course has dates yet: this one's will be offered to the next.`
-      : _newCourseDatesTouched && filled ? 'Your dates are kept. Choose a set above to use it instead.'
-        : presets.length > 1 ? 'Filled in from the dates most courses of this term use. Choose another set if this course differs.'
-          : 'Filled in from the other courses of this term.';
+    ? 'The academic year and semester fill these in.'
+    : !presets.length ? `No other ${termName(year, semester)} course has dates yet.`
+      : _newCourseDatesTouched && filled ? 'Your own dates. Choose a set above to use it instead.'
+        : presets.length > 1 ? 'The dates most courses of this term use.' : 'The dates of this term\'s other courses.';
 }
 
 function updateNewCourseKey() {
@@ -5430,6 +5581,13 @@ function updateNewCourseKey() {
     (result.key === result.base ? `Course link: …/#${result.key}` : `Course link: …/#${result.key} (…/#${result.base} is another programme's)`);
 }
 
+// What createCourse marked as missing is unmarked as it is filled in.
+function newCourseFilled(field) {
+  if (field.getAttribute('aria-invalid') !== 'true' || !field.value.trim()) return;
+  field.setAttribute('aria-invalid', 'false');
+  if (!document.querySelector('#nc-form [aria-invalid="true"]')) document.getElementById('nc-status').textContent = '';
+}
+
 async function createCourse() {
   if (!requirePermission(isCourseAdmin())) return;
   const value = id => document.getElementById(id)?.value.trim() || '';
@@ -5440,7 +5598,7 @@ async function createCourse() {
     .filter(([, v]) => !v);
   document.querySelectorAll('#nc-form [required]').forEach(el => el.setAttribute('aria-invalid', String(!el.value.trim())));
   if (missing.length) {
-    status.textContent = `Add the ${missing.map(m => m[2]).join(', ')}.`;
+    status.textContent = `Add the ${new Intl.ListFormat('en-GB').format(missing.map(m => m[2]))}.`;
     document.getElementById(missing[0][0]).focus();
     return;
   }
@@ -5473,7 +5631,6 @@ async function createCourse() {
   const { error } = await sb.rpc('teaching_create_course', { p_rows: rows, p_lecturers: lecturers });
   btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-plus" style="margin-right:5px"></i>Create course';
   if (error) { status.textContent = 'Could not create the course. ' + error.message; return; }
-  document.getElementById('modal-save').onclick = modalSave;
   closeModal(); toast('Course created', 'ok');
   // Assignments changed: your course list, and the lecturers shown for the course.
   try { await refreshTeachingAccess(); } catch { }
@@ -5604,7 +5761,11 @@ async function deleteCourse(n, a) {
   const kept = window.Bin?.ready;
   if (!await confirmDialog(kept ? 'It can be restored from the sidebar\'s Deleted courses for 30 days, except the files students uploaded.' : 'This CANNOT be undone.',
     { title: kept ? `Delete "${n}" and all its data?` : `Permanently delete ALL data for "${n}"?`, okLabel: 'Delete Everything', danger: true })) return;
-  try { await examsReady(); } catch (error) { toast('Failed: ' + error.message, 'err'); return; } // its exams go too
+  try {
+    await examsReady(); // its exams go too
+    await uploadsReady();
+    await deleteUploads(n, a); // the files first: without the course, nothing lists them
+  } catch (error) { toast('Failed: ' + error.message, 'err'); return; }
   const { error } = await sb.rpc('teaching_delete_course', { p_name: n, p_archive: a });
   if (error) { toast('Failed: ' + error.message, 'err'); return; }
   await followExamDelete(n, a);
@@ -5731,51 +5892,34 @@ function ensureSortable(el, opts) {
 }
 
 function initDnD(sec) {
-  if (!canEditSection(sec.id)) return;
-  if (!sec || !window.Sortable) return;
+  if (!sec || !window.Sortable || !canEditSection(sec.id)) return;
   const body = document.getElementById('section-body');
   if (!body) return;
 
-  if (sec.hier) {
-    const modules = body.querySelectorAll(':scope > .module[data-uid]');
-    if (modules.length > 1) {
-      ensureSortable(body, { ...DND_OPTS, filter: '.section-topbar, .empty-content' });
+  if (sec.hier || sec.proj) {
+    ensureSortable(body, { ...DND_OPTS, draggable: '.item-block[data-uid]' });
+    // Files and fun facts are lists of their own: one can be dragged into another module's (or
+    // assignment's) list of its kind, never among the other kind. A group keeps its files.
+    for (const kind of ['files', 'facts']) {
+      body.querySelectorAll(`.block-${kind}`).forEach(list => ensureSortable(list, {
+        ...DND_OPTS, draggable: '.item-row', group: kind,
+        onStart: () => body.classList.add(`is-dragging-${kind}`), // the empty ones show where to drop
+        onEnd: () => { body.classList.remove(`is-dragging-${kind}`); showFolds(); markDirty(); },
+      }));
     }
-    // Materials and fun facts are separate lists, so neither can be dragged into the other.
-    body.querySelectorAll('.module-materials, .module-funfacts').forEach(listEl => {
-      ensureSortable(listEl, { ...DND_OPTS, filter: '.inline-edit-panel' });
-    });
-  } else if (sec.proj) {
-    const modules = body.querySelectorAll(':scope > .module[data-uid]');
-    if (modules.length > 1) {
-      ensureSortable(body, { ...DND_OPTS, filter: '.section-topbar, .empty-content' });
-    }
-    // A project's files among themselves, and each group's files.
-    body.querySelectorAll(':scope > .module > .module-content').forEach(contentEl => {
-      ensureSortable(contentEl, { ...DND_OPTS, draggable: '.material-card:not(.project-desc-card)' });
-    });
-    body.querySelectorAll('.pgb-files').forEach(listEl => ensureSortable(listEl, { ...DND_OPTS, filter: '.inline-edit-panel' }));
+    body.querySelectorAll('.pgb-files').forEach(list => ensureSortable(list, { ...DND_OPTS, draggable: '.item-row' }));
   } else if (sec.id === 'grading') {
-    // Categories by their header's handle; a multi category's entries within it, renumbered
-    // by their new place (exams follow them on Save, as when one is removed).
-    const table = document.getElementById('grade-table');
-    ensureSortable(table, { ...DND_OPTS, draggable: '.grading-cat', direction: 'vertical' });
-    table?.querySelectorAll('.grading-cat').forEach(group => {
-      if (!GRADING_CATEGORIES.find(c => c.id === group.dataset.cat)?.multi) return;
-      ensureSortable(group, {
-        ...DND_OPTS, draggable: '.grading-row', direction: 'vertical',
-        onEnd: () => { relabelGradingCategory(group.dataset.cat); markDirty(); },
-      });
+    let before = [];
+    ensureSortable(document.querySelector('#grade-table > tbody'), {
+      ...DND_OPTS, draggable: '.grading-row', direction: 'vertical',
+      onStart: () => { before = gradingRows().filter(tr => !tr.matches('.sortable-fallback')); },
+      onEnd: ({ item }) => { settleGradingRows(item, before); markDirty(); },
     });
   } else {
-    // The Links tab's timetables drag by their handle, into the course page's order.
+    // The Links tab's timetables, in the course page's order; its link buttons, and the
+    // announcements.
     ensureSortable(document.getElementById('timetables-list'), { ...DND_OPTS, draggable: '.timetable-card' });
-    // On the Links tab the cards sit inside #links-cards-body.
-    const container = document.getElementById('links-cards-body') || body;
-    const cards = container.querySelectorAll(':scope > .material-card[data-uid]');
-    if (cards.length > 1) {
-      ensureSortable(container, { ...DND_OPTS, filter: '.section-topbar, .empty-content, .inline-edit-panel' });
-    }
+    ensureSortable(flatListEl(), { ...DND_OPTS, draggable: '[data-uid]' });
   }
 }
 
@@ -5793,10 +5937,12 @@ document.getElementById('modal-overlay')._close = closeModal;
 
 // Styled stand-in for window.confirm(). Resolves true/false; used with await.
 let _confirmResolve = null;
+let _confirmFrom = null; // what had the keyboard when it opened; Cancel gives it back
 function _resolveConfirm(val) {
   document.getElementById('confirm-overlay').classList.remove('open');
+  if (val === false && _confirmFrom?.isConnected) _confirmFrom.focus({ preventScroll: true });
   const resolve = _confirmResolve;
-  _confirmResolve = null;
+  _confirmResolve = _confirmFrom = null;
   if (resolve) resolve(val);
 }
 // Resolves true (OK), false (Cancel / backdrop), or 'alt' (the optional middle button,
@@ -5816,9 +5962,17 @@ function confirmDialog(message, opts = {}) {
     altBtn.style.display = 'none';
   }
   if (_confirmResolve) _resolveConfirm(false);
-  document.getElementById('confirm-overlay').classList.add('open');
+  const overlay = document.getElementById('confirm-overlay'), box = overlay.querySelector('.modal');
+  overlay.classList.add('open');
+  // The keyboard moves here from the page behind: to its button, or for something that can't be
+  // undone to the box itself, so an Enter too many never confirms it.
+  _confirmFrom = document.activeElement;
+  Object.assign(box, { tabIndex: -1 }).style.outline = 'none';
+  (danger ? box : okBtn).focus({ preventScroll: true });
   return new Promise(resolve => { _confirmResolve = resolve; });
 }
+// Enter held down on what opened it doesn't run on to its button.
+document.getElementById('confirm-ok-btn').addEventListener('keydown', e => { if (e.repeat) e.preventDefault(); });
 
 // ── Keyboard shortcuts ──
 // Escape dismisses whatever is topmost (a dialog, which js/dialogs.js closes → inline
@@ -5826,8 +5980,9 @@ function confirmDialog(message, opts = {}) {
 // browser's Save Page.
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
-    if (Dialogs.top()) return;
-    if (_inlineEditUid) { requestCloseInlineEdit(); return; }
+    if (Dialogs.top() || e.defaultPrevented) return;
+    // Taken here, or the question it may open would be closed by this same key.
+    if (_inlineEditUid) { e.preventDefault(); requestCloseInlineEdit(); return; }
     const sidebar = document.getElementById('sidebar');
     if (sidebar && sidebar.classList.contains('mobile-open')) toggleSidebar();
     return;
@@ -5852,8 +6007,8 @@ document.addEventListener('keydown', e => {
       document.getElementById('modal-overlay').classList.contains('open')) return;
     if (document.getElementById('access-settings')) { saveAccessAccount(); return; }
     if (!S.course) return;
-    const saveBtn = document.getElementById('section-save-btn');
-    if (saveBtn && saveBtn.disabled) return; // a save is already running
+    refreshSaveState(true); // what was typed a moment ago counts
+    if (document.getElementById('section-save-btn')?.disabled) return; // nothing to save, or a save is running
     saveCurrentSection();
   }
 });

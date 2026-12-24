@@ -2461,8 +2461,7 @@ button.qi-file {
     font-size: 0.85em;
 }
 
-.grade-locked select:disabled {
-    opacity: 1;
+.grade-locked .gt-done :is(label, input) {
     cursor: not-allowed;
 }
 
@@ -10123,4 +10122,369 @@ html:not([data-bin]) [data-bin-item] {
     .bin-row {
         transition: none;
     }
+}
+
+
+/* ── Student uploads: the upload boxes of the Modules and Assignments tabs, with their rules
+   (js/course-editor.js), and the files handed in to one (js/course-uploads.js) ── */
+/* Offered once the database part is there (js/course-uploads.js sets data-uploads). */
+html:not([data-uploads]) .needs-uploads {
+    display: none;
+}
+
+/* A box's row: what it takes under its title, side by side, and Uploads with how many of the
+   class did. */
+.upload-card .item-title {
+    flex-basis: 100%;
+}
+
+.upload-card .item-sub {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    gap: 1px 16px;
+}
+
+.upload-nobody {
+    color: var(--exam-warning-text);
+}
+
+.item-tools > .upload-open {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 34px;
+    margin-right: 6px;
+    padding: 0 15px;
+    border: 1px solid transparent;
+    border-radius: 17px;
+    background: color-mix(in srgb, var(--primary-color) 10%, transparent);
+    box-shadow: none;
+    color: var(--primary-text);
+    font-size: 0.85em;
+    font-weight: 500;
+}
+
+.item-tools > .upload-open:hover {
+    background: color-mix(in srgb, var(--primary-color) 20%, transparent);
+    box-shadow: none;
+    filter: none;
+}
+
+html[data-theme="dark"] .item-tools > .upload-open {
+    background: rgba(255, 255, 255, 0.09);
+    color: var(--dark-text);
+}
+
+@media (prefers-color-scheme: dark) {
+    html:not([data-theme="light"]) .item-tools > .upload-open {
+        background: rgba(255, 255, 255, 0.09);
+        color: var(--dark-text);
+    }
+}
+
+.upload-count {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.upload-count:empty {
+    display: none;
+}
+
+.uploads-left {
+    flex-wrap: wrap;
+    align-items: center;
+    margin: 0 0 14px;
+}
+
+.uploads-left > span {
+    flex: 1 1 240px;
+}
+
+.uploads-left .btn-sm {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+}
+
+/* ── A box's rules, in its form (the grid: css/editor.css .iep-grid) ── */
+.uf-pick,
+.uf-parts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+}
+
+.uf-pick > input[type="text"] {
+    flex: 1 1 220px;
+    width: auto;
+    min-width: 0;
+}
+
+.uf-parts > .form-hint {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.uf-chips {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+button.uf-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 11px;
+    border: 1px solid var(--exam-border);
+    border-radius: 999px;
+    background: var(--exam-card);
+    box-shadow: none;
+    color: inherit;
+    font-size: 0.8em;
+    font-weight: 500;
+}
+
+button.uf-chip > :is(i, svg) {
+    font-size: 0.8em;
+    opacity: 0.6;
+}
+
+button.uf-chip:hover:not(:disabled) {
+    border-color: var(--primary-color);
+    box-shadow: none;
+    filter: none;
+}
+
+button.uf-chip[aria-pressed="true"] {
+    border-color: var(--primary-color);
+    background: var(--primary-color);
+    color: #fff;
+}
+
+.iep-grid > .uf-warning {
+    grid-column: 1 / -1;
+    margin: -6px 0 0;
+    color: var(--exam-warning-text);
+}
+
+@media (max-width: 768px) {
+    /* The count alone beside the icon. */
+    .item-tools > .upload-open {
+        gap: 6px;
+        margin-right: 2px;
+        padding: 0 11px;
+    }
+
+    .item-tools > .upload-open > span {
+        display: none;
+    }
+}
+
+@media (max-width: 560px) {
+    /* On a phone the facts take the row's width, and Uploads goes under them with its name. */
+    .upload-card {
+        flex-wrap: wrap;
+    }
+
+    .upload-card > .item-main {
+        flex: 1 1 calc(100% - 160px);
+    }
+
+    .upload-card > .item-tools {
+        display: contents;
+    }
+
+    .upload-card > .item-tools > .upload-open {
+        order: 1;
+        gap: 8px;
+        margin: 2px 0 4px 63px;
+        padding: 0 15px;
+    }
+
+    .upload-card > .item-tools > .row-edit-btn {
+        margin-right: -6px;
+    }
+
+    .upload-card > .item-tools > .upload-open > span {
+        display: inline;
+    }
+}
+
+/* ── The files handed in: a wide list. Where there is room, only its rows scroll: the search,
+   the filters and the table's head stay in view ── */
+#uploads .modal-wide {
+    max-width: 1180px;
+    min-height: min(var(--up-height, 0px), 92vh);
+}
+
+@media (min-width: 721px) and (min-height: 560px) {
+    #uploads .modal-body {
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+    }
+
+    #uploads .modal-body > * {
+        flex-shrink: 0;
+    }
+
+    #uploads .modal-body > .roster-wrap {
+        flex: 0 1 auto;
+        min-height: 0;
+        overflow: auto;
+    }
+
+    .up-table thead th {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        box-shadow: inset 0 -1px 0 var(--exam-border-soft);
+    }
+
+    .roster-table.up-table thead th:last-child {
+        z-index: 4;
+        box-shadow: inset 0 -1px 0 var(--exam-border-soft), -10px 0 10px -10px rgba(16, 24, 40, 0.18);
+    }
+}
+
+.up-table td {
+    height: 52px;
+}
+
+.up-table td:nth-child(4) {
+    min-width: 200px;
+    max-width: 330px;
+    white-space: normal;
+}
+
+.up-table td small {
+    font-size: 0.92em;
+}
+
+.up-table .sub-checks {
+    max-width: 230px;
+}
+
+.up-file {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+}
+
+.up-name,
+button.up-name {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 8px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    color: var(--exam-heading);
+    font: inherit;
+    font-weight: 500;
+    line-height: 1.35;
+    text-align: left;
+}
+
+.up-name > span {
+    overflow-wrap: anywhere;
+}
+
+.up-name > :is(i, svg) {
+    flex-shrink: 0;
+    width: 14px;
+    opacity: 0.75;
+}
+
+button.up-name:hover:not(:disabled) {
+    box-shadow: none;
+    filter: none;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.up-name.is-gone {
+    color: var(--exam-muted);
+    font-weight: 400;
+    text-decoration: line-through;
+}
+
+.up-sub {
+    padding-left: 22px;
+    color: var(--exam-muted);
+    font-size: 0.82em;
+    overflow-wrap: anywhere;
+}
+
+.up-table .up-size {
+    font-variant-numeric: tabular-nums;
+}
+
+.up-table .is-missing :is(.sub-name, .roster-n) {
+    color: var(--exam-muted);
+}
+
+.up-storage {
+    align-self: center;
+    color: var(--exam-muted);
+    font-size: 0.84em;
+}
+
+.up-storage.is-full {
+    color: var(--exam-warning-text);
+    font-weight: 600;
+}
+
+#uploads .modal-foot .row-menu {
+    align-self: center;
+}
+
+/* On the coloured button, its own white (main.css colours the arrow). */
+#up-all > :is(i, svg) {
+    color: inherit !important;
+}
+
+/* On a phone the arrow alone, so more of the row shows beside it. */
+@media (max-width: 720px) {
+    .up-table button.row-act {
+        min-width: 0;
+        padding: 0 12px;
+    }
+
+    .up-table button.row-act > span {
+        display: none;
+    }
+}
+
+/* Everything recorded with a file: the file beside the network and the device, their names
+   lined up. */
+.formatted-content .up-info dl {
+    grid-template-columns: minmax(130px, 180px) minmax(0, 1fr);
+}
+
+.up-info dd {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+@media (min-width: 900px) {
+    .up-info {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0 36px;
+    }
+}
+
+.up-contents {
+    margin: 0;
+    padding-left: 20px;
+    font-size: 0.9em;
+    overflow-wrap: anywhere;
 }

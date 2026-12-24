@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+
+<head>
+  <meta charset="UTF-8">
+  <!-- As on /exam/: GitHub Pages redirects /upload to /upload/, some dev servers don't. Keeps the
+       box (?b=…) and what Google adds to the address. -->
+  <script>
+    (function () {
+      const p = location.pathname;
+      if (!p.endsWith('/') && !p.split('/').pop().includes('.')) {
+        location.replace(p + '/' + location.search + location.hash);
+      }
+    })();
+  </script>
+  <meta name="theme-color" content="#f4f4f4">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!-- Opened from a course's own card; nothing here to find by searching. -->
+  <meta name="robots" content="noindex">
+  <title>Upload | Syllabase</title>
+  <!-- Match the saved or system theme before external styles and sign-in load. -->
+  <style id="teaching-startup-theme">
+    html {
+      color-scheme: light;
+      background: #f4f4f4;
+      color: #333;
+    }
+
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      background: #000;
+      color: #e0e0e0;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      html:not([data-theme="light"]) {
+        color-scheme: dark;
+        background: #000;
+        color: #e0e0e0;
+      }
+    }
+
+    body {
+      margin: 0;
+      background: inherit;
+    }
+  </style>
+  <script>
+    (function () {
+      let theme = 'auto';
+      try { theme = localStorage.getItem('theme-preference') || 'auto'; } catch { }
+      if (theme === 'dark' || theme === 'light') document.documentElement.dataset.theme = theme;
+      const dark = theme === 'dark' || (theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+      document.querySelector('meta[name="theme-color"]').content = dark ? '#000000' : '#f4f4f4';
+    })();
+  </script>
+  <link rel="icon" type="image/png" href="/favicon/favicon-96x96.png" sizes="96x96" />
+  <link rel="icon" type="image/svg+xml" href="/favicon/favicon.svg" />
+  <link rel="shortcut icon" href="/favicon/favicon.ico" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/favicon/apple-touch-icon.png" />
+  <link href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+  <link rel="stylesheet" href="../css/main.css">
+  <!-- The panels' shared chrome: top bar, cards, buttons, dialogs, footer. -->
+  <link rel="stylesheet" href="../css/editor.css">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+
+<body>
+
+  <!-- #admin-app is the site's app-shell hook (room for the top bar). -->
+  <div id="admin-app" class="sidebar-desktop-hidden">
+    <div class="top-bar">
+      <a class="top-bar-title" href="/">Syllabase</a>
+      <span class="top-bar-user" id="top-user"></span>
+      <button class="btn-ghost btn-sm" id="signout-btn" type="button" hidden><i class="fa-solid fa-right-from-bracket"
+          aria-hidden="true"></i><span class="signout-text">Sign out</span></button>
+    </div>
+
+    <!-- js/scripts.js fills both: the box (course, title, deadline, instructions), then the card
+         with the student's files, or why there are none. Grey shapes until then. -->
+    <main class="main-area">
+      <div class="up-page" id="up-page" aria-busy="true">
+        <header class="up-head" id="up-head">
+          <div class="skeleton up-skel-kicker"></div>
+          <div class="skeleton up-skel-title"></div>
+          <div class="skeleton up-skel-fact"></div>
+        </header>
+        <section class="settings-group up-card" id="up-card">
+          <div class="settings-head"><div class="skeleton up-skel-label"></div></div>
+          <div class="settings-body"><div class="up-skel-drop"></div></div>
+        </section>
+      </div>
+      <!-- One for every "Choose file": outside what is drawn again while it is open. -->
+      <input type="file" id="up-input" hidden tabindex="-1" aria-hidden="true">
+    </main>
+  </div>
+
+  <footer class="footer">
+    <div class="social-links">
+      <button id="theme-toggle" class="theme-toggle" aria-label="Theme: Auto" title="Theme: Auto">
+        <i id="theme-toggle-icon" class="fa-solid fa-adjust" aria-hidden="true"></i>
+      </button>
+    </div>
+    <p style="font-size:0.8em; text-transform: uppercase; letter-spacing: 2px; font-weight: 700;">
+      <i class="fa-regular fa-copyright"></i> <span id="footer-start-year">2023</span>–<span id="currentYear"></span>
+      <span id="footer-owner"></span>. All Rights Reserved.
+    </p>
+  </footer>
+
+  <!-- Its Cancel is its answer, so it has no ×. -->
+  <div class="modal-overlay" id="confirm-overlay">
+    <div class="modal confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-body">
+      <div class="modal-head">
+        <h3 id="confirm-title">Please Confirm</h3>
+      </div>
+      <div class="modal-body" id="confirm-body"></div>
+      <div class="modal-foot">
+        <button class="btn-secondary btn-sm" type="button" onclick="_resolveConfirm(false)"><i
+            class="fa-solid fa-xmark" style="margin-right:5px"></i>Cancel</button>
+        <button class="btn-sm" id="confirm-ok-btn" type="button" onclick="_resolveConfirm(true)"><i
+            class="fa-solid fa-check" style="margin-right:5px"></i>Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+  <script src="../js/config.js"></script>
+  <script src="../js/dialogs.js"></script>
+  <script src="../js/notify.js"></script>
+  <script src="../js/session-guard.js"></script>
+  <!-- Theme button, footer, course colours, confirm dialog: the exam page's. -->
+  <script src="../exam/js/common.js"></script>
+  <!-- What is recorded with a file: its own details, and the computer or phone. -->
+  <script src="js/file-details.js"></script>
+  <script src="js/scripts.js"></script>
+  <script src="https://bredliplaku.com/js/holidays.js" async></script>
+</body>
+
+</html>

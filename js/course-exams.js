@@ -480,14 +480,14 @@
   // Locks the Weights tab's Done (and Remove) for entries whose exam grades are visible.
   function applyGradingLocks(links) {
     for (const link of links.filter(l => l.results_published)) {
-      const select = document.querySelector(`#grade-table select[data-donekey="${CSS.escape(link.grading_key)}"]`);
-      if (!select) continue;
+      const box = document.querySelector(`#grade-table [data-donekey="${CSS.escape(link.grading_key)}"]`);
+      if (!box) continue;
       const exam = link.label || typeLabel(link.type);
       const why = `Grades of ${exam} are released to students. To change this, set that exam's Assessment to Custom.`;
-      select.value = 'Done';
-      select.disabled = true;
-      select.title = why;
-      const row = select.closest('tr');
+      box.checked = true;
+      box.disabled = true;
+      box.parentElement.title = why;
+      const row = box.closest('tr');
       row.classList.add('grade-locked');
       const remove = row.querySelector('.gt-del button');
       if (remove) { remove.disabled = true; remove.title = why; }
@@ -6375,6 +6375,30 @@ Figures:
     return IP_LOOKUPS.get(ip);
   }
 
+  // Provider and place in the table cells marked [data-ip], looked up as they show.
+  function fillPlaces(box) {
+    box.querySelectorAll('.exam-net-place[data-ip]').forEach(async cell => {
+      if (!cell.dataset.ip) return;
+      const d = await lookUpIp(cell.dataset.ip);
+      cell.classList.remove('exam-muted');
+      cell.textContent = d ? [d.connection?.org || d.connection?.isp, [d.city, d.country].filter(Boolean).join(', ')].filter(Boolean).join(', ') : 'Could not look up';
+    });
+  }
+
+  // What a browser said about itself and its computer, as [name, value] pairs.
+  function deviceFacts(f, deviceId = '') {
+    const tz = f.timezone || (f.timezoneOffset != null ? `UTC${f.timezoneOffset > 0 ? '−' : '+'}${Math.abs(f.timezoneOffset) / 60}` : '');
+    // The browser names its system twice: the second only where the two disagree.
+    const agent = describeAgent(f.ua), plain = s => String(s || '').toLowerCase().replace(/[^a-z]/g, '');
+    return [
+      ['Browser and system', [agent, f.uaPlatform && !plain(agent).includes(plain(f.uaPlatform)) && `reports ${f.uaPlatform}`].filter(Boolean).join(', ')],
+      ['Screen', f.screenRes && f.screenRes.split('x').slice(0, 2).join(' × ')], ['Window', f.windowInnerSize && f.windowInnerSize.replace('x', ' × ')],
+      ['Time zone', tz], ['Language', f.lang], ['Graphics', f.webglRenderer], ['Connection', f.connection],
+      ['Processor cores', f.cores], ['Device id', String(deviceId || '').slice(0, 8)],
+    ].filter(([, v]) => v != null && v !== '' && v !== 'N/A');
+  }
+  const factsHtml = facts => `<dl>${facts.map(([k, v]) => `<dt>${x(k)}</dt><dd>${x(String(v))}</dd>`).join('')}</dl>`;
+
   // Where a submission was made from: each network and device, with the provider and place
   // looked up as this opens, and what the browser said about itself.
   function showNetwork(exam, sub) {
@@ -6395,28 +6419,17 @@ Figures:
         <td>${x(describeAgent(n.agent))}</td>
         <td data-v="${x(String(Date.parse(n.first) || ''))}">${n.first ? `${x(formatTime(n.first))} to ${x(formatTime(n.last))}` : ''}</td>
         <td data-v="${Number(n.calls) || 1}">${x(String(n.calls || 1))}</td></tr>`).join('');
-    const tz = f.timezone || (f.timezoneOffset != null ? `UTC${f.timezoneOffset > 0 ? '−' : '+'}${Math.abs(f.timezoneOffset) / 60}` : '');
-    const facts = [
-      ['Browser and system', [describeAgent(f.ua), f.uaPlatform && `reports ${f.uaPlatform}`].filter(Boolean).join(', ')],
-      ['Screen', f.screenRes && f.screenRes.split('x').slice(0, 2).join(' × ')], ['Window', f.windowInnerSize && f.windowInnerSize.replace('x', ' × ')],
-      ['Time zone', tz], ['Language', f.lang], ['Graphics', f.webglRenderer], ['Connection', f.connection],
-      ['Processor cores', f.cores], ['Device id', (devices[0] || '').slice(0, 8)],
-    ].filter(([, v]) => v != null && v !== '' && v !== 'N/A');
+    const facts = deviceFacts(f, devices[0]);
     showInfo(`Network and device: ${sub.student_name || sub.exam_code}`, `
       <p>${x(summary)}</p>
       <div class="data-table-container exam-net-table"><table class="data-table">
         ${ownHeadsHtml(['Network (IP address)', 'Provider and place', { label: 'Browser', filter: true }, 'Used', 'Check-ins'], net.length)}
         <tbody>${rows || '<tr><td colspan="5" class="table-message">Not recorded: submitted before networks were recorded.</td></tr>'}</tbody></table></div>
       ${sharing.length ? `<p class="exam-edit-warning"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><span>The same browser also took this exam for: ${x(sharing.join(', '))}. That is one computer, unless it was shared in turns.</span></p>` : ''}
-      ${facts.length ? `<h4 class="exam-net-head">Device</h4><dl>${facts.map(([k, v]) => `<dt>${x(k)}</dt><dd>${x(String(v))}</dd>`).join('')}</dl>` : ''}
+      ${facts.length ? `<h4 class="exam-net-head">Device</h4>${factsHtml(facts)}` : ''}
       <p class="form-hint exam-net-note">Provider and place are approximate, from the IP address.</p>
       ${Object.keys(f).length ? `<details class="exam-net-raw"><summary>Everything the browser reported</summary>${jsonListHtml(f)}</details>` : ''}`);
-    document.querySelectorAll('#exam-info-body .exam-net-place[data-ip]').forEach(async cell => {
-      if (!cell.dataset.ip) return;
-      const d = await lookUpIp(cell.dataset.ip);
-      cell.classList.remove('exam-muted');
-      cell.textContent = d ? [d.connection?.org || d.connection?.isp, [d.city, d.country].filter(Boolean).join(', ')].filter(Boolean).join(', ') : 'Could not look up';
-    });
+    fillPlaces(document.getElementById('exam-info-body'));
   }
 
   // For grading and the PDFs: the networks in a line.
@@ -11980,6 +11993,11 @@ Figures:
   const examLeaveGrading = () => (onGradingPage() ? confirmLeaveGrading() : Promise.resolve(true));
   const examGradingBack = () => leaveGradingPage();
 
+  // For js/course-uploads.js, whose lists and dialogs look and work as the ones here.
+  const ExamTools = { overlay, showInfo, jsonListHtml, deviceFacts, factsHtml, fillPlaces, describeAgent, sortRows, nextSort, sortHeadHtml, ariaSort,
+    searchFinds, foldText, headFilters, FILTERED, filterHeadHtml, noMatchHtml, ownHeadsHtml, subFlagHtml, groupLabel, groupStyle, byGroupName, countOf,
+    copyEmails, saveBlob, fileSafe, titleCase, formatWhen, formatShortWhen, formatSeconds, formatBytes };
+
   Object.assign(window, { loadExamsSection, saveExamsSection, loadStudentsSection, saveStudentsSection, followExamMove, followExamDelete,
-    examGradingLinks, applyGradingLocks, followGradingKeys, examDraftOpen, examLeaveGrading, examGradingBack });
+    examGradingLinks, applyGradingLocks, followGradingKeys, examDraftOpen, examLeaveGrading, examGradingBack, ExamTools });
 })();

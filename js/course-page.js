@@ -875,7 +875,7 @@ function applyColorTheme(metadata) {
     }
 
     const decorationContainer = document.getElementById('header-decoration');
-    const newIconClass = metadata.header_decoration?.toLowerCase() || 'fa-square';
+    const newIconClass = metadata.header_decoration?.toLowerCase() || 'fa-graduation-cap';
     if (decorationContainer.dataset.currentIcon === newIconClass) return;
     decorationContainer.dataset.currentIcon = newIconClass;
     decorationContainer.innerHTML = `<i class="fa-solid ${courseHtmlText(newIconClass)}"></i>`;
@@ -2048,14 +2048,34 @@ function revalidateCourseInBackground(sheetName, cacheKeyString) {
     }).catch(() => { /* silent fail — stale data is still displayed */ });
 }
 
+// A project group's people, the leader first: d is the leader, e to h hold a member each and i
+// the rest, with commas between; in old courses j holds one more. The leader may be written
+// among the members too, and "N/A" is nobody.
+function groupPeople(row) {
+    const names = [...row.slice(3, 8), ...String(row[8] || '').split(','), row[9]]
+        .map(name => String(name || '').trim()).map(name => name.toUpperCase() === 'N/A' ? '' : name);
+    let leader = names.shift();
+    const key = name => name.replace(/\s+R(\s+EX)?$/i, '').toLowerCase(); // without EIS's status
+    const members = names.filter(name => {
+        if (!name || !leader || key(name) !== key(leader)) return name;
+        if (name.length > leader.length) leader = name; // keeps the status
+        return false;
+    });
+    return { leader, students: leader ? [leader, ...members] : members };
+}
+
 function processCourseData(rows) {
     const data = { metadata: {}, modules: [], actionButtons: [], announcements: [] };
     let currentModule = null;
 
-    // A PigeonFiles submission is a material or project file marked 'pigeon' in column i.
+    // A PigeonFiles submission is a material or project file marked 'pigeon' in column i; an
+    // upload box one marked 'upload', with its id in h and its rules in j (JSON).
     const getMaterialObject = (r) => r[8] === 'pigeon' ? {
         kind: 'pigeon', icon: r[1] || 'fa-solid fa-dove', title: r[2], description: r[3],
         link: r[4], fileName: r[5], maxSize: r[6], deadline: r[7], fileTypes: r[9]
+    } : r[8] === 'upload' ? {
+        kind: 'upload', icon: r[1] || 'fa-solid fa-file-arrow-up', title: r[2], description: r[3],
+        box: String(r[7] || '').trim(), rules: uploadRules(r[9])
     } : {
         icon: r[1], title: r[2], description: r[3],
         viewLink: r[4], downloadLink: r[5], customButtons: customButtonsOf(r[6]),
@@ -2136,9 +2156,7 @@ function processCourseData(rows) {
         } else if (type === 'project_file' && currentModule && currentModule.type === 'project') {
             currentModule.materials.push(getMaterialObject(row));
         } else if (type === 'project_group' && currentModule && currentModule.type === 'project') {
-            const group = { topic: row[1], description: row[2], students: [], files: [] };
-            for (let i = 3; i < row.length; i++) { if (row[i]) group.students.push(row[i]); }
-            if (group.students.length > 0) currentModule.groups.push(group);
+            currentModule.groups.push({ topic: row[1], description: row[2], ...groupPeople(row), files: [] });
         } else if (type === 'group_file' && currentModule?.type === 'project' && currentModule.groups.length > 0) {
             currentModule.groups[currentModule.groups.length - 1].files.push(getMaterialObject(row));
         } else if (type === 'funfact' && currentModule) {
@@ -2146,6 +2164,8 @@ function processCourseData(rows) {
         }
     });
 
+    // A group shows once it has a member.
+    data.modules.forEach(module => { if (module.groups) module.groups = module.groups.filter(group => group.students.length); });
     data.announcements.reverse(); // Show newest announcements first (opposite of backend)
 
     // Modules and projects share one Order number (col b); highest first, as in the admin.
@@ -2235,6 +2255,32 @@ const FILE_EXTENSIONS = new Set(('pdf doc docx ppt pptx pps ppsx xls xlsx xlsm c
     'flac zip rar 7z tar gz py ipynb java js ts html css c h cpp cs m mlx mat r rmd sql json xml yaml yml sh ino dwg ' +
     'dxf rvt rfa skp stl obj step stp iges igs sdb edb shp kml kmz geojson').split(' '));
 
+// "Due tomorrow", "5 days left" or "Closed", and how the card shows it.
+function timeLeft(due) {
+    if (due.getTime() <= Date.now()) return { when: 'Closed', state: ' is-closed' };
+    const day = d => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const days = Math.round((day(due) - day(new Date())) / 86400000);
+    return { when: days === 0 ? 'Due today' : days === 1 ? 'Due tomorrow' : `${days} days left`, state: days <= 1 ? ' is-soon' : '' };
+}
+const cardDate = date => date.toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+// Where students hand in: the title and its button on top, then the facts ([icon, label, html]).
+function submissionCardHtml({ className, icon, title, description, button, facts }) {
+    return `
+            <div class="material-card ${className}">
+                <div class="material-card-header">
+                    <i class="${courseHtmlText(icon)} material-icon"></i>
+                    <div class="material-info">
+                        <div class="material-title">${courseHtmlText(title || 'Submission')}</div>
+                        <div class="material-description">${description}</div>
+                    </div>
+                </div>
+                <div class="material-card-actions">${button}</div>
+                ${facts.length ? `<dl class="pigeon-facts">${facts.map(([icon, label, value]) =>
+                    `<div><dt><i class="${icon}" aria-hidden="true"></i>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>` : ''}
+            </div>`;
+}
+
 // A PigeonFiles submission: Submit opens the lecturer's upload page; below it, the file
 // name format, the accepted types, the size limit (a bare number is MB) and the deadline
 // with the time left. A list of extensions ("pdf, .docx") reads "PDF, DOCX"; other text,
@@ -2245,38 +2291,58 @@ function pigeonCardHtml(m) {
     const fileTypes = extensions.every(t => /^\.[a-z0-9]{1,5}$/i.test(t) || FILE_EXTENSIONS.has(t.toLowerCase()))
         ? extensions.map(t => t.replace(/^\./, '').toUpperCase()).join(', ') : typeList;
     const due = parseCourseDateTime(m.deadline);
-    let when = '', state = '';
-    if (due) {
-        const day = d => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-        const days = Math.round((day(due) - day(new Date())) / 86400000);
-        if (due.getTime() <= Date.now()) { when = 'Closed'; state = ' is-closed'; }
-        else {
-            when = days === 0 ? 'Due today' : days === 1 ? 'Due tomorrow' : `${days} days left`;
-            if (days <= 1) state = ' is-soon';
-        }
-    }
+    const { when, state } = due ? timeLeft(due) : { when: '', state: '' };
     const size = String(m.maxSize || '').trim();
     const facts = [];
     if (m.fileName) facts.push(['fa-regular fa-file', 'File name', `<code>${courseHtmlText(m.fileName)}</code>`]);
     if (fileTypes) facts.push(['fa-solid fa-filter', 'File types', courseHtmlText(fileTypes)]);
     if (size) facts.push(['fa-solid fa-weight-hanging', 'Max size', courseHtmlText(/^\d+(\.\d+)?$/.test(size) ? `${size} MB` : size)]);
-    if (m.deadline) facts.push(['fa-regular fa-clock', 'Deadline', courseHtmlText(due ? due.toLocaleString('en-GB',
-        { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : m.deadline) +
+    if (m.deadline) facts.push(['fa-regular fa-clock', 'Deadline', courseHtmlText(due ? cardDate(due) : m.deadline) +
         (when ? ` <span class="pigeon-when">${when}</span>` : '')]);
-    return `
-            <div class="material-card pigeon-card${state}">
-                <div class="material-card-header">
-                    <i class="${courseHtmlText(m.icon)} material-icon"></i>
-                    <div class="material-info">
-                        <div class="material-title">${courseHtmlText(m.title || 'Submission')}</div>
-                        <div class="material-description">${courseRichHtml(m.description)}</div>
-                    </div>
-                </div>
-                <div class="material-card-actions">${courseActionButton(m.link, 'submit')}</div>
-                ${facts.length ? `<dl class="pigeon-facts">${facts.map(([icon, label, value]) =>
-                    `<div><dt><i class="${icon}" aria-hidden="true"></i>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>` : ''}
-            </div>`;
+    return submissionCardHtml({ className: `pigeon-card${state}`, icon: m.icon, title: m.title, description: courseRichHtml(m.description),
+        button: courseActionButton(m.link, 'submit'), facts });
 }
+
+// An upload box's rules, a default for each one missing (supabase/uploads/student-uploads.sql,
+// upload_private.rules).
+function uploadRules(json) {
+    let r = null;
+    try { r = JSON.parse(json || '{}'); } catch { }
+    r = r && typeof r === 'object' ? r : {};
+    const date = value => { const d = new Date(value || NaN); return isNaN(d) ? null : d; };
+    return { types: Array.isArray(r.types) ? r.types.map(String) : [], maxMb: Number(r.max_mb) || 10, files: Number(r.files) || 1,
+        nameFormat: r.name_mode === 'match' ? String(r.name || '') : '', opens: date(r.opens), due: date(r.due), late: r.late === true };
+}
+
+// Plain text: its lines kept, its web addresses links.
+function coursePlainHtml(value) {
+    return String(value || '').trim().split(/(https?:\/\/[^\s<>"']*[^\s<>"'.,;:!?)\]])/).map((part, i) => i % 2
+        ? `<a href="${courseHtmlText(part)}" target="_blank" rel="noopener noreferrer">${courseHtmlText(part)}</a>`
+        : courseHtmlText(part).replace(/\r?\n/g, '<br>')).join('');
+}
+
+// An upload box: Submit opens its page (/upload/), where a student on the class list signs in and
+// uploads; before it opens and after it closes, View shows them what they uploaded.
+const UPLOAD_NAME_WORDS = { id: 'ID', name: 'Name', surname: 'Surname', group: 'Group', course: 'Course', date: 'Date', number: '1', own: 'Text' };
+function uploadCardHtml(m) {
+    const { types, maxMb, files, nameFormat, opens, due, late } = m.rules;
+    const early = opens > new Date();
+    let { when, state } = due ? timeLeft(due) : { when: '', state: '' };
+    if (state === ' is-closed' && late) { when = 'Late files taken'; state = ' is-soon'; }
+    if (early) { when = ''; state = ''; }
+    const taking = !early && state !== ' is-closed', facts = [];
+    if (nameFormat) facts.push(['fa-regular fa-file', 'File name', `<code>${courseHtmlText(nameFormat.replace(/\{(\w+)\}/g, (all, part) =>
+        part.toLowerCase() === 'title' ? (m.title || 'Submission').replace(/\s+/g, '_') : UPLOAD_NAME_WORDS[part.toLowerCase()] || all))}</code>`]);
+    if (types.length) facts.push(['fa-solid fa-filter', 'File types', courseHtmlText(types.map(t => t.replace(/^\./, '').toUpperCase()).join(', '))]);
+    if (files > 1) facts.push(['fa-regular fa-copy', 'Files', `Up to ${files}`]);
+    facts.push(['fa-solid fa-weight-hanging', 'Max size', `${maxMb} MB${files > 1 ? ' each' : ''}`]);
+    if (early) facts.push(['fa-solid fa-hourglass-start', 'Opens', courseHtmlText(cardDate(opens))]);
+    if (due) facts.push(['fa-regular fa-clock', 'Deadline', courseHtmlText(cardDate(due)) + (when ? ` <span class="pigeon-when">${when}</span>` : '')]);
+    return submissionCardHtml({ className: `upload-card${state}`, icon: m.icon, title: m.title, description: coursePlainHtml(m.description),
+        button: m.box ? courseActionButton(`upload/?b=${encodeURIComponent(m.box)}`, taking ? 'submit' : 'view') : '', facts });
+}
+
+const SUBMISSION_CARDS = { pigeon: pigeonCardHtml, upload: uploadCardHtml };
 
 function generateProjectModuleHtml(module) {
     const moduleId = `module-${module.id}`;
@@ -2293,9 +2359,9 @@ function generateProjectModuleHtml(module) {
             if (material.isDescription) {
                 if (inGrid) { filesHtml += `</div>`; inGrid = false; }
                 filesHtml += `<div class="project-module-description">${courseRichHtml(material.text)}</div>`;
-            } else if (material.kind === 'pigeon') {
+            } else if (material.kind) {
                 if (!inGrid) { filesHtml += `<div class="${gridClass}">`; inGrid = true; }
-                filesHtml += pigeonCardHtml(material);
+                filesHtml += SUBMISSION_CARDS[material.kind](material);
             } else {
                 if (!inGrid) { filesHtml += `<div class="${gridClass}">`; inGrid = true; }
                 filesHtml += `
@@ -2322,12 +2388,8 @@ function generateProjectModuleHtml(module) {
         groupsHtml += `<div class="project-groups-grid${scrollClass}">`;
         module.groups.forEach(group => {
             let studentsList = '<ul class="student-list">';
-            group.students.forEach((student, index) => {
-                // If the name is N/A, we skip this entry.
-                // If it's the first entry (index 0), then no one gets the 'leader' underline.
-                if (student.trim().toUpperCase() === 'N/A') return;
-
-                const className = index === 0 ? 'class="leader"' : '';
+            group.students.forEach(student => {
+                const className = student === group.leader ? 'class="leader"' : '';
 
                 let displayName = courseHtmlText(student);
                 const match = student.match(/^(.*?)\s+(R|R\s+EX)$/i);
@@ -3139,9 +3201,9 @@ function generateCourseContentHtml(modules) {
                 if (material.isDescription) {
                     if (inGrid) { html += `</div>`; inGrid = false; }
                     html += `<div class="project-module-description">${courseRichHtml(material.text)}</div>`;
-                } else if (material.kind === 'pigeon') {
+                } else if (material.kind) {
                     if (!inGrid) { html += `<div class="${gridClass}">`; inGrid = true; }
-                    html += pigeonCardHtml(material);
+                    html += SUBMISSION_CARDS[material.kind](material);
                 } else {
                     if (!inGrid) { html += `<div class="${gridClass}">`; inGrid = true; }
                     html += `

@@ -2,8 +2,8 @@
    common.js — the exam page's chrome. (Lecturers work in the course editor.)
 
    Like /timetable/js/common.js, this is a per-app copy rather than a
-   site-wide file, so the exam pages stay independently removable. The theme
-   toggle and footer branding match the timetable's versions.
+   site-wide file. The theme toggle and footer branding match the timetable's
+   versions. The students' upload page (/upload/) loads this file too.
 
    Plain (non-module) script: everything below is a window global. Load it
    after ../js/config.js and before the page's own scripts.js.

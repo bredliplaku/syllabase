@@ -29,24 +29,6 @@
       font-weight: 700;
     }
 
-    .module-content {
-      max-height: none;
-      overflow: visible;
-    }
-
-    .module-header {
-      cursor: default;
-      justify-content: flex-start;
-    }
-
-    .module-header::before {
-      content: none;
-    }
-
-    .material-card {
-      flex-wrap: nowrap;
-    }
-
     /* width:100% needed: body is a flex column, and main.css's auto side-margins
        shrink-wrap a flex item to its content width instead of stretching. */
     .footer {
@@ -154,10 +136,7 @@
 
     /* On a coloured background, the hover's inner border is white. The same goes for the
        module headers' Edit and ⋯ and the course header's Preview and ⋯. */
-    .btn-ghost:hover,
-    .module-header .row-edit-btn:hover:not(:disabled),
-    .module-header .row-menu-btn:hover:not(:disabled),
-    .module-header .row-menu-btn[aria-expanded="true"] {
+    .btn-ghost:hover{
       box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.6);
       filter: brightness(1.08);
     }
@@ -824,13 +803,6 @@
       /* main.css stacks these into columns on mobile (teaching's accordion
          design); admin headers and material cards are single-row layouts on
          every screen size. */
-      .module-header {
-        flex-direction: row;
-      }
-
-      .material-card {
-        flex-direction: row;
-      }
     }
 
     .btn-google {
@@ -1892,6 +1864,14 @@
       transition: border-radius 0.25s cubic-bezier(.4, 0, .2, 1), box-shadow 0.25s, opacity 0.3s, background-color 0.25s;
     }
 
+    /* A small window keeps the seven tabs on one line. */
+    @media (min-width: 769px) and (max-width: 1100px) {
+      .section-tab {
+        padding: 8px 12px;
+        font-size: 0.82em;
+      }
+    }
+
     .section-tab:first-child {
       border-radius: 20px 8px 8px 20px;
     }
@@ -2001,24 +1981,15 @@
     .form-label,
     .settings-head,
     .dynamic-card-label,
-    .mod-title,
-    .mod-sub,
     .modal-head h3,
-    .card-title,
-    .card-detail,
     .course-header h2,
     .ch-meta,
     .ch-status,
     .no-course h3,
     .no-course p,
-    .pgb-name,
-    .pgb-chip,
-    .member-chip,
     .grade-table .gt-label,
-    .grade-table .gt-unit,
     .grade-total,
     .form-hint,
-    .color-label,
     .empty-content,
     .badge,
     .category-head-title,
@@ -2220,120 +2191,6 @@
       visibility: hidden;
     }
 
-    /* Accordion via grid-template-rows 0fr → 1fr so it grows/shrinks height from
-       zero and pushes siblings down without overlapping. */
-    .inline-edit-panel {
-      display: grid;
-      grid-template-rows: 0fr;
-      opacity: 0;
-      margin: 0;
-      transition: grid-template-rows 0.26s cubic-bezier(.4, 0, .2, 1),
-        opacity 0.18s ease, margin-bottom 0.26s cubic-bezier(.4, 0, .2, 1);
-    }
-
-    .inline-edit-panel.open {
-      grid-template-rows: 1fr;
-      opacity: 1;
-      margin-bottom: 10px;
-    }
-
-    .iep-inner {
-      overflow: hidden;
-      min-height: 0;
-      background: #f7f8fc;
-      border: 1px solid #e0e0e0;
-      border-top: none;
-      border-radius: 0 0 12px 12px;
-      padding: 8px 16px 4px;
-    }
-
-    .module>.inline-edit-panel .iep-inner,
-    .project-group-block .inline-edit-panel .iep-inner {
-      border-radius: 0;
-    }
-
-    .inline-edit-foot {
-      display: flex;
-      justify-content: flex-end;
-      gap: 8px;
-      margin-top: 6px;
-      padding: 10px 0 4px;
-      border-top: 1px solid #e6e8f0;
-    }
-
-    /* A file's View / Download / Open links, folded under the file field. */
-    .iep-links {
-      margin-bottom: 12px;
-      background: #fff;
-      border: 1px solid #e0e0e0;
-      border-radius: 10px;
-    }
-
-    .iep-links>summary {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      padding: 9px 12px;
-      cursor: pointer;
-      list-style: none;
-      user-select: none;
-      font-size: 0.77em;
-      font-weight: 700;
-      color: #9e9e9e;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-    }
-
-    .iep-links>summary::-webkit-details-marker {
-      display: none;
-    }
-
-    .iep-links>summary:focus-visible {
-      outline: 2px solid var(--primary-color);
-      outline-offset: 2px;
-      border-radius: 10px;
-    }
-
-    .iep-links-chevron {
-      width: 10px;
-      transition: transform 0.2s ease;
-    }
-
-    .iep-links[open] .iep-links-chevron {
-      transform: rotate(90deg);
-    }
-
-    .iep-links-count {
-      margin-left: auto;
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      font-weight: 600;
-      color: #bdbdbd;
-      text-transform: none;
-      letter-spacing: 0;
-    }
-
-    .iep-links-body {
-      padding: 2px 12px 0;
-    }
-
-    /* Anchors the panel flush under whatever's being edited. */
-    .inline-editing-anchor {
-      margin-bottom: 0 !important;
-      border-bottom-left-radius: 0 !important;
-      border-bottom-right-radius: 0 !important;
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-
-      .inline-edit-panel,
-      .iep-links-chevron {
-        transition: none;
-      }
-    }
-
     .add-bar button {
       padding: 8px 16px;
       font-size: 0.85em;
@@ -2392,14 +2249,6 @@
       cursor: grabbing;
     }
 
-    .module-header .drag-handle {
-      color: rgba(255, 255, 255, 0.35);
-    }
-
-    .module-header .drag-handle:hover {
-      color: rgba(255, 255, 255, 0.85);
-    }
-
     .dnd-ghost {
       opacity: 0.25 !important;
       border: 2px dashed var(--primary-color) !important;
@@ -2418,60 +2267,1420 @@
       z-index: 9999 !important;
     }
 
-    /* ── Material card ── */
-    .material-card {
-      background: var(--card-background);
-      border: 1px solid #e0e0e0;
-      border-radius: 15px;
-      padding: 14px 18px;
+    /* ══ What is in a course: modules and assignments with their items as plain rows, the
+       announcements, and the forms that open in an item's place (js/course-editor.js) ══ */
+    .ch-course ~ .section-body {
+      --item-bg: #fff;
+      --item-tint: #f5f7fb;
+      --item-line: #e9ebf1;
+      --item-edge: #dadee7;
+      --item-text: #263238;
+      --item-soft: #667085;
+      --item-amber: #b45309;
+      --item-head: linear-gradient(135deg, var(--primary-dark), var(--tertiary-color));
+    }
+
+    /* ── A module or an assignment ── */
+    .item-block,
+    .item-list {
+      margin-bottom: 18px;
+      border: 1px solid var(--item-edge);
+      border-radius: 16px;
+      background: var(--item-bg);
+      box-shadow: 0 2px 8px rgba(20, 30, 60, 0.06);
+      overflow: hidden;
+      overflow: clip;
+    }
+
+    /* Clear of the floating toolbar when brought into view. */
+    .item-block,
+    .item-row,
+    .project-group-block,
+    .inline-edit-panel {
+      scroll-margin: 134px 0 28px;
+    }
+
+    .block-head {
       display: flex;
       align-items: center;
       gap: 12px;
-      margin-bottom: 6px;
-      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.04);
-      transition: box-shadow 0.2s;
+      min-height: 62px;
+      padding: 12px 14px 12px 10px;
+      background: var(--item-head);
+      color: #fff;
+      cursor: pointer;
     }
 
-    .material-card:hover {
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.09);
+    .block-fold {
+      flex: none;
+      display: inline-grid;
+      place-items: center;
+      width: 30px;
+      height: 30px;
+      margin: 0 -4px 0 -8px;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      background: transparent;
+      box-shadow: none;
+      color: inherit;
+      font-size: 0.8em;
     }
 
-    .card-icon {
+    button.block-fold:hover {
+      background: rgba(255, 255, 255, 0.18);
+      box-shadow: none;
+      filter: none;
+    }
+
+    .block-fold > :is(i, svg) {
+      transition: transform 0.2s ease;
+    }
+
+    .item-block.is-folded > .block-head > .block-fold > :is(i, svg) {
+      transform: rotate(-90deg);
+    }
+
+    .item-block.is-folded > .block-body {
+      display: none;
+    }
+
+    .block-icon {
+      flex: none;
+      width: 26px;
       font-size: 1.2em;
-      color: var(--primary-text);
-      flex-shrink: 0;
-      width: 24px;
       text-align: center;
     }
 
-    .card-main {
+    /* The subtitle is beside the title, or under it where there is no room. */
+    .block-names {
+      flex: 1;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 3px 12px;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+
+    .block-title {
+      font-size: 1.06em;
+      font-weight: 600;
+      line-height: 1.35;
+    }
+
+    .block-sub,
+    .block-count {
+      font-size: 0.87em;
+      opacity: 0.85;
+    }
+
+    /* How much is inside, while it is folded. */
+    .block-count {
+      display: none;
+      white-space: nowrap;
+    }
+
+    .item-block.is-folded > .block-head > .block-count {
+      display: inline;
+    }
+
+    .block-tools,
+    .item-tools {
+      flex: none;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    /* An assignment among the modules: only its place is set here. */
+    .item-block.is-ref > .block-head {
+      background: linear-gradient(135deg, #55608a, #6b78a8);
+    }
+
+    /* Hidden from students: a grey header, and what is inside faded until it is pointed at. */
+    .item-block > .block-head.is-hidden {
+      background: linear-gradient(135deg, #616161, #8a8a8a);
+    }
+
+    .block-head.is-hidden :is(.block-icon, .block-names) {
+      opacity: 0.8;
+    }
+
+    .item-block:has(> .block-head.is-hidden) > .block-body {
+      opacity: 0.6;
+      transition: opacity 0.2s;
+    }
+
+    .item-block:has(> .block-head.is-hidden) > .block-body:is(:hover, :focus-within) {
+      opacity: 1;
+    }
+
+    .item-badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 7px;
+      background: color-mix(in srgb, var(--primary-color) 11%, transparent);
+      color: var(--primary-text, var(--primary-color));
+      font-size: 0.72em;
+      font-weight: 600;
+      line-height: 1.5;
+      white-space: nowrap;
+    }
+
+    .item-title:has(> .item-badge) {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 2px 10px;
+    }
+
+    .block-names > .item-badge {
+      align-self: center;
+      background: rgba(255, 255, 255, 0.2);
+      color: inherit;
+    }
+
+    .item-badge.is-pigeon {
+      background: rgba(123, 31, 162, 0.1);
+      color: #6a1b9a;
+    }
+
+    /* ── A row ── */
+    .item-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-height: 56px;
+      padding: 10px 14px 10px 10px;
+      background: var(--item-bg);
+      color: var(--item-text);
+      cursor: pointer;
+      transition: background-color 0.12s ease;
+    }
+
+    .item-row:hover,
+    .item-row:focus-within {
+      background: var(--item-tint);
+    }
+
+    /* Thin lines between rows, also between a module's files and its fun facts. */
+    .item-list > * + .item-row,
+    .item-row + .item-row,
+    .pgb-files > .item-row,
+    .block-files:has(.item-row) + .block-facts:not(:empty),
+    .is-desc + .block-files:not(:empty) {
+      border-top: 1px solid var(--item-line);
+    }
+
+    .item-icon {
+      flex: none;
+      width: 26px;
+      color: var(--item-colour, var(--primary-text));
+      font-size: 1.18em;
+      text-align: center;
+    }
+
+    /* Title, then what more there is to say in a column of its own; under each other where the
+       row is narrow. Names are never cut. */
+    .item-main {
+      flex: 1;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 2px 24px;
+      min-width: 0;
+    }
+
+    .item-title {
+      flex: 3 1 260px;
+      min-width: 0;
+      font-size: 0.97em;
+      font-weight: 500;
+      line-height: 1.45;
+      overflow-wrap: anywhere;
+    }
+
+    .item-sub {
+      flex: 2 1 190px;
+      min-width: 0;
+      color: var(--item-soft);
+      font-size: 0.87em;
+      line-height: 1.45;
+      overflow-wrap: anywhere;
+    }
+
+    .row-flag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--item-amber);
+      font-weight: 500;
+      white-space: nowrap;
+    }
+
+    .item-sub > .row-flag:not(:first-child) {
+      margin-left: 12px;
+    }
+
+    .row-empty {
+      color: var(--item-soft);
+      font-style: italic;
+    }
+
+    .drag-handle-gap {
+      flex: none;
+      width: 21px;
+    }
+
+    .item-row.is-fact {
+      --item-colour: #f59e0b;
+    }
+
+    .item-row:is(.is-fact, .is-desc) {
+      align-items: flex-start;
+    }
+
+    .item-row:is(.is-fact, .is-desc) > :is(.item-icon, .drag-handle) {
+      display: grid;
+      place-items: center;
+      height: 23px;
+      margin-top: 6px;
+    }
+
+    .item-row:is(.is-fact, .is-desc) .item-title {
+      flex-basis: 100%;
+      padding: 6px 0;
+      font-size: 0.93em;
+      font-weight: 400;
+      line-height: 1.55;
+    }
+
+    /* An assignment's description, with its formatting. */
+    .desc-text.is-plain {
+      white-space: pre-line;
+    }
+
+    .desc-text > :first-child {
+      margin-top: 0;
+    }
+
+    .desc-text > :last-child {
+      margin-bottom: 0;
+    }
+
+    .desc-text :is(ul, ol) {
+      margin: 6px 0;
+      padding-left: 1.4em;
+    }
+
+    .item-row.is-older > :is(.item-icon, .item-main) {
+      opacity: 0.6;
+    }
+
+    /* The buttons of a row are quiet until pointed at. */
+    :is(.item-tools, .block-tools) :is(.row-edit-btn, .row-menu-btn:not(.has-text)) {
+      width: 34px;
+      height: 34px;
+      padding: 0;
+      border-color: transparent;
+      border-radius: 50%;
+      background: transparent;
+      box-shadow: none;
+      color: var(--item-soft);
+      font-size: 0.86em;
+    }
+
+    .item-tools :is(.row-edit-btn, .row-menu-btn):is(:hover, [aria-expanded="true"]) {
+      background: color-mix(in srgb, var(--primary-color) 12%, transparent);
+      box-shadow: none;
+      color: var(--primary-text);
+      filter: none;
+    }
+
+    .block-tools :is(.row-edit-btn, .row-menu-btn:not(.has-text)) {
+      background: rgba(255, 255, 255, 0.14);
+      color: #fff;
+    }
+
+    .block-tools :is(.row-edit-btn, .row-menu-btn):is(:hover, [aria-expanded="true"]) {
+      background: rgba(255, 255, 255, 0.3);
+      box-shadow: none;
+      filter: none;
+    }
+
+    .item-tools .state-menu.is-pinned > .row-menu-btn:not(.has-text) {
+      color: var(--primary-text);
+    }
+
+    .block-head .drag-handle {
+      color: rgba(255, 255, 255, 0.45);
+    }
+
+    .block-head .drag-handle:hover {
+      color: #fff;
+    }
+
+    /* A new or just saved item, for a moment. */
+    .is-lit {
+      animation: itemLit 1.8s ease-out;
+    }
+
+    @keyframes itemLit {
+      from {
+        box-shadow: inset 0 0 0 999px color-mix(in srgb, var(--primary-color) 16%, transparent);
+      }
+    }
+
+    /* While a file or fun fact is dragged, an empty list shows where it can go. */
+    .is-dragging-files .block-files:empty,
+    .is-dragging-facts .block-facts:empty {
+      min-height: 48px;
+      margin: 10px 14px;
+      border: 1.5px dashed var(--item-edge);
+      border-radius: 12px;
+    }
+
+    .item-row.sortable-fallback {
+      border: 0;
+      border-radius: 12px;
+    }
+
+    /* ── Adding: the buttons at the foot of a module, an assignment, a group or a list ── */
+    .block-add-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .item-block .block-add-bar {
+      padding: 12px 14px;
+    }
+
+    .block-files:has(.item-row) ~ .block-add-bar,
+    .block-facts:has(.item-row) ~ .block-add-bar,
+    .is-desc ~ .block-add-bar {
+      border-top: 1px solid var(--item-line);
+    }
+
+    .block-add-btn,
+    .block-add-more > .row-menu-btn:not(.has-text) {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      width: auto;
+      height: 34px;
+      padding: 0 15px;
+      border: 1px solid transparent;
+      border-radius: 17px;
+      background: color-mix(in srgb, var(--primary-color) 8%, transparent);
+      box-shadow: none;
+      color: var(--primary-text, var(--primary-color));
+      font-size: 0.86em;
+      font-weight: 500;
+    }
+
+    .block-add-more > .row-menu-btn:not(.has-text) {
+      padding: 0 12px;
+    }
+
+    .block-add-btn > :is(i, svg) {
+      font-size: 0.82em;
+    }
+
+    .block-add-btn:hover,
+    .block-add-more > .row-menu-btn:not(.has-text):is(:hover, [aria-expanded="true"]) {
+      background: color-mix(in srgb, var(--primary-color) 17%, transparent);
+      box-shadow: none;
+      filter: none;
+    }
+
+    /* ── The groups of an assignment, side by side ── */
+    .proj-groups {
+      padding: 14px 14px 16px;
+      border-top: 1px solid var(--item-line);
+    }
+
+    .proj-groups:not(:has(.project-group-block)) {
+      display: none;
+    }
+
+    .proj-groups-head {
+      margin: 0 2px 10px;
+      color: var(--item-soft);
+      font-size: 0.86em;
+      font-weight: 600;
+    }
+
+    .proj-groups-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(310px, 100%), 1fr));
+      align-items: start;
+      gap: 14px;
+    }
+
+    .project-group-block {
+      border: 1px solid var(--item-edge);
+      border-radius: 14px;
+      background: var(--item-bg);
+      overflow: hidden;
+      overflow: clip;
+    }
+
+    /* The whole line for its form, or for the form of one of its files. */
+    .project-group-block:has(.inline-edit-panel) {
+      grid-column: 1 / -1;
+    }
+
+    .pgb-headwrap {
+      cursor: pointer;
+    }
+
+    .pgb-headwrap:hover {
+      background: var(--item-tint);
+    }
+
+    .pgb-head {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 12px 10px 8px 14px;
+    }
+
+    .pgb-badge {
+      flex: none;
+      display: inline-grid;
+      place-items: center;
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: color-mix(in srgb, var(--primary-color) 11%, transparent);
+      color: var(--primary-text, var(--primary-color));
+      font-size: 0.9em;
+    }
+
+    .pgb-title {
+      flex: 1;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+
+    .pgb-name {
+      color: var(--item-text);
+      font-size: 0.97em;
+      font-weight: 600;
+      line-height: 1.35;
+    }
+
+    .pgb-topic {
+      margin-top: 2px;
+      color: var(--item-soft);
+      font-size: 0.85em;
+      line-height: 1.45;
+    }
+
+    .pgb-members {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 2px 14px 14px;
+    }
+
+    .pgb-members.row-empty {
+      font-size: 0.85em;
+    }
+
+    /* A member: their initials in a circle, then the whole name. */
+    .member-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 3px 11px 3px 3px;
+      border: 1px solid var(--item-line);
+      border-radius: 999px;
+      background: var(--item-tint);
+      color: var(--item-text);
+      font-size: 0.83em;
+    }
+
+    .member-initials {
+      display: inline-grid;
+      place-items: center;
+      width: 23px;
+      height: 23px;
+      border-radius: 50%;
+      background: color-mix(in srgb, var(--primary-color) 15%, var(--item-bg));
+      color: var(--primary-text, var(--primary-color));
+      font-size: 0.78em;
+      font-weight: 700;
+    }
+
+    .member-chip.is-leader {
+      border-color: color-mix(in srgb, #f59e0b 45%, var(--item-line));
+    }
+
+    .member-star {
+      color: #f59e0b;
+      font-size: 0.85em;
+    }
+
+    .project-group-block > .block-add-bar {
+      padding: 10px 14px 12px;
+      border-top: 1px solid var(--item-line);
+    }
+
+    /* ── A form, where its item was ── */
+    .is-editing {
+      display: none !important;
+    }
+
+    .inline-edit-panel {
+      padding: 18px 20px;
+      background: var(--item-tint);
+      box-shadow: inset 4px 0 0 var(--primary-color);
+      color: var(--item-text);
+    }
+
+    :is(.item-row, .inline-edit-panel) + :is(.item-row, .inline-edit-panel),
+    .is-desc + .inline-edit-panel + .block-files:not(:empty) {
+      border-top: 1px solid var(--item-line);
+    }
+
+    .iep-grid {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      align-items: start;
+      gap: 16px;
+    }
+
+    .iep-grid[hidden] {
+      display: none;
+    }
+
+    .iep-grid .form-hint > a {
+      white-space: nowrap;
+    }
+
+    .iep-grid + .iep-grid {
+      margin-top: 16px;
+    }
+
+    .iep-grid > .form-group {
+      grid-column: span 12;
+      min-width: 0;
+      margin: 0;
+    }
+
+    .iep-grid > .w-3 {
+      grid-column: span 3;
+    }
+
+    .iep-grid > .w-4 {
+      grid-column: span 4;
+    }
+
+    .iep-grid > .w-5 {
+      grid-column: span 5;
+    }
+
+    .iep-grid > .w-6 {
+      grid-column: span 6;
+    }
+
+    .iep-grid > .w-7 {
+      grid-column: span 7;
+    }
+
+    .iep-grid > .w-8 {
+      grid-column: span 8;
+    }
+
+    .iep-grid > .w-9 {
+      grid-column: span 9;
+    }
+
+    .iep-grid > [hidden] {
+      display: none;
+    }
+
+    .inline-edit-panel :is(.form-label, .form-hint) {
+      color: var(--item-soft);
+    }
+
+    .inline-edit-panel .form-label {
+      margin-bottom: 8px;
+      font-weight: 500;
+    }
+
+    /* Fields, and the buttons beside them, are all as high as each other. */
+    :is(.inline-edit-panel, .link-row, .tt-row) :is(input[type="text"], input[type="number"], input[type="datetime-local"], select, .icon-pick),
+    :is(.ch-course ~ .section-body, .nc-form) .sg-grid > .form-group > :is(input, select),
+    .file-pick > .btn-sm {
+      box-sizing: border-box;
+      height: 42px;
+    }
+
+    /* An arrow tells the choices from the fields to type in. */
+    .upload-form .form-group select,
+    :is(.ch-course ~ .section-body, .nc-form) .sg-grid > .form-group > select {
+      padding-right: 36px;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5' fill='none' stroke='%23888e99' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 15px center;
+      background-size: 11px auto;
+      text-overflow: ellipsis;
+    }
+
+    .inline-edit-panel input[type="datetime-local"] {
+      padding: 0 14px 0 16px;
+      border: 1px solid #e0e0e0;
+      border-radius: 21px;
+      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.05);
+      font-size: 0.9em;
+    }
+
+    :is(.inline-edit-panel, .icon-picker) :is(input, textarea):focus-visible {
+      outline: none;
+    }
+
+    .inline-edit-panel .form-hint {
+      margin-top: 6px;
+    }
+
+    .inline-edit-panel textarea {
+      min-height: 110px;
+      max-height: 60vh;
+      field-sizing: content;
+    }
+
+    /* One line that grows with what is typed. */
+    .inline-edit-panel textarea.iep-lines {
+      min-height: 42px;
+      padding: 10px 16px;
+      border-radius: 21px;
+    }
+
+    .inline-edit-panel :is(input, textarea)[aria-invalid] {
+      border-color: #d32f2f;
+    }
+
+    .form-hint.field-note {
+      color: #c62828;
+      font-weight: 500;
+    }
+
+    .iep-foot {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-top: 18px;
+    }
+
+    .iep-foot > .btn-sm {
+      padding: 9px 18px;
+      font-size: 0.86em;
+    }
+
+    .iep-foot > .btn-save-section > :is(i, svg) {
+      margin-right: 7px;
+    }
+
+    .iep-more-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      margin: 0 auto 0 0;
+      padding: 8px 12px 8px 8px;
+      border: 0;
+      background: transparent;
+      box-shadow: none;
+      color: var(--item-text);
+      font-size: 0.86em;
+      font-weight: 500;
+    }
+
+    .iep-more-btn:hover {
+      background: rgba(128, 138, 160, 0.14);
+      box-shadow: none;
+      filter: none;
+    }
+
+    .iep-more-btn > :is(i, svg) {
+      width: 12px;
+      font-size: 0.8em;
+      transition: transform 0.2s ease;
+    }
+
+    .iep-more-btn[aria-expanded="true"] > :is(i, svg) {
+      transform: rotate(90deg);
+    }
+
+    .iep-more-set {
+      color: var(--item-soft);
+      font-weight: 400;
+    }
+
+    /* A module's or an assignment's header: title, subtitle and the buttons on one line. */
+    .inline-edit-panel.is-head {
+      display: flex;
+      align-items: flex-end;
+      gap: 16px;
+      border-bottom: 1px solid var(--item-line);
+    }
+
+    .item-block.is-folded > .inline-edit-panel.is-head {
+      border-bottom: 0;
+    }
+
+    .inline-edit-panel.is-head > .iep-grid {
+      flex: 1;
+    }
+
+    .inline-edit-panel.is-head > .iep-foot {
+      flex-wrap: nowrap;
+      margin: 0 0 3px;
+    }
+
+    .inline-edit-panel.is-head:has(.field-note) {
+      align-items: center;
+    }
+
+    /* The icon's button, before the title. */
+    .icon-field {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .icon-field > input {
       flex: 1;
       min-width: 0;
     }
 
-    .card-title {
-      font-weight: 500;
-      font-size: 0.95em;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+    .icon-pick {
+      flex: none;
+      display: inline-grid;
+      place-items: center;
+      width: 42px;
+      padding: 0;
+      border: 1px solid #dcdfe6;
+      border-radius: 14px;
+      background: var(--card-background, #fff);
+      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.05);
+      color: var(--primary-text, var(--primary-color));
+      font-size: 1.12em;
     }
 
-    .card-detail {
-      font-size: 0.8em;
-      color: #757575;
-      margin-top: 2px;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+    .icon-pick:is(:hover, [aria-expanded="true"]) {
+      border-color: var(--primary-color);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary-color) 16%, transparent);
+      filter: none;
     }
 
-    .card-actions {
+    .icon-pick.has-colour {
+      border-color: transparent;
+      background: var(--pick-colour);
+      color: #fff;
+    }
+
+    /* Drive, Upload, or a link. */
+    .file-pick {
       display: flex;
-      flex-wrap: nowrap;
       align-items: center;
-      gap: 4px;
-      flex-shrink: 0;
+      gap: 8px;
+    }
+
+    .file-pick > .btn-sm {
+      flex: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 17px;
+      font-size: 0.87em;
+    }
+
+    .link-field {
+      position: relative;
+      display: block;
+      flex: 1;
+      min-width: 0;
+    }
+
+    .link-field > input {
+      padding-right: 44px;
+    }
+
+    .link-open {
+      position: absolute;
+      top: 50%;
+      right: 7px;
+      display: grid;
+      place-items: center;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      color: var(--primary-text, var(--primary-color));
+      font-size: 0.8em;
+      transform: translateY(-50%);
+    }
+
+    .link-open[hidden] {
+      display: none;
+    }
+
+    .link-open:hover {
+      background: rgba(128, 138, 160, 0.16);
+    }
+
+    /* Takes a row out of a list of fields. */
+    .row-remove {
+      flex: none;
+      display: inline-grid;
+      place-items: center;
+      width: 34px;
+      height: 34px;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      background: transparent;
+      box-shadow: none;
+      color: #8a93a3;
+      font-size: 0.88em;
+    }
+
+    .item-tools > .row-remove {
+      color: var(--item-soft);
+      font-size: 0.86em;
+    }
+
+    .item-tools > .row-remove > i {
+      font-size: 0.9em;
+    }
+
+    .row-remove:hover,
+    .item-tools > .row-remove:hover {
+      background: rgba(211, 47, 47, 0.1);
+      box-shadow: none;
+      color: #d32f2f;
+      filter: none;
+    }
+
+    /* An announcement's links, and a file's own buttons. */
+    .link-list,
+    .cb-list {
+      display: grid;
+      gap: 10px;
+    }
+
+    :is(.link-list, .cb-list):not(:empty) + .block-add-btn {
+      margin-top: 10px;
+    }
+
+    .link-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .cb-row {
+      display: grid;
+      grid-template-columns: minmax(110px, 1fr) minmax(180px, 2fr) auto auto;
+      align-items: center;
+      gap: 10px;
+    }
+
+    /* A group's members, a field each. */
+    .member-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr));
+      align-items: center;
+      gap: 12px 16px;
+    }
+
+    .member-list > .block-add-btn {
+      justify-self: start;
+    }
+
+    .member-field {
+      position: relative;
+    }
+
+    .member-field > input {
+      padding-right: 42px;
+    }
+
+    .member-field > .row-remove {
+      position: absolute;
+      top: 50%;
+      right: 5px;
+      width: 30px;
+      height: 30px;
+      transform: translateY(-50%);
+    }
+
+    /* ── The Links tab: a timetable and a link button are a line of fields each, under one head
+       of names (shown once there is a row) ── */
+    .tt-head,
+    .tt-row,
+    .lb-head,
+    .link-row {
+      display: grid;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .tt-head,
+    .tt-row {
+      grid-template-columns: 21px minmax(160px, 1fr) 128px 128px 148px;
+    }
+
+    .lb-head,
+    .link-row {
+      grid-template-columns: 21px 42px minmax(130px, 2fr) minmax(200px, 3fr) 34px;
+    }
+
+    .tt-head,
+    .lb-head {
+      margin-bottom: 8px;
+      color: #8a93a3;
+      font-size: 0.74em;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      user-select: none;
+    }
+
+    .tt-body:not(:has(.timetable-card)) .tt-head,
+    .lb-body:not(:has(.link-row)) .lb-head {
+      display: none;
+    }
+
+    .timetable-card,
+    .link-row {
+      padding: 6px 0;
+      background: var(--item-bg);
+    }
+
+    .settings-body > .block-add-bar {
+      margin-top: 10px;
+    }
+
+    .link-row > .field-note {
+      grid-column: 3 / -1;
+      margin: -6px 0 0;
+    }
+
+    /* ── The icon picker (js/icons.js) ── */
+    .icon-picker {
+      --ip-line: #e4e7ee;
+      --ip-soft: #6b7385;
+      position: fixed;
+      z-index: 3000;
+      display: grid;
+      gap: 10px;
+      width: 348px;
+      max-width: calc(100vw - 16px);
+      padding: 12px;
+      border: 1px solid var(--ip-line);
+      border-radius: 16px;
+      background: #fff;
+      box-shadow: 0 16px 44px rgba(15, 23, 42, 0.22);
+      color: #37474f;
+    }
+
+    .icon-picker > .ip-colours {
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--ip-line);
+    }
+
+    .icon-picker .ip-search {
+      width: 100%;
+      padding: 9px 15px;
+      border-radius: 18px;
+    }
+
+    .ip-list {
+      height: 268px;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+
+    .ip-title {
+      margin: 12px 4px 6px;
+      color: var(--ip-soft);
+      font-size: 0.76em;
+      font-weight: 600;
+    }
+
+    .ip-title:first-child {
+      margin-top: 0;
+    }
+
+    .ip-grid {
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      gap: 2px;
+    }
+
+    .ip-icon {
+      display: grid;
+      place-items: center;
+      height: 38px;
+      padding: 0;
+      border: 0;
+      border-radius: 10px;
+      background: transparent;
+      box-shadow: none;
+      color: inherit;
+      font-size: 1.04em;
+    }
+
+    .ip-icon:is(:hover, :focus-visible) {
+      background: color-mix(in srgb, var(--primary-color) 13%, transparent);
+      box-shadow: none;
+      color: var(--primary-text);
+      filter: none;
+      outline: none;
+    }
+
+    .ip-icon.is-current {
+      background: var(--primary-color);
+      color: #fff;
+    }
+
+    .icon-picker :is(i, svg),
+    .icon-pick.has-colour > :is(i, svg) {
+      color: inherit !important;
+    }
+
+    .ip-none {
+      margin: 24px 12px;
+      color: var(--ip-soft);
+      font-size: 0.86em;
+      text-align: center;
+    }
+
+    .ip-more {
+      justify-self: start;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 0 4px 2px;
+      color: var(--ip-soft);
+      font-size: 0.8em;
+      text-decoration: none;
+    }
+
+    .ip-more > :is(i, svg) {
+      font-size: 0.85em;
+    }
+
+    .ip-more:hover {
+      color: var(--primary-text);
+      text-decoration: underline;
+    }
+
+    #fold-all {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    #fold-all[hidden] {
+      display: none;
+    }
+
+    /* It stays at the top of the tab: over the cards it would cover their titles. */
+    .section-topbar.is-stuck #fold-all {
+      visibility: hidden;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .is-lit {
+        animation: none;
+      }
+
+      .block-fold > :is(i, svg),
+      .iep-more-btn > :is(i, svg) {
+        transition: none;
+      }
+    }
+
+    @media (max-width: 768px) {
+      .item-block,
+      .item-list {
+        margin-bottom: 14px;
+      }
+
+      .block-head {
+        gap: 10px;
+        padding: 11px 10px 11px 8px;
+      }
+
+      .item-row {
+        gap: 10px;
+        padding: 10px 8px 10px 8px;
+      }
+
+      :is(.item-tools, .block-tools) :is(.row-edit-btn, .row-menu-btn:not(.has-text)) {
+        width: 36px;
+        height: 36px;
+      }
+
+      .block-add-bar {
+        gap: 6px;
+      }
+
+      .block-add-btn {
+        gap: 6px;
+        padding: 0 12px;
+      }
+
+      /* Clear of the round menu button in the corner. */
+      .inline-edit-panel {
+        scroll-margin-bottom: 96px;
+      }
+
+      .inline-edit-panel {
+        padding: 16px 14px 16px 16px;
+      }
+
+      .iep-grid {
+        gap: 14px 12px;
+      }
+
+      .iep-grid > :is(.w-4, .w-5, .w-6, .w-7, .w-8, .w-9) {
+        grid-column: span 12;
+      }
+
+      .iep-grid > .w-3 {
+        grid-column: span 6;
+      }
+
+      .iep-grid > .w-3:has(input[data-suggest="student"]) {
+        grid-column: span 12;
+      }
+
+      .inline-edit-panel.is-head {
+        display: block;
+      }
+
+      .inline-edit-panel.is-head > .iep-foot {
+        margin-top: 16px;
+      }
+
+      /* Drive and Upload share a line, the link under them. */
+      .file-pick {
+        flex-wrap: wrap;
+      }
+
+      .file-pick > .btn-sm {
+        flex: 1;
+        justify-content: center;
+      }
+
+      .file-pick > .link-field {
+        flex-basis: 100%;
+      }
+
+      .iep-more-btn {
+        flex-basis: 100%;
+      }
+
+      .cb-row {
+        grid-template-columns: 1fr auto;
+      }
+
+      .cb-row > .link-field,
+      .cb-row > .colour-swatches {
+        grid-column: 1 / -1;
+      }
+
+      .cb-row > .row-remove {
+        grid-area: 1 / 2;
+      }
+
+      .tt-head,
+      .lb-head {
+        display: none;
+      }
+
+      /* A timetable's name on a line, then its IDs and the buttons. */
+      .tt-row {
+        grid-template-columns: 21px 1fr 1fr;
+        gap: 8px 10px;
+      }
+
+      .tt-name-cell {
+        grid-column: 2 / -1;
+      }
+
+      .tt-row > [name=tt_id] {
+        grid-column: 2;
+      }
+
+      .tt-row > .item-tools {
+        grid-column: 2 / -1;
+      }
+
+      /* The icon and label on one line, the link under them. */
+      .link-row {
+        grid-template-columns: 21px 42px minmax(0, 1fr) 34px;
+        gap: 8px 10px;
+        padding: 10px 0;
+      }
+
+      .link-row > .link-field {
+        grid-area: 2 / 2 / auto / -1;
+      }
+
+      .link-row > .field-note {
+        grid-column: 2 / -1;
+        margin: 0;
+      }
+
+      .timetable-card {
+        padding: 10px 0;
+      }
+
+      .timetable-card + .timetable-card,
+      .link-row + .link-row {
+        border-top: 1px solid var(--item-line);
+      }
+    }
+
+    html[data-theme="dark"] .ch-course ~ .section-body {
+      --item-bg: var(--dark-surface);
+      --item-tint: #1b1d20;
+      --item-line: #2a2d31;
+      --item-edge: var(--dark-border);
+      --item-text: var(--dark-text);
+      --item-soft: var(--dark-text-muted);
+      --item-amber: #fbbf24;
+      --item-head: linear-gradient(135deg, var(--course-header-bg1, #232a5c), var(--course-header-bg2, #171c3e));
+    }
+
+    html[data-theme="dark"] .item-block.is-ref > .block-head {
+      background: linear-gradient(135deg, #343a52, #2a2f42);
+    }
+
+    html[data-theme="dark"] .item-block > .block-head.is-hidden {
+      background: linear-gradient(135deg, #37393c, #2b2d30);
+    }
+
+    html[data-theme="dark"] .item-row .drag-handle,
+    html[data-theme="dark"] :is(.link-row, .tt-row) .drag-handle,
+    html[data-theme="dark"] .grade-table .drag-handle {
+      color: #55595f;
+    }
+
+    html[data-theme="dark"] .item-title > .item-badge:not(.is-pigeon) {
+      background: rgba(255, 255, 255, 0.1);
+      color: var(--dark-text);
+    }
+
+    html[data-theme="dark"] :is(.inline-edit-panel, .link-row, .tt-row) :is(input, textarea):focus {
+      border-color: var(--primary-text);
+    }
+
+    html[data-theme="dark"] .item-badge.is-pigeon {
+      background: rgba(206, 147, 216, 0.16);
+      color: #ce93d8;
+    }
+
+    html[data-theme="dark"] :is(.block-add-btn, .block-add-more > .row-menu-btn:not(.has-text)) {
+      background: rgba(255, 255, 255, 0.07);
+      color: var(--dark-text);
+    }
+
+    html[data-theme="dark"] :is(.block-add-btn:hover, .block-add-more > .row-menu-btn:not(.has-text):is(:hover, [aria-expanded="true"])) {
+      background: rgba(255, 255, 255, 0.14);
+    }
+
+    html[data-theme="dark"] .icon-pick:not(.has-colour, .tp-header *) {
+      border-color: var(--dark-border);
+      background: var(--dark-surface-light);
+    }
+
+    html[data-theme="dark"] .form-hint.field-note {
+      color: #ef9a9a;
+    }
+
+    html[data-theme="dark"] .icon-picker {
+      --ip-line: var(--dark-border);
+      --ip-soft: var(--dark-text-muted);
+      background: var(--dark-surface-light);
+      color: var(--dark-text);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      html:not([data-theme="light"]) .ch-course ~ .section-body {
+        --item-bg: var(--dark-surface);
+        --item-tint: #1b1d20;
+        --item-line: #2a2d31;
+        --item-edge: var(--dark-border);
+        --item-text: var(--dark-text);
+        --item-soft: var(--dark-text-muted);
+        --item-amber: #fbbf24;
+        --item-head: linear-gradient(135deg, var(--course-header-bg1, #232a5c), var(--course-header-bg2, #171c3e));
+      }
+
+      html:not([data-theme="light"]) .item-block.is-ref > .block-head {
+        background: linear-gradient(135deg, #343a52, #2a2f42);
+      }
+
+      html:not([data-theme="light"]) .item-block > .block-head.is-hidden {
+        background: linear-gradient(135deg, #37393c, #2b2d30);
+      }
+
+      html:not([data-theme="light"]) .item-row .drag-handle,
+      html:not([data-theme="light"]) :is(.link-row, .tt-row) .drag-handle,
+      html:not([data-theme="light"]) .grade-table .drag-handle {
+        color: #55595f;
+      }
+
+      html:not([data-theme="light"]) .item-title > .item-badge:not(.is-pigeon) {
+        background: rgba(255, 255, 255, 0.1);
+        color: var(--dark-text);
+      }
+
+      html:not([data-theme="light"]) :is(.inline-edit-panel, .link-row, .tt-row) :is(input, textarea):focus {
+        border-color: var(--primary-text);
+      }
+
+      html:not([data-theme="light"]) .item-badge.is-pigeon {
+        background: rgba(206, 147, 216, 0.16);
+        color: #ce93d8;
+      }
+
+      html:not([data-theme="light"]) :is(.block-add-btn, .block-add-more > .row-menu-btn:not(.has-text)) {
+        background: rgba(255, 255, 255, 0.07);
+        color: var(--dark-text);
+      }
+
+      html:not([data-theme="light"]) :is(.block-add-btn:hover, .block-add-more > .row-menu-btn:not(.has-text):is(:hover, [aria-expanded="true"])) {
+        background: rgba(255, 255, 255, 0.14);
+      }
+
+      html:not([data-theme="light"]) .icon-pick:not(.has-colour, .tp-header *) {
+        border-color: var(--dark-border);
+        background: var(--dark-surface-light);
+      }
+
+      html:not([data-theme="light"]) .form-hint.field-note {
+        color: #ef9a9a;
+      }
+
+      html:not([data-theme="light"]) .icon-picker {
+        --ip-line: var(--dark-border);
+        --ip-soft: var(--dark-text-muted);
+        background: var(--dark-surface-light);
+        color: var(--dark-text);
+      }
     }
 
     /* ── Row actions: Edit, an "Add" menu, and a ⋯ menu ── */
@@ -2528,13 +3737,6 @@
     }
 
     /* On the coloured module and project headers: ghost buttons (as .btn-ghost). */
-    .module-header .row-edit-btn,
-    .module-header .row-menu-btn {
-      background: rgba(255, 255, 255, 0.15);
-      border-color: rgba(255, 255, 255, 0.3);
-      color: white;
-      box-shadow: none;
-    }
 
     .row-menu {
       position: relative;
@@ -2595,6 +3797,10 @@
       box-shadow: none;
     }
 
+    .row-menu-list button[hidden] {
+      display: none;
+    }
+
     .row-menu-list button i,
     .row-menu-list button svg {
       width: 16px;
@@ -2627,186 +3833,7 @@
       }
     }
 
-
-    /* Older labelled buttons (e.g. the Info tab's custom keys) keep their grouped look.
-       Only direct buttons: menus hold buttons of their own. */
-    .card-actions > button:not(.row-edit-btn) {
-      padding: 7px 13px;
-      font-size: 0.8em;
-      border-radius: 8px;
-      box-shadow: none;
-    }
-
-    .card-actions > button:not(.row-edit-btn):first-child {
-      border-radius: 20px 8px 8px 20px;
-    }
-
-    .card-actions > button:not(.row-edit-btn):last-child {
-      border-radius: 8px 20px 20px 8px;
-    }
-
-    .card-actions > button:not(.row-edit-btn):only-child {
-      border-radius: 20px;
-      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.15);
-    }
-
-    .card-actions > button:not(.row-edit-btn):hover {
-      border-radius: 20px !important;
-    }
-
-    /* Edit | Add | ⋯ read as one segmented control: round outer ends, tight inner
-       corners, a 2px seam, and the hovered segment rounds fully. Position is counted
-       among the row's controls, not inside each menu's wrapper. */
-    .card-actions:has(.row-edit-btn, .row-menu) {
-      gap: 2px;
-    }
-
-    .card-actions > .row-edit-btn,
-    .card-actions > .row-menu > .row-menu-btn {
-      border-radius: 6px;
-      transition: border-radius 0.25s cubic-bezier(.4, 0, .2, 1), box-shadow 0.25s cubic-bezier(.4, 0, .2, 1), filter 0.15s ease;
-    }
-
-    .card-actions > .row-edit-btn:first-child,
-    .card-actions > .row-menu:first-child > .row-menu-btn {
-      border-radius: 16px 6px 6px 16px;
-    }
-
-    .card-actions > .row-edit-btn:last-child,
-    .card-actions > .row-menu:last-child > .row-menu-btn {
-      border-radius: 6px 16px 16px 6px;
-    }
-
     /* Wrapped onto several lines, each line rounds its own ends (js/rows.js). */
-    .card-actions > button:not(.row-edit-btn).first-in-row {
-      border-radius: 20px 8px 8px 20px;
-    }
-
-    .card-actions > button:not(.row-edit-btn).last-in-row {
-      border-radius: 8px 20px 20px 8px;
-    }
-
-    .card-actions > button:not(.row-edit-btn).only-in-row {
-      border-radius: 20px;
-    }
-
-    .card-actions > .row-edit-btn.first-in-row,
-    .card-actions > .row-menu.first-in-row > .row-menu-btn {
-      border-radius: 16px 6px 6px 16px;
-    }
-
-    .card-actions > .row-edit-btn.last-in-row,
-    .card-actions > .row-menu.last-in-row > .row-menu-btn {
-      border-radius: 6px 16px 16px 6px;
-    }
-
-    .card-actions > .row-edit-btn.only-in-row,
-    .card-actions > .row-menu.only-in-row > .row-menu-btn,
-    .card-actions > .row-edit-btn:only-child,
-    .card-actions > .row-menu:only-child > .row-menu-btn,
-    .card-actions > .row-edit-btn:hover:not(:disabled),
-    .card-actions > .row-menu > .row-menu-btn:hover:not(:disabled),
-    .card-actions > .row-menu > .row-menu-btn[aria-expanded="true"] {
-      border-radius: 16px;
-    }
-
-    .funfact-card {
-      background: #fffde7;
-      border: 1px solid #ffe082;
-      border-radius: 15px;
-      padding: 12px 16px;
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      margin-bottom: 6px;
-    }
-
-    .funfact-card .card-main .card-title {
-      font-size: 0.87em;
-      color: #5d4037;
-    }
-
-    /* ── Module ── */
-    .module {
-      background: var(--card-background);
-      border: 1px solid #e0e0e0;
-      border-radius: 16px;
-      margin-bottom: 14px;
-      overflow: hidden;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
-    }
-
-    .module-header {
-      background: linear-gradient(135deg, var(--primary-dark), var(--tertiary-color));
-      color: white;
-      padding: 16px 20px;
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-
-    .mod-icon {
-      font-size: 1.2em;
-      flex-shrink: 0;
-    }
-
-    .mod-info {
-      flex: 1;
-      min-width: 120px;
-    }
-
-    .mod-title {
-      font-size: 1em;
-      font-weight: 600;
-    }
-
-    .mod-sub {
-      font-size: 0.8em;
-      opacity: 0.82;
-      margin-top: 1px;
-    }
-
-    /* Shown for ordering only — reads as a reference, not editable content. */
-    .module.project-ref {
-      opacity: 0.96;
-    }
-
-    .module.project-ref>.module-header {
-      background: linear-gradient(135deg, #55608a, #6b78a8);
-    }
-
-    .proj-ref-badge {
-      display: inline-block;
-      font-size: 0.62em;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      background: rgba(255, 255, 255, 0.22);
-      padding: 2px 7px;
-      border-radius: 6px;
-      margin-right: 8px;
-      vertical-align: middle;
-    }
-
-    /* Marks a PigeonFiles submission among the files of a module or assignment. */
-    .pigeon-badge {
-      display: inline-block;
-      font-size: 0.68em;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      color: #6a1b9a;
-      background: rgba(123, 31, 162, 0.1);
-      padding: 2px 7px;
-      border-radius: 6px;
-      margin-right: 8px;
-      vertical-align: 1px;
-    }
-
-    .pigeon-link-warning {
-      color: var(--warning-color, #fb8c00);
-    }
 
     /* The list under a field with data-suggest (js/suggest.js): fixed to the viewport, at
        most six rows, above the edit panel and modals. */
@@ -2874,109 +3901,7 @@
       font-variant-numeric: tabular-nums;
     }
 
-    .module-content {
-      padding: 10px 12px;
-    }
-
-    /* Two separate lists so drag-and-drop can never interleave materials and fun facts. */
-    .module-materials,
-    .module-funfacts {
-      display: flex;
-      flex-direction: column;
-    }
-
-    .module-funfacts:not(:empty) {
-      margin-top: 6px;
-      padding-top: 6px;
-      border-top: 1px dashed #e0e0e0;
-    }
-
-    /* ── Project group block ── */
-    .project-group-block {
-      background: #f5f5f5;
-      border: 1px solid #e0e0e0;
-      border-radius: 12px;
-      margin-bottom: 8px;
-      overflow: hidden;
-    }
-
-    .pgb-head {
-      background: rgba(57, 73, 171, 0.08);
-      border-bottom: 1px solid #e0e0e0;
-      padding: 10px 14px;
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-
-    .pgb-name {
-      font-weight: 600;
-      font-size: 0.9em;
-      flex: 1;
-      min-width: 0;
-    }
-
-    .pgb-details {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 6px 10px;
-      flex-basis: 100%;
-      min-width: 0;
-    }
-
-    .pgb-topic {
-      flex: 1 1 260px;
-      min-width: 0;
-      font-size: 0.82em;
-      line-height: 1.45;
-      color: #546e7a;
-    }
-
-    .pgb-chip {
-      background: rgba(57, 73, 171, 0.1);
-      padding: 3px 10px;
-      border-radius: 20px;
-      font-size: 0.78em;
-      color: var(--primary-dark-text);
-    }
-
-    .pgb-members {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 4px;
-      padding: 8px 14px;
-    }
-
-    .member-chip {
-      background: white;
-      border: 1px solid #e0e0e0;
-      padding: 4px 12px;
-      border-radius: 20px;
-      font-size: 0.8em;
-    }
-
-    .pgb-files {
-      padding: 0 10px;
-    }
-
-    .pgb-files:not(:empty) {
-      padding-bottom: 4px;
-    }
-
-    .project-group-block > .block-add-bar {
-      padding: 6px 10px 10px;
-    }
-
-    /* ── Module / project tools: the state icon, then Edit and ⋯ ── */
-    .mod-tools {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      margin-left: auto;
-      flex-shrink: 0;
-    }
+    /* ── How an item shows on the course page: its state icon, and the choices in its menu ── */
 
     /* The state icon (stateButtonHtml): a small round icon button. */
     .state-menu > .row-menu-btn {
@@ -2985,45 +3910,6 @@
       padding: 0;
       border-radius: 50%;
       font-size: 0.85em;
-    }
-
-    /* On cards it is a quiet icon until hovered, so it does not compete with Edit. */
-    .material-card .state-menu > .row-menu-btn {
-      background: transparent;
-      border-color: transparent;
-      box-shadow: none;
-      color: #9e9e9e;
-    }
-
-    .material-card .state-menu > .row-menu-btn:hover,
-    .material-card .state-menu > .row-menu-btn[aria-expanded="true"] {
-      background: rgba(0, 0, 0, 0.06);
-      box-shadow: none;
-    }
-
-    .material-card .state-menu.is-pinned > .row-menu-btn {
-      color: var(--primary-text);
-    }
-
-    /* A hidden module or project: a grey header and faded content, as students won't see it.
-       The child selector outranks the themes' header colours (main.css). */
-    .module > .module-header.is-hidden {
-      background: linear-gradient(135deg, #616161, #8a8a8a);
-    }
-
-    .module-header.is-hidden .mod-icon,
-    .module-header.is-hidden .mod-info {
-      opacity: 0.75;
-    }
-
-    .module:has(> .module-header.is-hidden) > .module-content {
-      opacity: 0.6;
-      transition: opacity 0.2s;
-    }
-
-    .module:has(> .module-header.is-hidden) > .module-content:hover,
-    .module:has(> .module-header.is-hidden) > .module-content:focus-within {
-      opacity: 1;
     }
 
     /* Choices in a menu: label with a hint under it, and a check on the current one. */
@@ -3056,114 +3942,6 @@
     .row-menu-list .row-menu-check {
       margin: 3px 0 0 8px;
       opacity: 1;
-    }
-
-    /* ── The add bar at the foot of a module, project or group ── */
-    .block-add-bar {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      padding-top: 4px;
-    }
-
-    .block-add-btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 6px 12px;
-      border: 1.5px dashed rgba(0, 0, 0, 0.18);
-      border-radius: 16px;
-      background: transparent;
-      color: #616161;
-      font-size: 0.8em;
-      font-weight: 500;
-      box-shadow: none;
-    }
-
-    .block-add-btn > :is(i, svg) {
-      font-size: 0.8em;
-      opacity: 0.7;
-    }
-
-    .block-add-btn:hover {
-      border-style: solid;
-      border-color: var(--primary-color);
-      color: var(--primary-text);
-      background: rgba(57, 73, 171, 0.06);
-      box-shadow: none;
-      filter: none;
-    }
-
-    .empty-content.block-empty {
-      padding: 10px;
-      margin: 0 0 6px;
-      font-size: 0.88em;
-    }
-
-    .project-desc-card {
-      background: #f7f8fc;
-    }
-
-    html[data-theme="dark"] .block-add-btn {
-      border-color: var(--dark-border);
-      color: var(--dark-text-muted);
-    }
-
-    html[data-theme="dark"] .block-add-btn:hover {
-      border-color: var(--primary-text);
-      color: var(--dark-text);
-      background: rgba(255, 255, 255, 0.05);
-    }
-
-    html[data-theme="dark"] .project-desc-card {
-      background: var(--dark-surface-light);
-    }
-
-    html[data-theme="dark"] .material-card .state-menu > .row-menu-btn {
-      background: transparent;
-      border-color: transparent;
-      color: var(--dark-text-muted);
-    }
-
-    html[data-theme="dark"] .material-card .state-menu > .row-menu-btn:hover,
-    html[data-theme="dark"] .material-card .state-menu > .row-menu-btn[aria-expanded="true"] {
-      background: rgba(255, 255, 255, 0.08);
-    }
-
-    html[data-theme="dark"] .material-card .state-menu.is-pinned > .row-menu-btn {
-      color: var(--tertiary-text);
-    }
-
-    @media (prefers-color-scheme: dark) {
-      html:not([data-theme="light"]) .block-add-btn {
-        border-color: var(--dark-border);
-        color: var(--dark-text-muted);
-      }
-
-      html:not([data-theme="light"]) .block-add-btn:hover {
-        border-color: var(--primary-text);
-        color: var(--dark-text);
-        background: rgba(255, 255, 255, 0.05);
-      }
-
-      html:not([data-theme="light"]) .project-desc-card {
-        background: var(--dark-surface-light);
-      }
-
-      html:not([data-theme="light"]) .material-card .state-menu > .row-menu-btn {
-        background: transparent;
-        border-color: transparent;
-        color: var(--dark-text-muted);
-      }
-
-      html:not([data-theme="light"]) .material-card .state-menu > .row-menu-btn:hover,
-      html:not([data-theme="light"]) .material-card .state-menu > .row-menu-btn[aria-expanded="true"] {
-        background: rgba(255, 255, 255, 0.08);
-      }
-
-      html:not([data-theme="light"]) .material-card .state-menu.is-pinned > .row-menu-btn {
-        color: var(--tertiary-text);
-      }
     }
 
     /* ── Settings form ── */
@@ -3207,12 +3985,6 @@
     .sg-grid2 {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-      gap: 10px 14px;
-    }
-
-    .sg-grid3 {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
       gap: 10px 14px;
     }
 
@@ -3284,67 +4056,13 @@
       display: inline-flex;
     }
 
-    .timetable-card.is-hidden .dcl-text,
-    .timetable-card.is-hidden .dynamic-card-body {
-      opacity: 0.6;
-    }
-
     .tt-preview {
-      padding: 0 14px;
       transition: grid-template-rows .35s cubic-bezier(.4, 0, .2, 1), opacity .35s cubic-bezier(.4, 0, .2, 1),
         padding .35s cubic-bezier(.4, 0, .2, 1);
     }
 
     .tt-preview.visible {
-      padding-bottom: 14px;
-    }
-
-    /* Timetables as rows: the handle, the Name, the two IDs and the buttons, under one head of
-       column names (shown once there is a row). */
-    .tt-add-btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-    }
-
-    .tt-head,
-    .timetable-card > .tt-row {
-      display: grid;
-      grid-template-columns: 18px minmax(160px, 1fr) 128px 128px 146px;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .tt-head {
-      padding: 0 12px 6px;
-      color: #9e9e9e;
-      font-size: 0.72em;
-      font-weight: 700;
-      letter-spacing: 0.05em;
-      text-transform: uppercase;
-    }
-
-    .tt-body:not(:has(.timetable-card)) .tt-head {
-      display: none;
-    }
-
-    .timetable-card > .tt-row {
-      padding: 8px 10px 8px 12px;
-    }
-
-    .timetable-card > .tt-row input[type=text] {
-      padding: 8px 14px;
-    }
-
-    .timetable-card > .tt-row .dynamic-card-actions {
-      justify-content: flex-end;
-    }
-
-    .tt-grip {
-      display: inline-flex;
-      justify-content: center;
-      color: #b0b7c3;
-      cursor: grab;
+      padding: 14px 0;
     }
 
     .timetable-card.is-hidden > .tt-row input {
@@ -3370,12 +4088,9 @@
       pointer-events: none;
     }
 
-    .tt-add-btn {
-      font-size: 0.8rem;
-    }
-
     /* A copy just made shows where it went. */
     .timetable-card.is-new {
+      border-radius: 14px;
       animation: ttNew 1.6s ease-out;
     }
 
@@ -3389,80 +4104,10 @@
       }
     }
 
-    /* Phones: the Name on its own line, then the IDs and the buttons. */
-    @media (max-width: 640px) {
-      .tt-head {
-        display: none;
-      }
-
-      .timetable-card > .tt-row {
-        grid-template-columns: 18px 1fr 1fr;
-      }
-
-      .timetable-card > .tt-row > .tt-name-cell {
-        grid-column: 2 / -1;
-      }
-
-      .timetable-card > .tt-row > [name=tt_id] {
-        grid-column: 2;
-      }
-
-      .timetable-card > .tt-row > [name=tt_class] {
-        grid-column: 3;
-      }
-
-      .timetable-card > .tt-row > .dynamic-card-actions {
-        grid-column: 1 / -1;
-      }
-    }
-
     .icon-input-wrap {
       display: flex;
       align-items: center;
       gap: 10px;
-    }
-
-    /* A file's Link: Drive, Upload, then the pasted link in a smaller field; on a narrow
-       screen the field wraps under the buttons instead of squeezing them. */
-    .drive-link-wrap {
-      flex-wrap: wrap;
-    }
-
-    /* [type] outranks the forms' input[type="text"] rule further down. */
-    .drive-link-wrap input[type="text"] {
-      flex: 1 1 180px;
-      min-width: 0;
-      padding: 6px 12px;
-      font-size: 0.8em;
-    }
-
-    /* A file's own buttons: label, link, colour and remove on one line each; on a narrow
-       screen the colours wrap under the fields. */
-    .cb-list {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    .cb-list:not(:empty) {
-      margin-bottom: 8px;
-    }
-
-    .cb-row {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .cb-row .cb-label {
-      flex: 0 1 140px;
-      min-width: 90px;
-    }
-
-    .cb-row .cb-url {
-      flex: 1 1 200px;
-      min-width: 0;
     }
 
     /* Every colour choice (paletteSwatchesHtml): the course's theme colours, a gap, then
@@ -3518,14 +4163,6 @@
       }
     }
 
-    .drive-link-wrap button {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      flex-shrink: 0;
-      white-space: nowrap;
-    }
-
     /* An icon field's preview: redrawn with a new <i> as the field changes (js/icons.js). */
     .fa-preview {
       display: inline-flex;
@@ -3558,55 +4195,37 @@
       z-index: 100001 !important;
     }
 
-    .icon-preview-el {
-      font-size: 1.6em;
-      color: var(--primary-text);
-      width: 28px;
-      text-align: center;
-      flex-shrink: 0;
-    }
-
     .color-picker-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      margin-bottom: 8px;
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 12px 10px;
     }
 
-    /* Stretches to fill the Appearance card, wrapping fewer-per-row on narrow screens. */
-    .color-picker-item {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 4px;
-      flex: 1 1 96px;
-      min-width: 0;
+    .color-picker-item .form-label {
+      margin-bottom: 6px;
+      font-weight: 500;
+      font-size: 0.7em;
+      letter-spacing: 0.02em;
     }
 
     .color-picker-item input[type=color] {
+      display: block;
       width: 100%;
       height: 38px;
-      padding: 2px;
-      border-radius: 10px;
-      border: 1.5px solid #e0e0e0;
+      margin-bottom: 6px;
+      padding: 3px;
+      border-radius: 11px;
+      border: 1px solid var(--item-edge);
       cursor: pointer;
       background: none;
-    }
-
-    .color-label {
-      font-size: 0.7em;
-      color: #9e9e9e;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
     }
 
     /* Native colour input has no hex entry, so this stays two-way synced with it
        (see onThemeHexInput/onThemeSwatchInput). */
     input[type=text].tc-hex {
       width: 100%;
-      padding: 5px 6px;
-      font-size: 0.72em;
+      padding: 7px 4px;
+      font-size: 0.74em;
       text-align: center;
       border-radius: 8px;
       font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
@@ -3620,7 +4239,7 @@
 
     /* Recoloured live from the pickers via --tp-* custom properties (updateThemePreview). */
     .theme-preview {
-      margin-top: 12px;
+      margin-top: 16px;
       border: 1px solid #e0e0e0;
       border-radius: 14px;
       overflow: hidden;
@@ -3632,10 +4251,26 @@
     .tp-header {
       background: linear-gradient(135deg, var(--tp-primary, #3949ab), var(--tp-primary-dark, #1a237e));
       color: #fff;
-      padding: 12px 16px;
+      padding: 14px 16px;
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 14px;
+    }
+
+    /* The icon is the button that changes it. */
+    .tp-header .icon-pick {
+      width: 48px;
+      height: 48px;
+      border-color: rgba(255, 255, 255, 0.3);
+      background: rgba(255, 255, 255, 0.14);
+      box-shadow: none;
+      color: #fff;
+      font-size: 1.5em;
+    }
+
+    .tp-header .icon-pick:is(:hover, [aria-expanded="true"]) {
+      border-color: rgba(255, 255, 255, 0.7);
+      box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.18);
     }
 
     .tp-head-text {
@@ -3645,24 +4280,14 @@
 
     .tp-title {
       font-weight: 700;
-      font-size: 0.88em;
-      line-height: 1.2;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      font-size: 1em;
+      line-height: 1.3;
+      overflow-wrap: anywhere;
     }
 
     .tp-sub {
-      font-size: 0.7em;
+      font-size: 0.8em;
       opacity: 0.85;
-    }
-
-    .tp-chip {
-      background: rgba(255, 255, 255, 0.18);
-      border-radius: 20px;
-      padding: 3px 10px;
-      font-size: 0.68em;
-      flex-shrink: 0;
     }
 
     .tp-body {
@@ -3678,26 +4303,12 @@
       background: linear-gradient(135deg, var(--tp-primary-dark, #1a237e), var(--tp-tertiary, #2196F3));
       color: #fff;
       border-radius: 9px;
-      padding: 7px 12px;
-      font-size: 0.72em;
+      padding: 9px 14px;
+      font-size: 0.82em;
       font-weight: 600;
       display: flex;
       align-items: center;
       gap: 7px;
-    }
-
-    .tp-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 5px;
-    }
-
-    .tp-pill {
-      color: #fff;
-      border-radius: 20px;
-      padding: 3px 11px;
-      font-size: 0.68em;
-      font-weight: 600;
     }
 
     .icon-find-link {
@@ -3746,92 +4357,121 @@
       transform: none;
     }
 
+    /* ── Weights (Info): an assessment a row, then the total ── */
     .grade-table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 0.875em;
-    }
-
-    .grade-table tbody:not(:last-child) td,
-    .grade-table tr:not(:last-child) td {
-      border-bottom: 1px solid #f0f0f0;
+      font-size: 0.93em;
     }
 
     .grade-table td {
-      padding: 7px 4px;
-      vertical-align: middle;
+      height: 53px;
+      padding: 0 5px;
+      border-bottom: 1px solid var(--item-line);
+      color: var(--item-soft);
+      white-space: nowrap;
+    }
+
+    .grade-table .gt-drag {
+      width: 20px;
+      padding-left: 0;
+    }
+
+    .grade-table .gt-icon {
+      width: 26px;
+      color: var(--primary-text);
+      font-size: 1.05em;
+      text-align: center;
+    }
+
+    /* main.css colours this one for the course page. */
+    .grade-table .gt-icon > :is(i, svg) {
+      color: inherit !important;
     }
 
     .grade-table .gt-label {
+      padding-left: 7px;
+      color: var(--item-text);
       font-weight: 500;
-      color: var(--text-color);
-      padding-right: 12px;
+      white-space: normal;
+    }
+
+    .grade-table .gt-pct {
+      width: 98px;
     }
 
     .grade-table .gt-pct input {
-      width: 70px;
+      display: inline-block;
+      width: 72px;
+      margin-right: 3px;
+      padding: 8px 6px;
       text-align: center;
-      padding: 6px 8px;
     }
 
-    .grade-table .gt-unit {
-      color: #9e9e9e;
-      font-size: 0.85em;
-      padding: 0 6px;
+    .grade-table .gt-done {
+      width: 88px;
+      padding-left: 16px;
     }
 
-    .grade-table .gt-done select {
-      padding: 6px 10px;
+    .grade-table .gt-done label {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 8px 0;
+      cursor: pointer;
+    }
+
+    .grade-table .gt-done input {
+      width: 17px;
+      height: 17px;
+      margin: 0;
+      accent-color: var(--success-color);
+      cursor: pointer;
     }
 
     .grade-table .gt-del {
-      width: 32px;
-      text-align: right;
-    }
-
-    .grade-table .gt-del .btn-icon {
-      padding: 5px 8px;
-    }
-
-    .grade-table tr.grading-cat-head td {
-      padding-top: 14px;
-      font-size: 0.72em;
-      font-weight: 700;
-      color: #9e9e9e;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-    }
-
-    .grade-table tbody:first-child tr.grading-cat-head td {
-      padding-top: 7px;
-    }
-
-    /* Each category is a <tbody>, dragged by its header's handle; entries by their own. */
-    .grade-table td.gt-drag {
-      width: 20px;
-      padding-left: 0;
+      width: 34px;
       padding-right: 0;
     }
 
-    .grade-table tr.grading-cat-head td.gt-drag {
-      font-size: inherit;
-    }
-
-    /* The dragged copy of a row or category, laid out as a table again. */
+    /* The dragged copy of a row, laid out as a table again. */
     .grade-table .sortable-fallback {
       display: table;
-      background: var(--card-background);
+      background: var(--item-bg);
+    }
+
+    .grade-foot {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px 16px;
+      margin-top: 14px;
     }
 
     .grade-total {
-      margin-top: 6px;
-      text-align: right;
-      font-size: 0.82em;
-      color: #9e9e9e;
+      display: flex;
+      align-items: baseline;
+      gap: 9px;
+      color: var(--item-soft);
+      font-size: 0.88em;
+    }
+
+    #grade-left:empty {
+      display: none;
     }
 
     .grade-total strong {
-      color: var(--primary-text);
+      color: var(--item-text);
+      font-size: 1.12em;
+    }
+
+    .grade-total strong.is-full {
+      color: var(--success-color);
+    }
+
+    .grade-total strong.is-over {
+      color: var(--danger-color);
     }
 
     /* ── Forms ── */
@@ -4122,6 +4762,10 @@
       margin-bottom: 12px;
     }
 
+    .date-presets[hidden] {
+      display: none;
+    }
+
     .date-presets-label {
       flex-basis: 100%;
       font-size: 0.77em;
@@ -4386,18 +5030,6 @@
       }
     }
 
-    .material-card {
-      animation: fadeSlideIn 0.16s ease-out backwards;
-    }
-
-    .module {
-      animation: fadeSlideIn 0.16s ease-out backwards;
-    }
-
-    .funfact-card {
-      animation: fadeSlideIn 0.16s ease-out backwards;
-    }
-
     /* A short, subtle fade for new tab content, so frequent switching stays calm.
        The sticky toolbar does not animate. */
     .section-body> [inert]:not(.section-topbar) {
@@ -4437,9 +5069,6 @@
 
     @media (prefers-reduced-motion: reduce) {
 
-      .material-card,
-      .module,
-      .funfact-card,
       .course-header,
       .section-tabs,
       .section-body.loaded,
@@ -4662,48 +5291,6 @@
 
       /* Modules / Projects on phones: the actions stay on the title's row as icons
          (pencil, plus, ⋯), as on items, and a long title wraps beside them. */
-      .module-header {
-        flex-wrap: nowrap;
-        padding: 12px 12px 12px 14px;
-      }
-
-      .module-header .mod-info {
-        min-width: 0;
-        overflow-wrap: anywhere;
-      }
-
-      .material-card .row-edit-btn,
-      .funfact-card .row-edit-btn,
-      .pgb-head .row-edit-btn,
-      .module-header .row-edit-btn,
-      .module-header .row-menu-btn.has-text {
-        width: 32px;
-        padding: 0;
-      }
-
-      .material-card .row-edit-btn span,
-      .funfact-card .row-edit-btn span,
-      .pgb-head .row-edit-btn span,
-      .module-header .row-edit-btn span,
-      .module-header .row-menu-btn.has-text span,
-      .module-header .row-menu-btn.has-text .row-menu-caret {
-        display: none;
-      }
-
-      .module-header .row-menu-btn .row-menu-icon {
-        display: inline-block;
-      }
-
-      .material-card,
-      .funfact-card {
-        padding-left: 10px;
-        padding-right: 10px;
-        gap: 8px;
-      }
-
-      .pgb-head {
-        padding: 10px 12px;
-      }
 
       /* Phones: icons only, as even circles. The short Archived tag keeps its text. */
       .ch-action .ch-action-label {
@@ -4790,10 +5377,6 @@
 
       .settings-body {
         padding: 12px;
-      }
-
-      .card-actions .btn-icon {
-        padding: 5px 8px;
       }
     }
 
@@ -4950,13 +5533,6 @@
       color: var(--dark-text);
     }
 
-    html[data-theme="dark"] .module-header .row-edit-btn,
-    html[data-theme="dark"] .module-header .row-menu-btn {
-      background: rgba(255, 255, 255, 0.15);
-      border-color: rgba(255, 255, 255, 0.3);
-      color: white;
-    }
-
     html[data-theme="dark"] .row-menu-sep {
       background: var(--dark-border);
     }
@@ -4979,10 +5555,6 @@
 
     html[data-theme="dark"] .row-menu-list button.is-danger {
       color: #ef9a9a;
-    }
-
-    html[data-theme="dark"] .pgb-topic {
-      color: var(--dark-text-muted);
     }
 
     html[data-theme="dark"] .nc-lecturer {
@@ -5100,57 +5672,6 @@
       border-color: var(--dark-border);
     }
 
-    html[data-theme="dark"] .material-card {
-      background: var(--dark-surface);
-      border-color: var(--dark-border);
-      color: var(--dark-text);
-    }
-
-    html[data-theme="dark"] .card-detail {
-      color: var(--dark-text-muted);
-    }
-
-    html[data-theme="dark"] .funfact-card {
-      background: #3e2b00;
-      border-color: #5d3a00;
-    }
-
-    html[data-theme="dark"] .funfact-card .card-main .card-title {
-      color: #ffd54f;
-    }
-
-    html[data-theme="dark"] .module {
-      background: var(--dark-surface);
-      border-color: var(--dark-border);
-    }
-
-    html[data-theme="dark"] .module-content {
-      background: var(--dark-surface);
-    }
-
-    html[data-theme="dark"] .module-funfacts:not(:empty) {
-      border-top-color: var(--dark-border);
-    }
-
-    html[data-theme="dark"] .iep-inner {
-      background: var(--dark-surface-light);
-      border-color: var(--dark-border);
-    }
-
-    html[data-theme="dark"] .inline-edit-foot {
-      border-top-color: var(--dark-border);
-    }
-
-    html[data-theme="dark"] .iep-links {
-      background: var(--dark-surface);
-      border-color: var(--dark-border);
-    }
-
-    html[data-theme="dark"] .iep-links>summary,
-    html[data-theme="dark"] .iep-links-count {
-      color: var(--dark-text-muted);
-    }
-
     html[data-theme="dark"] .suggest-list {
       background: var(--dark-surface-light);
       border-color: var(--dark-border);
@@ -5170,38 +5691,8 @@
       color: var(--dark-text-muted);
     }
 
-    html[data-theme="dark"] .pigeon-badge {
-      color: #ce93d8;
-      background: rgba(206, 147, 216, 0.14);
-    }
-
     html[data-theme="dark"] .form-hint.pigeon-link-warning {
       color: #ffb74d;
-    }
-
-    html[data-theme="dark"] .project-group-block {
-      background: var(--dark-surface);
-      border-color: var(--dark-border);
-    }
-
-    html[data-theme="dark"] .pgb-head {
-      background: var(--dark-surface-light);
-      border-color: var(--dark-border);
-    }
-
-    html[data-theme="dark"] .pgb-name {
-      color: var(--dark-text);
-    }
-
-    html[data-theme="dark"] .pgb-chip {
-      background: rgba(57, 73, 171, 0.25);
-      color: var(--dark-text);
-    }
-
-    html[data-theme="dark"] .member-chip {
-      background: var(--dark-surface-light);
-      border-color: var(--dark-border);
-      color: var(--dark-text);
     }
 
     html[data-theme="dark"] .settings-group {
@@ -5254,30 +5745,10 @@
       color: var(--dark-text-muted);
     }
 
-    html[data-theme="dark"] .grade-table .gt-label {
-      color: var(--dark-text);
-    }
 
-    html[data-theme="dark"] .grade-table .gt-unit {
-      color: var(--dark-text-muted);
-    }
 
-    html[data-theme="dark"] .grade-table tr.grading-cat-head td {
-      color: var(--dark-text-muted);
-    }
 
-    html[data-theme="dark"] .grade-table tbody:not(:last-child) td,
-    html[data-theme="dark"] .grade-table tr:not(:last-child) td {
-      border-color: var(--dark-border);
-    }
 
-    html[data-theme="dark"] .grade-table .sortable-fallback {
-      background: var(--dark-surface);
-    }
-
-    html[data-theme="dark"] .grade-total {
-      color: var(--dark-text-muted);
-    }
 
     html[data-theme="dark"] .modal {
       background: var(--dark-surface);
@@ -5513,13 +5984,6 @@
         color: var(--dark-text);
       }
 
-      html:not([data-theme="light"]) .module-header .row-edit-btn,
-      html:not([data-theme="light"]) .module-header .row-menu-btn {
-        background: rgba(255, 255, 255, 0.15);
-        border-color: rgba(255, 255, 255, 0.3);
-        color: white;
-      }
-
       html:not([data-theme="light"]) .row-menu-sep {
         background: var(--dark-border);
       }
@@ -5542,10 +6006,6 @@
 
       html:not([data-theme="light"]) .row-menu-list button.is-danger {
         color: #ef9a9a;
-      }
-
-      html:not([data-theme="light"]) .pgb-topic {
-        color: var(--dark-text-muted);
       }
 
       html:not([data-theme="light"]) .nc-lecturer {
@@ -5660,57 +6120,6 @@
         border-color: var(--dark-border);
       }
 
-      html:not([data-theme="light"]) .material-card {
-        background: var(--dark-surface);
-        border-color: var(--dark-border);
-        color: var(--dark-text);
-      }
-
-      html:not([data-theme="light"]) .card-detail {
-        color: var(--dark-text-muted);
-      }
-
-      html:not([data-theme="light"]) .funfact-card {
-        background: #3e2b00;
-        border-color: #5d3a00;
-      }
-
-      html:not([data-theme="light"]) .funfact-card .card-main .card-title {
-        color: #ffd54f;
-      }
-
-      html:not([data-theme="light"]) .module {
-        background: var(--dark-surface);
-        border-color: var(--dark-border);
-      }
-
-      html:not([data-theme="light"]) .module-content {
-        background: var(--dark-surface);
-      }
-
-      html:not([data-theme="light"]) .module-funfacts:not(:empty) {
-        border-top-color: var(--dark-border);
-      }
-
-      html:not([data-theme="light"]) .iep-inner {
-        background: var(--dark-surface-light);
-        border-color: var(--dark-border);
-      }
-
-      html:not([data-theme="light"]) .inline-edit-foot {
-        border-top-color: var(--dark-border);
-      }
-
-      html:not([data-theme="light"]) .iep-links {
-        background: var(--dark-surface);
-        border-color: var(--dark-border);
-      }
-
-      html:not([data-theme="light"]) .iep-links>summary,
-      html:not([data-theme="light"]) .iep-links-count {
-        color: var(--dark-text-muted);
-      }
-
       html:not([data-theme="light"]) .suggest-list {
         background: var(--dark-surface-light);
         border-color: var(--dark-border);
@@ -5730,38 +6139,8 @@
         color: var(--dark-text-muted);
       }
 
-      html:not([data-theme="light"]) .pigeon-badge {
-        color: #ce93d8;
-        background: rgba(206, 147, 216, 0.14);
-      }
-
       html:not([data-theme="light"]) .form-hint.pigeon-link-warning {
         color: #ffb74d;
-      }
-
-      html:not([data-theme="light"]) .project-group-block {
-        background: var(--dark-surface);
-        border-color: var(--dark-border);
-      }
-
-      html:not([data-theme="light"]) .pgb-head {
-        background: var(--dark-surface-light);
-        border-color: var(--dark-border);
-      }
-
-      html:not([data-theme="light"]) .pgb-name {
-        color: var(--dark-text);
-      }
-
-      html:not([data-theme="light"]) .pgb-chip {
-        background: rgba(57, 73, 171, 0.25);
-        color: var(--dark-text);
-      }
-
-      html:not([data-theme="light"]) .member-chip {
-        background: var(--dark-surface-light);
-        border-color: var(--dark-border);
-        color: var(--dark-text);
       }
 
       html:not([data-theme="light"]) .settings-group {
@@ -5814,30 +6193,10 @@
         color: var(--dark-text-muted);
       }
 
-      html:not([data-theme="light"]) .grade-table .gt-label {
-        color: var(--dark-text);
-      }
 
-      html:not([data-theme="light"]) .grade-table .gt-unit {
-        color: var(--dark-text-muted);
-      }
 
-      html:not([data-theme="light"]) .grade-table tr.grading-cat-head td {
-        color: var(--dark-text-muted);
-      }
 
-      html:not([data-theme="light"]) .grade-table tbody:not(:last-child) td,
-      html:not([data-theme="light"]) .grade-table tr:not(:last-child) td {
-        border-color: var(--dark-border);
-      }
 
-      html:not([data-theme="light"]) .grade-table .sortable-fallback {
-        background: var(--dark-surface);
-      }
-
-      html:not([data-theme="light"]) .grade-total {
-        color: var(--dark-text-muted);
-      }
 
       html:not([data-theme="light"]) .modal {
         background: var(--dark-surface);
@@ -6004,6 +6363,74 @@
       filter: grayscale(1);
     }
 
+    .ch-course ~ .section-body .settings-panel,
+    .info-columns,
+    .info-columns > div {
+      gap: 14px;
+    }
+
+    .info-columns {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
+      align-items: start;
+    }
+
+    .info-columns > div {
+      display: grid;
+      min-width: 0;
+    }
+
+    .info-columns p.form-hint {
+      margin: 0;
+    }
+
+    .appearance-foot {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 4px 16px;
+      margin-top: 10px;
+      font-size: 0.8em;
+    }
+
+    .appearance-foot > .form-hint {
+      font-size: 1em;
+    }
+
+    /* A key the tab has no field of its own for: its name, value and Delete. */
+    .key-row {
+      display: grid;
+      grid-template-columns: minmax(120px, 220px) minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 4px 14px;
+    }
+
+    .key-row + .key-row {
+      margin-top: 12px;
+    }
+
+    .key-row > label {
+      font-size: 0.93em;
+      font-weight: 500;
+      overflow-wrap: anywhere;
+    }
+
+    @media (max-width: 560px) {
+      .key-row {
+        grid-template-columns: minmax(0, 1fr) auto;
+      }
+
+      .key-row > label {
+        grid-column: 1 / -1;
+      }
+    }
+
+    /* What only an Admin can change comes after what a lecturer can. */
+    .settings-panel > .settings-group.permission-locked {
+      order: 1;
+    }
+
     /* Info tab: the lecturers assigned in Settings, read-only. */
     .info-lecturers {
       display: flex;
@@ -6051,6 +6478,20 @@
       border-top: 1px solid rgba(0, 0, 0, 0.08);
     }
 
+    @media (min-width: 769px) {
+      .modal:has(#nc-form) {
+        max-width: 880px;
+      }
+
+      #nc-form .sg-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+
+      #nc-form .nc-wide {
+        grid-column: span 3;
+      }
+    }
+
     .nc-section-title {
       margin: 0 0 12px;
       font-size: 0.72em;
@@ -6074,6 +6515,7 @@
 
     .nc-lecturers {
       display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
       gap: 6px;
       max-height: 240px;
       overflow-y: auto;
@@ -6433,241 +6875,11 @@
       margin: 0 0 16px;
     }
 
-    /* ══ Assignments, 15 Nov 2026: a project's description, files and groups ══ */
-    #section-body .proj-content {
-      --proj-tile: var(--card-background, #fff);
-      --proj-line: #e5e8f0;
-      --proj-soft: #f4f6fb;
-      --proj-muted: #6b7385;
-      --proj-text: #263238;
-    }
-
-    html[data-theme="dark"] #section-body .proj-content {
-      --proj-tile: var(--dark-surface);
-      --proj-line: var(--dark-border);
-      --proj-soft: var(--dark-surface-light);
-      --proj-muted: var(--dark-text-muted);
-      --proj-text: var(--dark-text);
-    }
-
-    @media (prefers-color-scheme: dark) {
-      html:not([data-theme="light"]) #section-body .proj-content {
-        --proj-tile: var(--dark-surface);
-        --proj-line: var(--dark-border);
-        --proj-soft: var(--dark-surface-light);
-        --proj-muted: var(--dark-text-muted);
-        --proj-text: var(--dark-text);
-      }
-    }
-
     /* The description: what the course page shows, a bar in the course's colour beside it. */
-    #section-body .proj-content .project-desc-card {
-      align-items: flex-start;
-      border-color: var(--proj-line);
-      border-left: 4px solid var(--primary-text, var(--primary-color));
-      background: var(--proj-tile);
-    }
-
-    .proj-desc-label {
-      display: flex;
-      align-items: center;
-      gap: 7px;
-      margin-bottom: 6px;
-      color: var(--proj-muted);
-      font-size: 0.72em;
-      font-weight: 700;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
-    }
-
-    .proj-desc-text {
-      color: var(--proj-text);
-      font-size: 0.9em;
-      line-height: 1.6;
-      overflow-wrap: anywhere;
-    }
-
-    .proj-desc-text.is-plain {
-      white-space: pre-line;
-    }
-
-    .proj-desc-text > :first-child {
-      margin-top: 0;
-    }
-
-    .proj-desc-text > :last-child {
-      margin-bottom: 0;
-    }
-
-    .proj-desc-text :is(ul, ol) {
-      margin: 6px 0;
-      padding-left: 1.4em;
-    }
-
-    .proj-desc-empty {
-      color: var(--proj-muted);
-      font-style: italic;
-    }
 
     /* The groups: a heading, then the groups side by side. */
-    .proj-groups {
-      margin: 14px 0 6px;
-    }
-
-    .proj-groups:not(:has(.project-group-block)) {
-      display: none;
-    }
-
-    .proj-groups-head {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      margin: 0 2px 10px;
-      color: var(--proj-muted);
-      font-size: 0.72em;
-      font-weight: 700;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
-    }
-
-    .proj-groups-head::after {
-      content: "";
-      flex: 1;
-      height: 1px;
-      background: var(--proj-line);
-    }
-
-    .proj-groups-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-      align-items: start;
-      gap: 10px;
-    }
-
-    #section-body .proj-content .project-group-block {
-      margin: 0;
-      border: 1px solid var(--proj-line);
-      border-radius: 14px;
-      background: var(--proj-tile);
-      overflow: visible;
-    }
-
-    #section-body .proj-content .pgb-head {
-      flex-wrap: nowrap;
-      align-items: flex-start;
-      gap: 10px;
-      padding: 12px 12px 8px 14px;
-      border: 0;
-      background: transparent;
-    }
-
-    .pgb-badge {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-      width: 34px;
-      height: 34px;
-      border-radius: 10px;
-      background: color-mix(in srgb, var(--primary-color) 12%, transparent);
-      color: var(--primary-text, var(--primary-color));
-      font-size: 0.9em;
-    }
-
-    .pgb-title {
-      flex: 1;
-      min-width: 0;
-    }
-
-    #section-body .proj-content .pgb-name {
-      color: var(--proj-text);
-      font-size: 0.95em;
-      font-weight: 700;
-      line-height: 1.3;
-      overflow-wrap: anywhere;
-    }
-
-    #section-body .proj-content .pgb-topic {
-      margin-top: 2px;
-      color: var(--proj-muted);
-      font-size: 0.82em;
-      line-height: 1.4;
-    }
-
-    #section-body .proj-content .pgb-members {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      padding: 2px 14px 12px 58px;
-    }
-
-    .pgb-nobody {
-      color: var(--proj-muted);
-      font-size: 0.82em;
-      font-style: italic;
-    }
 
     /* A member: their initials in a circle, then the whole name (never cut). */
-    #section-body .proj-content .member-chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 3px 10px 3px 3px;
-      border: 1px solid var(--proj-line);
-      border-radius: 999px;
-      background: var(--proj-soft);
-      color: var(--proj-text);
-      font-size: 0.8em;
-    }
-
-    .member-initials {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      width: 22px;
-      height: 22px;
-      border-radius: 50%;
-      background: color-mix(in srgb, var(--primary-color) 16%, var(--proj-tile));
-      color: var(--primary-text, var(--primary-color));
-      font-size: 0.78em;
-      font-weight: 700;
-      letter-spacing: 0.02em;
-    }
-
-    #section-body .proj-content .member-chip.is-leader {
-      border-color: color-mix(in srgb, #f59e0b 45%, var(--proj-line));
-    }
-
-    .member-star {
-      color: #f59e0b;
-      font-size: 0.85em;
-    }
 
     /* Its files, and its add bar, in the tile. */
-    #section-body .proj-content .pgb-files {
-      padding: 0 10px;
-    }
-
-    #section-body .proj-content .pgb-files:not(:empty) {
-      padding-top: 2px;
-      border-top: 1px dashed var(--proj-line);
-    }
-
-    #section-body .proj-content .pgb-files .material-card {
-      margin: 8px 0 0;
-    }
-
-    #section-body .proj-content .project-group-block > .block-add-bar {
-      padding: 8px 10px 10px;
-    }
-
-    @media (max-width: 600px) {
-      .proj-groups-grid {
-        grid-template-columns: 1fr;
-      }
-
-      #section-body .proj-content .pgb-members {
-        padding-left: 14px;
-      }
-    }
 
