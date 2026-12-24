@@ -68,15 +68,16 @@
     <link rel="stylesheet" href="../css/main.css">
     <!-- Not deferred: the loading skeleton takes the course's colour before it first paints. -->
     <script src="../js/skeleton.js" data-page="course"></script>
-    <!-- async, as everything from another website that the page can start without. -->
-    <script async src="https://kit.fontawesome.com/4dd5c549ad.js" crossorigin="anonymous"></script>
+    <!-- The icons, as on every page. Only downloaded here: js/course-page.js applies them, so the
+         page never waits for another website. -->
+    <link rel="preload" as="style" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" data-icons>
     <!-- Sanitizes the timetable HTML from the EIS proxy before it's set as innerHTML.
          The proxy already strips <script> tags, but that's not full sanitization —
          this is the real defense-in-depth layer against anything else executable. -->
     <script defer src="https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.min.js"></script>
 </head>
 
-<body class="is-loading">
+<body class="is-loading even-icons">
 
     <div id="side-nav-container" class="side-nav-container" style="display: none;">
         <button id="side-nav-toggle" title="Toggle Navigation">
@@ -197,12 +198,12 @@
 
             <div id="announcement-banner" class="announcement-banner" style="display: none;"></div>
 
-            <!-- The course's listed exams and a link to students' results (js/course-page.js). -->
-            <section id="exam-schedule" class="exam-schedule" aria-label="Exams" hidden></section>
+            <!-- The course's listed exams and the next hand-ins (js/course-page.js). -->
+            <section id="exam-schedule" class="exam-schedule" aria-label="Exams and deadlines" hidden></section>
 
             <div class="search-container">
                 <i class="fa-solid fa-search search-icon"></i>
-                <input type="search" id="search-bar" placeholder="Search">
+                <input type="search" id="search-bar" placeholder="Search" aria-label="Search" enterkeyhint="search">
                 <button id="sort-button" class="sort-button" title="Sort Modules">
                     <i class="fa-solid fa-sort-amount-down"></i>
                 </button>
@@ -230,7 +231,7 @@
         </footer>
     </div>
 
-    <div id="mobile-fab" class="mobile-fab" style="display: none;">
+    <div id="mobile-fab" class="mobile-fab" role="button" tabindex="0" aria-label="Modules" style="display: none;">
         <i class="fa-solid fa-stream"></i>
     </div>
     <div id="fab-overlay" class="fab-overlay"></div>

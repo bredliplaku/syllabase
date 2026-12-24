@@ -557,6 +557,7 @@ h2 {
     margin-bottom: 16px;
     overflow: hidden;
     transition: transform 0.3s ease, box-shadow 0.3s ease;
+    scroll-margin: 12px;
 }
 
 @keyframes glow-pulse {
@@ -577,7 +578,9 @@ h2 {
     animation: glow-pulse 1.5s ease-out;
 }
 
-.module.hidden {
+.module.hidden,
+.module .is-no-match,
+:is(.materials-grid, .project-groups-grid):not(:has(> :not(.is-no-match))) {
     display: none;
 }
 
@@ -750,6 +753,12 @@ html[data-theme="dark"] .course-button.archive-course-btn:hover {
     border-top: 1px solid #e0e0e0;
 }
 
+.project-groups-grid.is-alone {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+}
+
 @media (min-width: 769px) {
     .project-groups-grid.desktop-scrollable {
         flex-wrap: nowrap;
@@ -853,8 +862,8 @@ html[data-theme="dark"] .course-button.archive-course-btn:hover {
 }
 
 .group-material-card .material-info {
-    flex-grow: 1;
-    min-width: 150px;
+    flex: 1 1 100px;
+    min-width: 0;
 }
 
 .group-material-card .material-title {
@@ -869,6 +878,7 @@ html[data-theme="dark"] .course-button.archive-course-btn:hover {
 .group-material-card .material-card-actions {
     display: flex;
     gap: 2px;
+    margin-left: auto;
 }
 
 .group-material-card .material-card-actions button {
@@ -1041,7 +1051,7 @@ html[data-theme="dark"] .course-button.archive-course-btn:hover {
 
 /* Compact inline icon for material cards */
 .material-card .material-icon {
-    font-size: 1.5em;
+    font-size: 2em;
     flex-shrink: 0;
     width: 35px;
     height: 35px;
@@ -1050,6 +1060,13 @@ html[data-theme="dark"] .course-button.archive-course-btn:hover {
     justify-content: center;
     border-radius: 10px;
     color: var(--primary-text);
+}
+
+/* Every icon as wide as the next, so the words beside them line up (the course page and the
+   timetable). Weaker than any width of its own. */
+:where(.even-icons) :where(.fa-solid, .fa-regular, .fa-brands) {
+    width: 1.25em;
+    text-align: center;
 }
 
 i[class*="fa-download"],
@@ -3050,6 +3067,7 @@ html[data-theme="dark"] .notify-error {
 
 .side-nav-item i,
 .side-nav-item svg {
+    flex-shrink: 0;
     margin-right: 10px;
     font-size: 1.1em;
     color: var(--primary-text);
@@ -3448,6 +3466,19 @@ body.no-scroll>*:not(#mobile-fab):not(#fab-overlay):not(#mobile-fab-menu) {
     .materials-grid .material-card {
         flex: 0 0 260px;
         max-width: 260px;
+    }
+
+    /* Where students hand in: its cards one under the other, so Submit is never off to the side. */
+    .materials-grid:has(> :is(.pigeon-card, .upload-card)) {
+        flex-direction: column;
+        overflow-x: visible;
+        padding-bottom: 0;
+    }
+
+    .materials-grid:has(> :is(.pigeon-card, .upload-card)) .material-card {
+        flex: none;
+        min-width: 0;
+        max-width: none;
     }
 
     .project-groups-grid {
@@ -5135,6 +5166,37 @@ html[data-theme="dark"] .course-buttons-container.is-archive-mode .archive-cours
     overflow-wrap: anywhere;
 }
 
+/* A deadline: its whole row leads to where students hand in. */
+.exam-schedule-item.is-deadline {
+    position: relative;
+}
+
+.exam-schedule-name a {
+    color: inherit;
+    text-decoration: none;
+}
+
+.exam-schedule-name a::after {
+    content: '';
+    position: absolute;
+    inset: 0 -10px;
+}
+
+.exam-schedule-item.is-deadline:hover {
+    background: color-mix(in srgb, var(--primary-text) 5%, transparent);
+    box-shadow: -10px 0 0 color-mix(in srgb, var(--primary-text) 5%, transparent), 10px 0 0 color-mix(in srgb, var(--primary-text) 5%, transparent);
+}
+
+.exam-schedule-name a:focus-visible {
+    outline: none;
+}
+
+.exam-schedule-name a:focus-visible::after {
+    outline: 2px solid var(--primary-text);
+    outline-offset: -3px;
+    border-radius: 12px;
+}
+
 .exam-schedule-meta {
     display: flex;
     flex: 1;
@@ -5187,6 +5249,11 @@ html[data-theme="dark"] .course-buttons-container.is-archive-mode .archive-cours
     font-size: 0.78em;
     font-weight: 600;
     white-space: nowrap;
+}
+
+.exam-schedule-item.is-soon .exam-schedule-when {
+    background: rgba(251, 140, 0, 0.15);
+    color: #a34f00;
 }
 
 .exam-schedule-item.is-now .exam-schedule-when {
@@ -5331,6 +5398,11 @@ html[data-theme="dark"] .exam-schedule-when {
     color: #90caf9;
 }
 
+html[data-theme="dark"] .exam-schedule-item.is-soon .exam-schedule-when {
+    background: rgba(255, 183, 77, 0.18);
+    color: #ffcc80;
+}
+
 html[data-theme="dark"] .exam-schedule-item.is-now .exam-schedule-when {
     background: rgba(102, 187, 106, 0.18);
     color: #a5d6a7;
@@ -5365,6 +5437,11 @@ html[data-theme="dark"] .exam-schedule-item.is-now .exam-schedule-when {
     html:not([data-theme="light"]) .exam-schedule-when {
         background: rgba(33, 150, 243, 0.18);
         color: #90caf9;
+    }
+
+    html:not([data-theme="light"]) .exam-schedule-item.is-soon .exam-schedule-when {
+        background: rgba(255, 183, 77, 0.18);
+        color: #ffcc80;
     }
 
     html:not([data-theme="light"]) .exam-schedule-item.is-now .exam-schedule-when {

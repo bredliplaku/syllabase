@@ -171,6 +171,21 @@ public page in a new tab, for every role. Which page depends on where you signed
 
 When none of these shows the course, Preview stays dimmed.
 
+### What students see on a course page
+
+- **Coming up:** under the announcements, the course's listed exams and the hand-ins due in the
+  next two weeks (student uploads and PigeonFiles), by date. A hand-in's row leads to it.
+- **Links to a module:** each module and assignment has its own address, such as
+  `/courses/#CHM_103/lab-1-titration`, which opens it. It comes from the title, so a new title
+  makes a new address; the old one then opens the course at its top. Copy it from the module's
+  **⋯ → Copy link** in the editor, or from the address bar after choosing the module in the
+  page's navigation.
+- **Search** covers modules, files, descriptions, fun facts and project groups with their
+  members, with or without accents (`mucollari` finds Muçollari). Modules open on what was
+  found, and go back to how they were after the search.
+- On a phone, files scroll sideways within a module, except beside a hand-in: there the cards
+  are one under the other, so **Submit** is always in view.
+
 ### The tab toolbar
 
 Each tab's toolbar (Save, Add module…) floats below the top bar as you scroll, each
@@ -211,6 +226,9 @@ A new row, or a row's pencil, opens a form in the row's place:
 - The folder on a header sets how it opens for students: **Expanded**, **Collapsed** or
   **Hidden** (the header turns grey). An announcement has a pin instead.
 - **⋯** copies or deletes. Like dragging and hiding, a deletion waits for **Save**.
+- **⋯ → Duplicate** on a module or an assignment puts a copy on top, with everything in it
+  (groups too), its title selected to type the new one. Its student uploads keep their rules but
+  start without dates and files.
 
 On the Links tab, timetables and link buttons are rows of fields to type in directly. In
 Info, **Weights** has a row for each assessment: **+ Assessment** adds one, the rows drag, and
@@ -587,10 +605,9 @@ attribute, which [embed.js](embed.js) reads. Downloaded files leave it out. Ligh
 stand on elements marked `data-holiday-decor` (the course header, the admin's
 course finder, the exam sign-in card).
 
-Icons come from the Font Awesome kit, which loads only on the domains listed in
-the kit's settings. On any other website the loader uses the same free icons from
-jsDelivr instead, following the latest 7.x release as the kit does. If the kit
-moves to a new major version, change `@7` in [embed.js](embed.js) to match.
+Icons are Font Awesome Free's font, from cdnjs, the same file on every page. To move to a new
+version, change its address in every HTML file that has it. The course page and the timetable
+only apply it once their scripts run (`data-icons`), so they never wait for it.
 
 | Change | What happens |
 |---|---|

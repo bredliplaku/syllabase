@@ -16,6 +16,11 @@
    ========================================================================== */
 
 
+// The icons' styles only download with the page (link[data-icons]); applied here, they never
+// hold it up.
+document.querySelectorAll('link[data-icons]').forEach(link => { link.rel = 'stylesheet'; });
+
+
 /* === THEME TOGGLE ========================================================
    Three states cycling auto → (light|dark) → auto, where the manual step is
    whichever is the *opposite* of the current system theme — so one click
@@ -48,18 +53,9 @@ function setupThemeToggle() {
         if (meta) meta.setAttribute('content', currentIsDark() ? '#121212' : '#f4f4f4');
     };
 
-    // The icon is replaced rather than reclassed: Font Awesome's SVG mode
-    // swaps each <i> for an <svg>, so setting className on the original
-    // element would have no effect once the kit has run.
     const updateUI = (pref) => {
-        const old = document.getElementById('theme-toggle-icon');
-        if (old) {
-            const i = document.createElement('i');
-            i.id = 'theme-toggle-icon';
-            i.className = icons[pref] || icons.auto;
-            i.setAttribute('aria-hidden', 'true');
-            old.replaceWith(i);
-        }
+        const icon = document.getElementById('theme-toggle-icon');
+        if (icon) icon.className = icons[pref] || icons.auto;
         if (BTN) {
             const label = pref.charAt(0).toUpperCase() + pref.slice(1);
             BTN.setAttribute('aria-label', `Theme: ${label}`);

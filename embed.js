@@ -90,16 +90,6 @@
         });
     }
 
-    // The Font Awesome kit only loads on domains allowed in its settings. Elsewhere, use
-    // the same free SVG icons and v4 names from jsDelivr (@7: latest 7.x, like the kit).
-    const ICON_FALLBACK = 'https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@7/js/';
-    function loadIconFallback() {
-        const attributes = { crossorigin: 'anonymous' };
-        loadScript(ICON_FALLBACK + 'all.min.js', attributes, false)
-            .then(() => loadScript(ICON_FALLBACK + 'v4-shims.min.js', attributes, false))
-            .catch(error => console.warn('Teaching loader: icons unavailable.', error));
-    }
-
     let failed = false;
     function showError(message) {
         failed = true; // A page still loading is not shown over the message.
@@ -245,9 +235,7 @@
         for (const script of scripts) {
             const attributes = script.crossorigin ? { crossorigin: script.crossorigin } : {};
             const host = new URL(script.src).hostname;
-            if (host === 'kit.fontawesome.com') {
-                loadScript(script.src, attributes, false).catch(loadIconFallback);
-            } else if (script.async || script.optional) {
+            if (script.async || script.optional) {
                 loadScript(script.src, attributes, !script.async, 0)
                     // Google's sign-in prompt, if the login screen was already waiting for it.
                     .then(() => { if (host === 'accounts.google.com') window._gsiOnLoad?.(); })

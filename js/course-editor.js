@@ -3312,6 +3312,22 @@ function blockHeaderHtml(p, { fallbackTitle, fallbackIcon = '', badge = '', isRe
   </div>`;
 }
 
+// A saved block that students see has an address of its own.
+const blockMenuItems = (p, sectionId) => [
+  ...(p.row_index !== 0 && rowState(p).val ? [{ label: 'Copy link', icon: 'fa-solid fa-link', title: 'Opens the course page here', action: 'copyBlockLink(this)' }] : []),
+  { label: 'Duplicate', icon: 'fa-regular fa-clone', action: 'duplicateBlock(this)' }, ...copyMenuItems(sectionId), { separator: true }, DELETE_ITEM];
+
+// The course page's address with this module or assignment (js/course-page.js opens it there).
+async function copyBlockLink(button) {
+  const uid = button.closest('[data-uid]')?.dataset.uid, page = document.getElementById('ch-preview')?.getAttribute('href');
+  if (!page) { toast('Not on any course page yet', 'err'); return; }
+  const shown = Object.values(ROW_STORE).filter(row => ROW_STATES[row.type] === ROW_STATES.module && row.sheet_name === S.course && row.is_archive === S.isArchive && rowState(row).val)
+    .sort((a, b) => (parseFloat(a.b) || 0) - (parseFloat(b.b) || 0));
+  const slugs = TeachingSites.moduleSlugs(shown.map(row => row.c || (row.type === 'project' ? 'Untitled Assignment' : 'Untitled Module')));
+  try { await navigator.clipboard.writeText(`${page}/${encodeURIComponent(slugs[shown.findIndex(row => row.row_uid === uid)])}`); toast('Link copied', 'ok'); }
+  catch { toast('Could not copy the link', 'err'); }
+}
+
 const blockHtml = (p, header, body) => `<div class="item-block${_folded.has(p.row_uid) ? ' is-folded' : ''}" data-uid="${x(p.row_uid)}">${header}<div class="block-body">${body}</div></div>`;
 const blockOf = uid => document.querySelector('#section-body > .item-block' + attrSel(uid));
 
@@ -3403,7 +3419,7 @@ document.addEventListener('click', event => {
 function moduleHeaderHtml(p) {
   return blockHeaderHtml(p, {
     fallbackTitle: 'Untitled Module',
-    actions: `${rowEditBtn(p.row_uid, 'Edit module')}${rowMenuHtml([...copyMenuItems('modules'), DELETE_ITEM], { label: 'More module actions' })}`,
+    actions: `${rowEditBtn(p.row_uid, 'Edit module')}${rowMenuHtml(blockMenuItems(p, 'modules'), { label: 'More module actions' })}`,
   });
 }
 
@@ -3519,7 +3535,7 @@ function showItem(uid) {
 function projectHeaderHtml(p) {
   return blockHeaderHtml(p, {
     fallbackTitle: 'Untitled Assignment', fallbackIcon: 'fa-solid fa-diagram-project',
-    actions: `${rowEditBtn(p.row_uid, 'Edit assignment')}${rowMenuHtml([...copyMenuItems('projects'), DELETE_ITEM], { label: 'More assignment actions' })}`,
+    actions: `${rowEditBtn(p.row_uid, 'Edit assignment')}${rowMenuHtml(blockMenuItems(p, 'projects'), { label: 'More assignment actions' })}`,
   });
 }
 
@@ -3907,6 +3923,8 @@ let _inlineEditSnapshot = null; // the form's values when it opened, as JSON
 let _newRowSeq = 0;
 // Items just added, until their form is kept once: Cancel, or leaving it untouched, takes them away.
 const _fresh = new Set();
+// Of those, the ones duplicated: complete already, so only Cancel takes them away.
+const _duplicates = new Set();
 
 function attrSel(uid) { return `[data-uid="${String(uid).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"]`; }
 const itemEl = uid => document.querySelector('#section-body ' + attrSel(uid));
@@ -3982,7 +4000,7 @@ function closeInlineEdit(discard = false, keep = '') {
   if (!uid) return;
   IconPicker.close();
   const fresh = _fresh.has(uid);
-  const kept = !discard && (inlinePanelDirty() || (fresh && (uid === keep || !neededBy(row || {}))));
+  const kept = !discard && (inlinePanelDirty() || (fresh && (uid === keep || _duplicates.has(uid) || !neededBy(row || {}))));
   if (row && kept) Object.assign(row, readItemForm(row));
   _inlineEditUid = _inlineEditSnapshot = null;
   setDnDDisabled(false);
@@ -4562,6 +4580,27 @@ function addProject() {
   closeInlineEdit();
   const { uid, row } = addNewRow('project', { b: topOrder(), f: 'SHOW' });
   placeNewBlock(uid, projectBlockHtml({ header: row, desc: null, files: [], groups: [] }));
+}
+
+// The same module or assignment once more, on top, with all it holds: an upload box comes without
+// its dates and files. Its title is selected, to type the new one.
+function duplicateBlock(button) {
+  const block = button.closest('.item-block[data-uid]');
+  closeInlineEdit();
+  const head = ROW_STORE[block?.dataset.uid];
+  if (!head) return;
+  const again = el => {
+    const row = ROW_STORE[el.dataset.uid], uid = newCourseRowUid();
+    return ROW_STORE[uid] = { ...row, row_uid: uid, row_index: 0, ...(isUpload(row) ? { h: crypto.randomUUID(), j: copiedRules(row) } : {}) };
+  };
+  const all = (selector, from = block) => [...from.querySelectorAll(selector)].filter(el => ROW_STORE[el.dataset.uid]);
+  const { row_uid, row_index, ...cols } = head;
+  const { uid, row } = addNewRow(head.type, { ...cols, b: topOrder(), c: `${head.c || 'Untitled'} (copy)` });
+  _duplicates.add(uid);
+  if (head.type === 'module') placeNewBlock(uid, moduleBlockHtml(row, all('.block-files > [data-uid], .block-facts > [data-uid]').map(again)));
+  else placeNewBlock(uid, projectBlockHtml({ header: row, desc: all('.block-body > .is-desc').map(again)[0], files: all('.block-body > .block-files > [data-uid]').map(again),
+    groups: all('.proj-groups-grid > [data-uid]').map(group => ({ header: again(group), files: all('.pgb-files > [data-uid]', group).map(again) })) }));
+  document.getElementById('mf_c')?.select();
 }
 
 // What marks a new material or assignment file as a PigeonFiles submission or an upload box.

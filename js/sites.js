@@ -92,6 +92,20 @@
         return parts.length === 1 ? decodeURIComponent(parts[0]) : '\u0000';
     }
 
+    // Accents and capitals are optional when searching: "mucollari" finds "Muçollari".
+    const foldText = text => String(text ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+    // A module's name in a link (#CHM_103/lab-1-titration): its title in plain letters, with -2,
+    // -3 for a title used again. titles come in the modules' own order, the first one lowest.
+    function moduleSlugs(titles) {
+        const used = {};
+        return titles.map(title => {
+            const slug = foldText(title).replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'module';
+            used[slug] = (used[slug] || 0) + 1;
+            return used[slug] > 1 ? `${slug}-${used[slug]}` : slug;
+        });
+    }
+
     function loaderScript(fallback = false, lecturerId = '') {
         if (lecturerId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(lecturerId)) {
             throw new Error('Invalid lecturer ID. Reload Settings and try again.');
@@ -260,7 +274,7 @@
 
     window.TeachingSites = {
         compareLecturers, normalizeWebsite, normalizePath, websiteUrl, manageUrl, sitePage, courseLink, directory, currentDirectory, rpc, rows,
-        centralRows, routeCourse, loaderHtml, loaderScript,
+        centralRows, routeCourse, loaderHtml, loaderScript, foldText, moduleSlugs,
         programmes, compareProgrammes, programmeIds, courseProgrammes, programmeLabel, groupByProgramme
     };
 })();

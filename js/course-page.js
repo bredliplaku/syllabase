@@ -16,10 +16,16 @@ function teachingStorage(kind) {
 const courseStorage = teachingStorage('localStorage');
 const courseSessionStorage = teachingStorage('sessionStorage');
 
+// The address names the course and, after a slash, one of its modules: #CHM_103/lab-1-titration.
+function addressParts() {
+    const [course = '', module = ''] = window.location.hash.slice(1).split('/');
+    try { return { course: decodeURIComponent(course), module: decodeURIComponent(module) }; }
+    catch { return { course: '\u0000', module: '' }; }
+}
+
 function requestedCourse() {
-    let hash = '';
-    try { hash = decodeURIComponent(window.location.hash.slice(1)); } catch { return '\u0000'; }
-    if (hash && !hash.startsWith('module-')) return hash;
+    const { course } = addressParts();
+    if (course && !course.startsWith('module-')) return course;
     return lecturerSite ? TeachingSites.routeCourse(lecturerSite) : '';
 }
 
@@ -49,6 +55,17 @@ let criticalErrorsOnly = true;
 const courseData = { metadata: {}, modules: [] };
 const courseDataCache = {};
 let isProgrammaticScroll = false;
+
+// The icons (a font, from another website) never hold the page up: their styles are only
+// applied here, once this script runs, and a course waits for them at most a moment.
+const iconsReady = new Promise(resolve => {
+    const link = document.querySelector('link[data-icons]');
+    if (!link) return resolve();
+    link.addEventListener('load', resolve);
+    link.addEventListener('error', resolve);
+    link.rel = 'stylesheet';
+    setTimeout(resolve, 1200);
+});
 
 // Course content is authored by people with different access levels. It must never
 // execute script on this origin, which also hosts the signed-in control panel.
@@ -280,6 +297,9 @@ function setupMobileFab() {
     };
     fab.addEventListener('click', toggleMenu);
     overlay.addEventListener('click', toggleMenu);
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && fab.classList.contains('active')) toggleMenu();
+    });
 }
 
 function init() {
@@ -312,6 +332,7 @@ function init() {
         if (hash && availableCourses.length > 0) {
             if (availableCourses.includes(hash)) {
                 if (hash !== currentCourse) selectCourse(hash);
+                else openAddressModule();
             } else {
                 // Trigger backend lookup if hash doesn't exist in current mode
                 tryPublicAccess();
@@ -751,8 +772,50 @@ function applyModuleStates() {
                 module.classList.add('active');
             }
         }
+        markExpanded(module);
     });
 }
+
+// Says whether a module is open to a screen reader too.
+function markExpanded(module) {
+    module.querySelector('.module-header')?.setAttribute('aria-expanded', String(module.classList.contains('active')));
+}
+
+// Opens a module and brings it into view: its middle when all of it fits, else its top.
+function showModule(module, behavior = 'smooth') {
+    if (!module.classList.contains('active')) toggleModule(module);
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) behavior = 'auto';
+    const height = module.querySelector('.module-header').offsetHeight + module.querySelector('.module-content').scrollHeight;
+    module.scrollIntoView({ behavior, block: height < window.innerHeight * 0.8 ? 'center' : 'start' });
+}
+
+const moduleBySlug = slug => [...document.querySelectorAll('#course-content .module')].find(module => module.dataset.slug === slug);
+
+// The module the address names, once its course is shown.
+function openAddressModule(behavior = 'smooth') {
+    const { module: slug } = addressParts();
+    const module = slug && moduleBySlug(slug);
+    if (!module) return;
+    clearSearch();
+    showModule(module, behavior);
+}
+
+// A link to a module of this course: goes there, and leaves its address to copy.
+document.addEventListener('click', event => {
+    const link = event.target.closest?.('a[data-module]');
+    if (!link || event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const module = moduleBySlug(link.dataset.module);
+    if (!module) return;
+    event.preventDefault();
+    const fab = document.getElementById('mobile-fab');
+    if (fab?.classList.contains('active')) fab.click();
+    history.replaceState(history.state, '', link.getAttribute('href'));
+    clearSearch();
+    isProgrammaticScroll = true;
+    setTimeout(() => { isProgrammaticScroll = false; }, 1000);
+    document.querySelectorAll('.side-nav-item').forEach(item => item.classList.toggle('active', item.dataset.module === link.dataset.module));
+    showModule(module);
+});
 
 // Rows that scroll sideways fade at an edge while there is more past it (js/rows.js); each
 // row follows its own scrolling, size and content once watched.
@@ -771,6 +834,8 @@ function toggleModule(moduleEl) {
 
     // Clear any inline styles to ensure scrollHeight is accurate
     content.style.maxHeight = '';
+    // Opened by the search until now: from here on, as chosen.
+    delete moduleEl.dataset.searchOpened;
 
     if (moduleEl.classList.contains('active')) {
         // Closing: from the current height to 0.
@@ -778,11 +843,13 @@ function toggleModule(moduleEl) {
         requestAnimationFrame(() => {
             content.style.maxHeight = '0px';
             moduleEl.classList.remove('active');
+            markExpanded(moduleEl);
         });
         saveModuleState(moduleEl.id, false, true);
     } else {
         // Opening: to the full height, then 'none' so the content can resize.
         moduleEl.classList.add('active');
+        markExpanded(moduleEl);
         content.style.maxHeight = content.scrollHeight + 'px';
 
         const handleTransitionEnd = () => {
@@ -797,10 +864,8 @@ function toggleModule(moduleEl) {
 }
 
 function checkUrlForCourse() {
-    const hash = window.location.hash.substring(1);
-    if (hash && hash !== 'module-') {
-        courseStorage.setItem('urlSelectedCourse', hash);
-    }
+    const { course } = addressParts();
+    if (course && !course.startsWith('module-')) courseStorage.setItem('urlSelectedCourse', course);
 }
 
 // A course's main colour, the first of its theme_colours ("#3949ab, #ffa726, …"), or ''.
@@ -1034,10 +1099,7 @@ async function toggleTimetable(index, btnName) {
 
 function initBackend() {
     // The message also clears the loading skeleton, which otherwise stays up.
-    const fail = () => {
-        showSiteMessage('Courses unavailable', 'Please try again shortly.', true);
-        showImprovedNotification('error', 'Connection Error', 'Failed to connect to backend.');
-    };
+    const fail = () => showSiteMessage('Courses not loaded', 'Could not load. Check your connection.', true);
     tryPublicAccess().then(success => {
         if (success) showMainContent(); else fail();
     }).catch(fail);
@@ -1738,72 +1800,78 @@ async function fetchCourseCodes() {
     return courseMap;
 }
 
+// The search bar: "/" jumps to it, as on the course finder, and a phone's Enter puts the
+// keyboard away, off the results.
 function setupSearchFilter() {
     const searchBar = document.getElementById('search-bar');
-    if (!searchBar) return;
-
-    // "/" jumps to the search, as on the course finder.
-    if (!setupSearchFilter.keyed) {
-        setupSearchFilter.keyed = true;
-        document.addEventListener('keydown', event => {
-            if (event.key !== '/' || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
-            if (event.target.closest?.('input, select, textarea, [contenteditable]')) return;
-            const bar = document.getElementById('search-bar');
-            if (!bar || !bar.getClientRects().length) return;
-            event.preventDefault();
-            bar.focus();
-            bar.select();
-        });
-    }
-
-    searchBar.addEventListener('input', () => {
-        const query = searchBar.value.toLowerCase().trim();
-        const modules = document.querySelectorAll('.module');
-
-        let visibleModules = 0;
-        modules.forEach(module => {
-            const moduleTitle = module.querySelector('.module-title')?.textContent.toLowerCase() || '';
-            const materialCards = module.querySelectorAll('.material-card');
-            let hasMatch = moduleTitle.includes(query);
-
-            materialCards.forEach(card => {
-                const materialTitle = card.querySelector('.material-title')?.textContent.toLowerCase() || '';
-                const materialDesc = card.querySelector('.material-description')?.textContent.toLowerCase() || '';
-                if (materialTitle.includes(query) || materialDesc.includes(query)) {
-                    hasMatch = true;
-                }
-            });
-
-            const projectGroupCards = module.querySelectorAll('.project-group-card');
-            projectGroupCards.forEach(card => {
-                const topic = card.querySelector('.project-group-title')?.textContent.toLowerCase() || '';
-                const description = card.querySelector('.project-group-description')?.textContent.toLowerCase() || '';
-                if (topic.includes(query) || description.includes(query)) {
-                    hasMatch = true;
-                }
-            });
-
-            if (hasMatch) {
-                module.classList.remove('hidden');
-                visibleModules++;
-            } else {
-                module.classList.add('hidden');
-            }
-        });
-
-        let noResultsEl = document.getElementById('no-search-results');
-        if (visibleModules === 0 && !noResultsEl) {
-            noResultsEl = document.createElement('div');
-            noResultsEl.id = 'no-search-results';
-            noResultsEl.setAttribute('class', 'empty-content');
-            noResultsEl.innerHTML = '<i class="fa-solid fa-search"></i><br>No modules match your search.';
-            document.getElementById('course-content').appendChild(noResultsEl);
-        } else if (visibleModules > 0 && noResultsEl) {
-            noResultsEl.remove();
-        }
-
-        positionCatCompanion();
+    if (!searchBar || setupSearchFilter.ready) return;
+    setupSearchFilter.ready = true;
+    document.addEventListener('keydown', event => {
+        if (event.key !== '/' || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+        if (event.target.closest?.('input, select, textarea, [contenteditable]')) return;
+        if (searchBar.disabled || !searchBar.getClientRects().length) return;
+        event.preventDefault();
+        searchBar.focus();
+        searchBar.select();
     });
+    searchBar.addEventListener('keydown', event => {
+        if (event.key === 'Enter' && window.matchMedia('(pointer: coarse)').matches) searchBar.blur();
+    });
+    searchBar.addEventListener('input', applySearch);
+}
+
+function clearSearch() {
+    const searchBar = document.getElementById('search-bar');
+    if (!searchBar?.value) return;
+    searchBar.value = '';
+    applySearch();
+}
+
+// Every word must be in the module's title or in the card itself: files, submissions, groups and
+// their members, descriptions and fun facts. A module found by its title keeps all of its
+// content; any other opens on what matches, and closes again after the search.
+function applySearch() {
+    const content = document.getElementById('course-content');
+    const { foldText } = TeachingSites;
+    const words = foldText(document.getElementById('search-bar').value).trim().split(/\s+/).filter(Boolean);
+    const text = (part, ...selectors) => selectors.map(selector => part.querySelector(selector)?.textContent || '').join(' ');
+    let shown = 0;
+    content.querySelectorAll('.module').forEach(module => {
+        const title = foldText(text(module, '.module-title', '.module-background-number'));
+        const has = value => words.every(word => title.includes(word) || value.includes(word));
+        const whole = has('');
+        let found = false;
+        module.querySelectorAll('.material-card, .project-group-card, .project-module-description, .fun-fact').forEach(part => {
+            const match = whole || has(foldText(part.matches('.material-card') ? text(part, '.material-title', '.material-description') : part.textContent));
+            part.classList.toggle('is-no-match', !match);
+            if (match && !whole) found = true;
+        });
+        // Groups with nothing above them need no line over them.
+        module.querySelector('.project-groups-grid')?.classList.toggle('is-alone', !whole &&
+            !module.querySelector(':is(.material-card, .project-module-description):not(.is-no-match)'));
+        module.classList.toggle('hidden', !whole && !found);
+        if (whole || found) shown++;
+        const active = module.classList.contains('active');
+        if (found && !active) {
+            module.dataset.searchOpened = '';
+            module.querySelector('.module-content').style.maxHeight = '';
+            module.classList.add('active');
+        } else if (!found && 'searchOpened' in module.dataset) {
+            delete module.dataset.searchOpened;
+            module.classList.remove('active');
+        }
+        markExpanded(module);
+    });
+
+    let none = document.getElementById('no-search-results');
+    if (words.length && !shown && !none) {
+        none = document.createElement('div');
+        none.id = 'no-search-results';
+        none.className = 'empty-content';
+        none.innerHTML = '<i class="fa-solid fa-search"></i><br>Nothing found.';
+        content.appendChild(none);
+    } else if (shown || !words.length) none?.remove();
+    positionCatCompanion();
 }
 
 function selectCourse(sheetName) {
@@ -1822,21 +1890,27 @@ function selectCourse(sheetName) {
     const prefix = isArchiveMode ? 'archive_' : 'active_';
     courseStorage.setItem(prefix + 'lastSelectedCourse', sheetName);
     currentCourse = sheetName;
+    // The module the address names stays in it, for this course.
+    const address = addressParts();
+    const hash = '#' + encodeURIComponent(sheetName) +
+        (address.module && matchSiteCourse(address.course) === sheetName ? '/' + encodeURIComponent(address.module) : '');
     // Each current course gets a history entry; the archive keeps to its one, so Back
     // leaves the archive in one go (whichever of its courses is open).
     if (isArchiveMode) {
-        const path = (lecturerSite ? lecturerSite.base_path : location.pathname) + location.search + '#' + encodeURIComponent(sheetName);
+        const path = (lecturerSite ? lecturerSite.base_path : location.pathname) + location.search + hash;
         history.replaceState({ ...history.state, archive: true }, '', path);
     } else if (lecturerSite) {
-        const path = lecturerSite.base_path + window.location.search + '#' + encodeURIComponent(sheetName);
+        const path = lecturerSite.base_path + window.location.search + hash;
         if (location.pathname !== lecturerSite.base_path) history.replaceState({ archive: isArchiveMode }, '', path);
-        else if (location.hash !== '#' + encodeURIComponent(sheetName)) history.pushState({ archive: isArchiveMode }, '', path);
-    } else window.location.hash = sheetName;
+        else if (location.hash !== hash) history.pushState({ archive: isArchiveMode }, '', path);
+    } else if (location.hash !== hash) window.location.hash = hash;
 
     // Remove fab-visible so it re-animates on new course load
     const fabEl = document.getElementById('mobile-fab');
     if (fabEl) fabEl.classList.remove('fab-visible');
 
+    const searchBar = document.getElementById('search-bar');
+    if (searchBar) searchBar.value = '';
     resetUIElements();
     // An archived course of another year (a link, the browser's back): show its year.
     const courseYear = (courseYearMap[sheetName] || '').trim();
@@ -1867,12 +1941,13 @@ function selectCourse(sheetName) {
 
             // Complete the header's icon layout before revealing its title and metadata.
             const header = document.getElementById('course-header');
-            try { await window.FontAwesome?.dom?.i2svg({ node: header }); } catch { }
+            await iconsReady;
             if (sequence !== courseViewSequence || archive !== isArchiveMode) return;
             updateInfoItemRows();
             document.body.classList.add('theme-ready');
             document.body.classList.remove('is-loading');
             document.body.classList.remove('is-switching');
+            openAddressModule('auto');
             if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
                 courseHeaderAnimation = header.animate([
                     { opacity: 0, transform: 'translateY(12px)' },
@@ -1899,12 +1974,12 @@ function selectCourse(sheetName) {
             }, 1000);
         } else {
             document.body.classList.remove('is-switching');
-            if (lecturerSite) showSiteMessage('Course not available', 'This course may have been moved or unassigned.', true);
+            showSiteMessage('Course not available', 'This course may have been moved or unassigned.', true);
         }
-    }).catch(() => {
+    }).catch(error => {
+        console.error('Course not shown:', error);
         if (sequence !== courseViewSequence || archive !== isArchiveMode) return;
-        document.body.classList.remove('is-switching');
-        if (lecturerSite) showSiteMessage('Course unavailable', 'Please try again shortly.', true);
+        showSiteMessage('Course not loaded', 'Could not load. Check your connection.', true);
     });
 }
 
@@ -1942,6 +2017,7 @@ function setupSortAndRender() {
         });
         applyModuleStates();
         setupSearchFilter();
+        if (document.getElementById('search-bar')?.value) applySearch();
         initializeScrollFaders();
         positionCatCompanion();
     };
@@ -2011,7 +2087,7 @@ async function fetchCourseData(sheetName, forceRefresh = false) {
         }
         return data;
     } catch (error) {
-        showImprovedNotification('error', 'Data Error', 'Failed to fetch course data');
+        console.error('Course data:', error);
         throw error;
     }
 }
@@ -2042,6 +2118,7 @@ function revalidateCourseInBackground(sheetName, cacheKeyString) {
                 populateActionButtons(freshData.actionButtons, freshData.metadata);
                 applyColorTheme(freshData.metadata);
                 renderAnnouncements(freshData.announcements);
+                if (!isArchiveMode) renderExamSchedule(examScheduleCache[cacheKeyString] || []);
                 setupSortAndRender();
             }
         }
@@ -2325,7 +2402,9 @@ function coursePlainHtml(value) {
 // uploads; before it opens and after it closes, View shows them what they uploaded.
 const UPLOAD_NAME_WORDS = { id: 'ID', name: 'Name', surname: 'Surname', group: 'Group', course: 'Course', date: 'Date', number: '1', own: 'Text' };
 function uploadCardHtml(m) {
-    const { types, maxMb, files, nameFormat, opens, due, late } = m.rules;
+    const { types, maxMb, files, nameFormat, late } = m.rules;
+    // Text rather than a date when the course comes from the tab's own copy (JSON).
+    const opens = m.rules.opens && new Date(m.rules.opens), due = m.rules.due && new Date(m.rules.due);
     const early = opens > new Date();
     let { when, state } = due ? timeLeft(due) : { when: '', state: '' };
     if (state === ' is-closed' && late) { when = 'Late files taken'; state = ' is-soon'; }
@@ -2344,7 +2423,7 @@ function uploadCardHtml(m) {
 
 const SUBMISSION_CARDS = { pigeon: pigeonCardHtml, upload: uploadCardHtml };
 
-function generateProjectModuleHtml(module) {
+function generateProjectModuleHtml(module, slug) {
     const moduleId = `module-${module.id}`;
     let filesHtml = '';
 
@@ -2438,7 +2517,7 @@ function generateProjectModuleHtml(module) {
     });
 
     return `
-    <div class="module module-project" id="${courseHtmlText(moduleId)}" data-initially-collapsed="${module.isInitiallyCollapsed === true}">
+    <div class="module module-project" id="${courseHtmlText(moduleId)}" data-slug="${courseHtmlText(slug)}" data-initially-collapsed="${module.isInitiallyCollapsed === true}">
         <div class="module-header" role="button" tabindex="0">
             ${module.moduleNumber ? `<span class="module-background-number">${courseHtmlText(module.moduleNumber)}</span>` : ''}
             <span class="module-title"><i class="${courseHtmlText(module.icon)}"></i> ${courseHtmlText(module.title)}</span>
@@ -2502,7 +2581,7 @@ async function loadExamSchedule(sheetName, sequence, archive) {
     if (!section) return;
     if (archive) { section.hidden = true; return; }
     const key = getCachePrefix() + sheetName;
-    if (examScheduleCache[key]) renderExamSchedule(examScheduleCache[key]);
+    renderExamSchedule(examScheduleCache[key] || []);
     let exams;
     try {
         exams = await TeachingSites.rpc('exam_schedule', { p_sheet: sheetName, p_archive: false });
@@ -2519,6 +2598,16 @@ function examGroupLabel(g) {
     return /^[\p{L}\p{N}]{1,3}$/u.test(name) ? `Group ${name}` : name;
 }
 
+// The hand-ins due in the next two weeks, of those open now.
+function upcomingDeadlines() {
+    const now = Date.now(), soon = now + 14 * 86400000, slugs = slugsOf(courseData.modules);
+    return courseData.modules.flatMap(module => module.materials.filter(m => m.kind).map(m => ({
+        title: m.title || 'Submission', icon: m.icon, module, slug: slugs.get(module),
+        opens: m.rules?.opens ? new Date(m.rules.opens) : null,
+        due: m.kind === 'pigeon' ? parseCourseDateTime(m.deadline) : m.rules?.due ? new Date(m.rules.due) : null
+    }))).filter(({ opens, due }) => due && due > now && due <= soon && !(opens && opens > now));
+}
+
 function renderExamSchedule(exams) {
     const section = document.getElementById('exam-schedule');
     const now = Date.now();
@@ -2526,19 +2615,23 @@ function renderExamSchedule(exams) {
     // A date without a time lasts the whole day; one taken in turns, until its last group ends.
     const lasts = e => (e.date_only ? 86400000 : e.sittings?.length && e.ends_at ? Date.parse(e.ends_at) - Date.parse(e.starts_at) : (e.duration_minutes || 0) * 60000);
     exams = exams.filter(e => !e.starts_at || Date.parse(e.starts_at) + lasts(e) > now);
-    if (!exams.length) { section.hidden = true; return; }
+    const deadlines = upcomingDeadlines();
+    if (!exams.length && !deadlines.length) { section.hidden = true; return; }
     const examUrl = new URL('exam/', window.TEACHING_CONFIG.appBaseUrl).href;
     const day = d => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-    const items = exams.map(exam => {
+    const inDays = date => {
+        const days = Math.round((day(date) - day(new Date())) / 86400000);
+        return days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : `In ${days} days`;
+    };
+    const rows = exams.map(exam => {
         const [typeLabel, icon] = EXAM_TYPE_INFO[exam.type] || ['Exam', 'fa-solid fa-file-pen'];
         const start = exam.starts_at ? new Date(exam.starts_at) : null;
         const end = start && (exam.duration_minutes || exam.date_only) ? start.getTime() + lasts(exam) : start?.getTime();
         let when = '', state = '';
         if (start) {
-            const days = Math.round((day(start) - day(new Date())) / 86400000);
             if (end <= now && start.getTime() < now) { when = 'Done'; state = 'is-past'; }
             else if (start.getTime() <= now) { when = exam.date_only ? 'Today' : 'Now'; state = exam.date_only ? '' : 'is-now'; }
-            else when = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : `In ${days} days`;
+            else when = inDays(start);
         }
         const meta = [];
         // Taken in turns: the day, then each group's time (and hall, when it has its own).
@@ -2566,15 +2659,23 @@ function renderExamSchedule(exams) {
         const action = state === 'is-now' && exam.has_questions
             ? `<a class="exam-schedule-go" href="${courseHtmlText(examUrl)}"><i class="fa-solid fa-play" aria-hidden="true"></i>Go to exam</a>`
             : when ? `<span class="exam-schedule-when">${when}</span>` : '';
-        return `<li class="exam-schedule-item ${state}">
+        return { at: start ? start.getTime() : Infinity, html: `<li class="exam-schedule-item ${state}">
             <span class="exam-schedule-icon"><i class="${icon}" aria-hidden="true"></i></span>
             <span class="exam-schedule-name">${courseHtmlText(exam.label || typeLabel)}</span>
             ${meta.length ? `<span class="exam-schedule-meta">${meta.join('')}</span>` : ''}
             ${action}
             ${groups}
-        </li>`;
-    }).join('');
-    section.innerHTML = `<ul class="exam-schedule-list">${items}</ul>`;
+        </li>` };
+    });
+    // A deadline's row leads to where students hand in.
+    deadlines.forEach(({ title, icon, due, module, slug }) => rows.push({ at: due.getTime(), html: `<li class="exam-schedule-item is-deadline${timeLeft(due).state}">
+            <span class="exam-schedule-icon"><i class="${courseHtmlText(icon)}" aria-hidden="true"></i></span>
+            <span class="exam-schedule-name"><a href="${courseHtmlText(moduleHref(slug))}" data-module="${courseHtmlText(slug)}">${courseHtmlText(title)}</a></span>
+            <span class="exam-schedule-meta"><span><i class="fa-regular fa-clock" aria-hidden="true"></i>Due ${courseHtmlText(cardDate(due))}</span>${
+                TeachingSites.foldText(module.title).trim() === TeachingSites.foldText(title).trim() ? '' : `<span><i class="${courseHtmlText(module.icon)}" aria-hidden="true"></i>${courseHtmlText(module.title)}</span>`}</span>
+            <span class="exam-schedule-when">${inDays(due)}</span>
+        </li>` }));
+    section.innerHTML = `<ul class="exam-schedule-list">${rows.sort((a, b) => a.at === b.at ? 0 : a.at - b.at).map(row => row.html).join('')}</ul>`;
     section.hidden = false;
 }
 
@@ -3092,6 +3193,14 @@ function updateCourseMetadata(metadata, lecturers = null) {
     }
 }
 
+// Each module's name in the address, whichever way the modules are sorted now.
+function slugsOf(modules) {
+    const byOrder = [...modules].sort((a, b) => a.order - b.order);
+    const slugs = TeachingSites.moduleSlugs(byOrder.map(module => module.title));
+    return new Map(byOrder.map((module, i) => [module, slugs[i]]));
+}
+const moduleHref = slug => `#${encodeURIComponent(currentCourse)}/${encodeURIComponent(slug)}`;
+
 function generateCourseContentHtml(modules) {
     const sideNav = document.getElementById('side-nav-container');
     const sideNavToggle = document.getElementById('side-nav-toggle');
@@ -3137,50 +3246,29 @@ function generateCourseContentHtml(modules) {
         return '<div class="empty-content"><i class="fa-solid fa-box-open"></i><br>No modules have been added to this course yet.</div>';
     }
 
-    const handleNavClick = (e) => {
-        e.preventDefault();
-        isProgrammaticScroll = true;
-
-        sideNav.querySelectorAll('.side-nav-item').forEach(link => link.classList.remove('active'));
-        e.currentTarget.classList.add('active');
-
-        const targetId = e.currentTarget.getAttribute('href');
-        const targetElement = document.getElementById(targetId.slice(1));
-
-        if (targetElement) {
-            targetElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            if (history.pushState) { history.pushState(null, null, targetId); }
-            else { location.hash = targetId; }
-        }
-
-        setTimeout(() => { isProgrammaticScroll = false; }, 1000);
-    };
-
+    const slugs = slugsOf(modules);
     let html = '';
     modules.forEach(module => {
-        const moduleId = `#module-${module.id}`;
+        const slug = slugs.get(module);
 
         const navItem = document.createElement('a');
         navItem.setAttribute('class', 'side-nav-item');
-        navItem.href = moduleId;
+        navItem.href = moduleHref(slug);
+        navItem.dataset.module = slug;
         navItem.innerHTML = `<i class="${courseHtmlText(module.icon)}"></i> <span>${courseHtmlText(module.title)}</span>`;
-        navItem.addEventListener('click', handleNavClick);
         sideNav.appendChild(navItem);
 
         if (mobileMenu) {
             const mobileNavItem = document.createElement('a');
             mobileNavItem.setAttribute('class', 'mobile-fab-menu-item');
-            mobileNavItem.href = moduleId;
+            mobileNavItem.href = moduleHref(slug);
+            mobileNavItem.dataset.module = slug;
             mobileNavItem.innerHTML = `${courseHtmlText(module.title)} <i class="${courseHtmlText(module.icon)}"></i>`;
-            mobileNavItem.addEventListener('click', (e) => {
-                handleNavClick(e);
-                document.getElementById('mobile-fab')?.click();
-            });
             mobileMenu.appendChild(mobileNavItem);
         }
 
         if (module.type === 'project') {
-            html += generateProjectModuleHtml(module);
+            html += generateProjectModuleHtml(module, slug);
         } else {
             const materialCount = module.materials.filter(m => !m.isDescription).length;
             let gridClass = 'materials-grid';
@@ -3188,7 +3276,7 @@ function generateCourseContentHtml(modules) {
             else if (materialCount === 2) gridClass += ' materials-2';
 
             html += `
-            <div class="module" id="module-${courseHtmlText(module.id)}" data-initially-collapsed="${module.isInitiallyCollapsed === true}">
+            <div class="module" id="module-${courseHtmlText(module.id)}" data-slug="${courseHtmlText(slug)}" data-initially-collapsed="${module.isInitiallyCollapsed === true}">
                 <div class="module-header" role="button" tabindex="0">
                     ${module.moduleNumber ? `<span class="module-background-number">${courseHtmlText(module.moduleNumber)}</span>` : ''}
                     <span class="module-title"><i class="${courseHtmlText(module.icon)}"></i> ${courseHtmlText(module.title)}</span>
@@ -3234,18 +3322,16 @@ function generateCourseContentHtml(modules) {
 function updateActiveNavLink() {
     if (isProgrammaticScroll) return;
 
-    let activeModuleId = '';
+    let activeModule = null;
     const modules = document.querySelectorAll('.module');
     const navLinks = document.querySelectorAll('.side-nav-item');
     const offset = window.innerHeight / 2;
     modules.forEach(module => {
         const rect = module.getBoundingClientRect();
-        if (rect.top <= offset && rect.bottom >= offset) {
-            activeModuleId = module.id;
-        }
+        if (rect.top <= offset && rect.bottom >= offset) activeModule = module.dataset.slug;
     });
     navLinks.forEach(link => {
-        link.classList.toggle('active', link.getAttribute('href') === `#${activeModuleId}`);
+        link.classList.toggle('active', link.dataset.module === activeModule);
     });
 }
 

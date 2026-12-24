@@ -80,15 +80,16 @@
     <link rel="stylesheet" href="../css/main.css">
     <link rel="stylesheet" href="css/styles.css">
 
-    <!-- async, as everything from another website that the page can start without. -->
-    <script async src="https://kit.fontawesome.com/4dd5c549ad.js" crossorigin="anonymous"></script>
+    <!-- The icons, as on every page. Only downloaded here: js/common.js applies them, so the page
+         never waits for another website. -->
+    <link rel="preload" as="style" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" data-icons>
     <!-- Sanitizes the timetable HTML coming back from the EIS proxy before it's
          set as innerHTML. The Edge Function already strips <script> tags, but
          that isn't full sanitization — this is the real defence-in-depth layer. -->
     <script defer src="https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.min.js"></script>
 </head>
 
-<body class="is-loading">
+<body class="is-loading even-icons">
 
     <div class="main-content-wrapper">
 

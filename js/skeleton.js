@@ -92,7 +92,7 @@
         if (adminPage) root.dataset.skeletonAdmin = '';
     } else if (page === 'course') {
         try {
-            const hash = decodeURIComponent(location.hash.slice(1));
+            const hash = decodeURIComponent(location.hash.slice(1).split('/')[0]);
             if (!hash.startsWith('module-')) course = hash;
         } catch { }
     }

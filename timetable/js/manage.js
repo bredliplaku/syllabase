@@ -1107,7 +1107,6 @@
       const titleEl = t.closest('.category-card')?.querySelector('.category-head-title');
       if (titleEl) titleEl.textContent = t.value.trim() || t.dataset?.labelSource || 'New Category';
     }
-    // Font Awesome swaps each <i> for an <svg>, so icons are redrawn, not reclassed (js/icons.js).
     if (t.name === 'cat_icon') {
       const cardIcon = t.closest('.category-card')?.querySelector('.category-head-icon');
       if (cardIcon) cardIcon.innerHTML = faIconHtml(t.value, 'fa-solid fa-layer-group');
