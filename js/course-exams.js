@@ -284,7 +284,7 @@
       sb.from('course_rows').select('b,c,d').eq('sheet_name', course).eq('is_archive', isArchive).eq('type', 'metadata')
         .then(r => { if (r.error) throw r.error; return r.data; }),
     ]);
-    if (EX.course !== course || EX.isArchive !== isArchive) Object.assign(EX, { view: 'list', examId: null, submissions: [], images: {}, pool: null, modules: [], sample: 1 });
+    if (EX.course !== course || EX.isArchive !== isArchive) Object.assign(EX, { view: EX.view === 'pool' ? 'pool' : 'list', examId: null, submissions: [], images: {}, pool: null, modules: [], sample: 1 });
     Object.assign(EX, { course, isArchive, access: data.access, data, grading: gradingEntries(meta) });
     ensureGradingDone(meta);
     return data;
@@ -2698,7 +2698,8 @@ ${HELP_BTN}
       }
       case 'add-option': {
         const row = addOption(card.querySelector('.q-options'));
-        row.querySelector('.q-opt-text').focus();
+        row.querySelector('.q-opt-text').focus({ preventScroll: true });
+        bringIntoView(row, btn);
         break;
       }
       case 'remove-option': {
@@ -2982,7 +2983,7 @@ ${HELP_BTN}
         list.appendChild(card);
         refreshQuestions();
         revealPoolCard(card);
-        card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        bringIntoView(card);
       }
       refreshQuestions();
     }
@@ -3056,7 +3057,9 @@ ${HELP_BTN}
     const row = e.target.closest('.q-option');
     if (e.key === 'Enter') {
       e.preventDefault();
-      addOption(row.parentElement, row).querySelector('.q-opt-text').focus();
+      const next = addOption(row.parentElement, row);
+      next.querySelector('.q-opt-text').focus({ preventScroll: true });
+      bringIntoView(next);
     } else if (e.key === 'Backspace' && !e.target.value && row.parentElement.children.length > 2) {
       e.preventDefault();
       const prev = row.previousElementSibling || row.nextElementSibling;
@@ -3433,7 +3436,7 @@ ${HELP_BTN}
       if (first.card.querySelector('.q-explain') && first.el?.closest('.q-explain')) first.card.querySelector('.q-explain').open = true;
       refreshQuestions();
       toast(first.message, 'err');
-      (first.el || first.card).scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (first.el) first.el.scrollIntoView({ behavior: 'smooth', block: 'center' }); else bringIntoView(first.card);
       setTimeout(() => (first.el?.matches?.('input, textarea, select') ? first.el : first.card.querySelector('.q-opt-text, .q-prompt'))?.focus({ preventScroll: true }), 300);
       return null;
     }
@@ -3631,7 +3634,7 @@ ${HELP_BTN}
       if (same != null) toast(`${same} is in the pool already`, 'ok');
       if (group.classList.contains('is-folded')) setGroupFolded(group, false);
       refreshQuestions();
-      group.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      bringIntoView(group);
       group.classList.add('is-new-module');
       setTimeout(() => group.classList.remove('is-new-module'), 1600);
     };
@@ -4698,7 +4701,7 @@ Figures:
       refreshQuestions();
       if (added[0]) revealPoolCard(added[0]);
       ov.close();
-      added[0]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (added[0]) bringIntoView(added[0]);
       setTimeout(() => added.forEach(c => c.classList.remove('is-new')), 2500);
       toast(`Imported ${added.length} question${added.length === 1 ? '' : 's'}. Save to keep them.`, 'ok');
     };
@@ -8284,7 +8287,7 @@ Figures:
       if (!problem) continue;
       input.classList.add('field-error');
       toast(`${item.querySelector('.gq-title').textContent}: ${problem}.`, 'err');
-      item.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      bringIntoView(item);
       input.focus({ preventScroll: true });
       return false;
     }

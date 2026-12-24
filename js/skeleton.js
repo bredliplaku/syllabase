@@ -3,7 +3,7 @@
 //   data-skeleton="signed-in" | "signed-out"  a stored session, or none: the panel or the
 //                                             sign-in page is drawn while it is checked
 //   data-skeleton-course[="archive"]          the panel will reopen a course (archived)
-//   data-skeleton-admin                       ?manage: the sign-in button above the list
+//   data-skeleton-admin                       a sign-in page (?manage) rather than the homepage
 //   data-skeleton-finder="open"               the signed-out course list starts open
 //   --skel-brand                              the colour of the course being opened
 // Load it without defer in <head>, naming the page in data-page. On a lecturer website,
@@ -85,11 +85,12 @@
                 root.dataset.skeletonCourse = last[1] ? 'archive' : '';
             }
         } else {
-            // As js/course-finder.js opens it: the homepage starts open, ?manage closed.
-            const open = read(adminPage ? 'course_finder_open_admin' : 'course_finder_open');
-            if (open === null ? !adminPage : open === '1') root.dataset.skeletonFinder = 'open';
+            // As js/course-finder.js opens it: always on the homepage, as it was left on ?manage.
+            if (!adminPage || read('course_finder_open_admin') === '1') root.dataset.skeletonFinder = 'open';
         }
         if (adminPage) root.dataset.skeletonAdmin = '';
+    } else if (page === 'timetable-admin') {
+        root.dataset.skeletonAdmin = '';
     } else if (page === 'course') {
         try {
             const hash = decodeURIComponent(location.hash.slice(1).split('/')[0]);

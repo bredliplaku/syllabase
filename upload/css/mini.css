@@ -1,0 +1,150 @@
+/* ==========================================================================
+   The small uploader in an assignment's card on the course page (../js/mini.js), over card.css:
+   the card around it has the title, the rules and the deadline already.
+   ========================================================================== */
+
+/* Open, the card has the row to itself. */
+.materials-grid .material-card.upload-card.is-uploading {
+    flex-basis: 100%;
+}
+
+.up-card.up-mini {
+    --up-side: 0px;
+    flex: 1 1 100%;
+    min-width: 0;
+    margin-top: 2px;
+    padding-top: 10px;
+    border-top: 1px dashed var(--up-border);
+    font-size: 0.94em;
+}
+
+.up-mini .up-who {
+    padding: 0 0 10px;
+}
+
+.up-mini .up-who .up-link {
+    font-size: 0.93em;
+}
+
+.up-mini .up-message {
+    align-items: flex-start;
+    padding: 2px 0 4px;
+    text-align: left;
+}
+
+.up-mini .up-actions {
+    justify-content: flex-start;
+    margin-top: 4px;
+}
+
+.up-mini .up-drop {
+    flex-flow: row wrap;
+    justify-content: center;
+    gap: 8px 18px;
+    margin-bottom: 10px;
+    padding: 12px 14px;
+}
+
+.up-mini .up-files {
+    border-bottom: 0;
+}
+
+.up-mini .up-files + .up-drop {
+    margin-top: 0;
+}
+
+.up-mini .up-file {
+    padding: 10px 0;
+}
+
+.up-mini .up-note.is-warning,
+.up-mini .up-problems,
+.up-mini .up-ask {
+    margin-bottom: 10px;
+}
+
+.up-mini .up-recorded {
+    padding-bottom: 0;
+}
+
+.up-mini .up-files + .up-recorded {
+    padding-top: 0;
+}
+
+.up-mini-wait {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 4px 0;
+}
+
+.up-mini-wait > .skeleton {
+    display: block;
+    width: min(220px, 60%);
+    height: 12px;
+}
+
+.up-mini-wait > .skeleton + .skeleton {
+    width: 100%;
+    height: 44px;
+    border-radius: 12px;
+}
+
+/* Closed: what is uploaded, in one line. */
+.up-brief {
+    flex: 1 1 100%;
+    margin: 0;
+    color: #2e7d32;
+    font-size: 0.87em;
+    font-weight: 600;
+}
+
+.up-brief > i {
+    margin-right: 6px;
+}
+
+.up-late {
+    margin-left: 10px;
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: rgba(239, 108, 0, 0.12);
+    color: #b45f06;
+}
+
+html[data-theme="dark"] .up-brief {
+    color: #a5d6a7;
+}
+
+html[data-theme="dark"] .up-late {
+    background: rgba(255, 167, 38, 0.14);
+    color: #ffb74d;
+}
+
+@media (prefers-color-scheme: dark) {
+    html:not([data-theme="light"]) .up-brief {
+        color: #a5d6a7;
+    }
+
+    html:not([data-theme="light"]) .up-late {
+        background: rgba(255, 167, 38, 0.14);
+        color: #ffb74d;
+    }
+}
+
+/* On a phone the card is a column with its buttons at the foot: the uploader comes under them. */
+@media (max-width: 600px) {
+    .up-card.up-mini,
+    .up-brief {
+        flex: none;
+        order: 2;
+    }
+
+    .materials-grid .material-card.upload-card.is-uploading {
+        flex-basis: auto;
+    }
+
+    .up-mini .up-drop {
+        flex-direction: column;
+        flex-wrap: nowrap;
+    }
+}

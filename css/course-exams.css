@@ -3820,15 +3820,50 @@ button.roster-bulk-clear:hover {
     line-height: 1.45;
 }
 
+/* A row's tint, one shade from end to end: under the pointer (and while its ⋯ menu is open),
+   and selected. */
+.roster-table tbody tr {
+    --row-tint: transparent;
+}
+
+.roster-table tbody tr:where(.roster-row):where(:hover, :has(.row-menu-btn[aria-expanded="true"])) {
+    --row-tint: var(--exam-row-hover);
+}
+
+.roster-table tbody tr.is-selected {
+    --row-tint: var(--exam-selected-bg);
+}
+
+.roster-table tbody td,
+.roster-table tbody tr:hover td {
+    background: linear-gradient(var(--row-tint), var(--row-tint)), var(--exam-card);
+}
+
 /* Grade (or Review) and ⋯ stay in view at the right edge when the table is wider than its box:
-   the rest scrolls under them. */
+   the rest scrolls under them, which a shadow shows. */
 .roster-table td.sub-actions,
 .roster-table thead th:last-child {
     position: sticky;
     right: 0;
     z-index: 1;
-    background: var(--exam-card);
-    box-shadow: -10px 0 10px -10px rgba(16, 24, 40, 0.18);
+}
+
+@supports (animation-timeline: scroll()) {
+    .roster-table td.sub-actions,
+    .roster-table thead th:last-child {
+        animation: pinnedOver linear both;
+        animation-timeline: scroll(nearest inline);
+    }
+}
+
+@keyframes pinnedOver {
+    0%, 98% {
+        box-shadow: inset 0 -1px 0 var(--pinned-line, transparent), -10px 0 10px -10px rgba(16, 24, 40, 0.22);
+    }
+
+    100% {
+        box-shadow: inset 0 -1px 0 var(--pinned-line, transparent);
+    }
 }
 
 .roster-table thead th:last-child {
@@ -3838,15 +3873,6 @@ button.roster-bulk-clear:hover {
 /* A row's ⋯ menu above the pinned cells of the rows under it. */
 .roster-table td.sub-actions:has(.row-menu-btn[aria-expanded="true"]) {
     z-index: 3;
-}
-
-.roster-table tbody tr:hover td.sub-actions {
-    background: color-mix(in srgb, var(--exam-card) 94%, var(--primary-color));
-}
-
-.roster-row.is-selected td.sub-actions,
-.roster-row.is-selected:hover td.sub-actions {
-    background: color-mix(in srgb, var(--exam-card) 86%, var(--primary-color));
 }
 
 .roster-table td {
@@ -3918,11 +3944,6 @@ button.roster-bulk-clear:hover {
 .roster-table .sub-score,
 .roster-table .roster-state {
     font-variant-numeric: tabular-nums;
-}
-
-.roster-row.is-selected td,
-.roster-row.is-selected:hover td {
-    background: var(--exam-selected-bg, rgba(57, 73, 171, 0.07));
 }
 
 /* Grade (or Review) and ⋯ side by side at the row's end. */
@@ -10125,7 +10146,7 @@ html:not([data-bin]) [data-bin-item] {
 }
 
 
-/* ── Student uploads: the upload boxes of the Modules and Assignments tabs, with their rules
+/* ── Uploads: the upload boxes of the Modules and Assignments tabs, with their rules
    (js/course-editor.js), and the files handed in to one (js/course-uploads.js) ── */
 /* Offered once the database part is there (js/course-uploads.js sets data-uploads). */
 html:not([data-uploads]) .needs-uploads {
@@ -10209,36 +10230,86 @@ html[data-theme="dark"] .item-tools > .upload-open {
 }
 
 /* ── A box's rules, in its form (the grid: css/editor.css .iep-grid) ── */
-.uf-pick,
-.uf-parts {
+/* Beside the deadline, level with its field. */
+.uf-late {
+    align-self: end;
+}
+
+.uf-late > label {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    height: 42px;
+    margin: 0;
+    font-size: 0.9em;
+    cursor: pointer;
+}
+
+.uf-late > label:has(:disabled) {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.uf-late input {
+    flex: none;
+    width: 17px;
+    height: 17px;
+    margin: 0;
+    accent-color: var(--primary-color);
+}
+
+@media (max-width: 768px) {
+    .iep-grid > .uf-late {
+        margin: -12px 0 -8px;
+    }
+
+    .iep-grid > .uf-half {
+        grid-column: span 6;
+    }
+}
+
+/* The types on one line after their name, while there is room. */
+.uf-types {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px 12px;
+    gap: 6px 14px;
 }
 
-.uf-pick > input[type="text"] {
-    flex: 1 1 220px;
-    width: auto;
-    min-width: 0;
-}
-
-.uf-parts > .form-hint {
+.uf-types > .form-label {
     margin: 0;
+}
+
+.inline-edit-panel .uf-types input[type="text"] {
+    width: 104px;
+    height: 32px;
+    padding: 0 12px;
+    font-size: 0.8em;
+}
+
+.uf-format > .uf-chips {
+    margin-top: 8px;
+}
+
+.uf-format > .form-hint {
+    display: block;
+    margin: 6px 0 0 2px;
     overflow-wrap: anywhere;
 }
 
 .uf-chips {
     display: inline-flex;
     flex-wrap: wrap;
-    gap: 4px;
+    align-items: center;
+    gap: 5px;
 }
 
 button.uf-chip {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: 5px 11px;
+    min-height: 32px;
+    padding: 4px 12px;
     border: 1px solid var(--exam-border);
     border-radius: 999px;
     background: var(--exam-card);
@@ -10317,7 +10388,7 @@ button.uf-chip[aria-pressed="true"] {
 /* ── The files handed in: a wide list. Where there is room, only its rows scroll: the search,
    the filters and the table's head stay in view ── */
 #uploads .modal-wide {
-    max-width: 1180px;
+    max-width: 1400px;
     min-height: min(var(--up-height, 0px), 92vh);
 }
 
@@ -10346,8 +10417,8 @@ button.uf-chip[aria-pressed="true"] {
     }
 
     .roster-table.up-table thead th:last-child {
+        --pinned-line: var(--exam-border-soft);
         z-index: 4;
-        box-shadow: inset 0 -1px 0 var(--exam-border-soft), -10px 0 10px -10px rgba(16, 24, 40, 0.18);
     }
 }
 
@@ -10355,9 +10426,8 @@ button.uf-chip[aria-pressed="true"] {
     height: 52px;
 }
 
-.up-table td:nth-child(4) {
-    min-width: 200px;
-    max-width: 330px;
+.up-table .up-file-cell {
+    min-width: 230px;
     white-space: normal;
 }
 
@@ -10365,8 +10435,65 @@ button.uf-chip[aria-pressed="true"] {
     font-size: 0.92em;
 }
 
+.up-table .up-group .badge {
+    margin-left: 0;
+}
+
+/* The details: an icon each, a long author on more lines. */
 .up-table .sub-checks {
-    max-width: 230px;
+    min-width: 200px;
+    max-width: 280px;
+}
+
+.up-table .sub-flag {
+    white-space: normal;
+}
+
+.up-table .sub-flag::before {
+    content: none;
+}
+
+.up-table .sub-flag > :is(i, svg) {
+    flex-shrink: 0;
+    width: 14px;
+    color: var(--exam-muted);
+    font-size: 0.86em;
+    text-align: center;
+}
+
+.up-table .sub-flag.is-warn > :is(i, svg) {
+    color: var(--warning-color);
+}
+
+/* Download and ⋯: two quiet round buttons. */
+.roster-table.up-table .sub-actions :is(.up-get, .row-menu-btn) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    min-width: 0;
+    height: 34px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    box-shadow: none;
+    color: var(--exam-muted);
+    font-size: 0.95em;
+}
+
+.roster-table.up-table .sub-actions .up-get > :is(i, svg) {
+    color: inherit !important;
+}
+
+.roster-table.up-table .sub-actions :is(.up-get, .row-menu-btn):is(:hover, [aria-expanded="true"]) {
+    background: color-mix(in srgb, var(--primary-color) 12%, transparent);
+    color: var(--primary-text, var(--primary-color));
+    filter: none;
+}
+
+.roster-table.up-table .sub-actions > .row-menu {
+    margin-left: 2px;
 }
 
 .up-file {
@@ -10451,27 +10578,31 @@ button.up-name:hover:not(:disabled) {
     color: inherit !important;
 }
 
-/* On a phone the arrow alone, so more of the row shows beside it. */
-@media (max-width: 720px) {
-    .up-table button.row-act {
-        min-width: 0;
-        padding: 0 12px;
-    }
-
-    .up-table button.row-act > span {
-        display: none;
-    }
-}
-
 /* Everything recorded with a file: the file beside the network and the device, their names
    lined up. */
 .formatted-content .up-info dl {
     grid-template-columns: minmax(130px, 180px) minmax(0, 1fr);
 }
 
+.up-info section > .exam-net-head:not(:first-child) {
+    margin-top: 24px;
+}
+
 .up-info dd {
     min-width: 0;
     overflow-wrap: anywhere;
+}
+
+@media (max-width: 899px) {
+    .up-info section + section > .exam-net-head:first-child {
+        margin-top: 24px;
+    }
+}
+
+@media (max-width: 560px) {
+    .formatted-content .up-info dl {
+        grid-template-columns: minmax(0, 36%) minmax(0, 1fr);
+    }
 }
 
 @media (min-width: 900px) {

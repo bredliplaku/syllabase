@@ -573,26 +573,6 @@
       border-radius: 8px;
     }
 
-    /* The brand-coloured Google button, with the white disc of its icon. */
-    .skel-signin-button {
-      display: flex;
-      align-items: center;
-      width: 100%;
-      max-width: 300px;
-      height: 52px;
-      padding: 8px;
-      border-radius: 26px;
-      background: var(--skel-fill);
-    }
-
-    .skel-signin-button::before {
-      content: "";
-      width: 36px;
-      height: 36px;
-      border-radius: 50%;
-      background: rgba(255, 255, 255, 0.6);
-    }
-
     .skel-signin-or {
       align-self: stretch;
       display: flex;
@@ -663,20 +643,6 @@
       margin-top: 8px;
       border-radius: 20px;
       background: var(--skel-fill);
-    }
-
-    .skel-signin-note {
-      align-self: stretch;
-      display: flex;
-      justify-content: center;
-      margin: 26px -28px 0;
-      padding: 16px 28px 0;
-      border-top: 1px solid var(--skel-line);
-    }
-
-    .skel-signin-note>.skeleton {
-      width: 150px;
-      height: 10px;
     }
 
     /* The footer under a sign-in page: the theme button and the copyright line, as tall as
@@ -894,70 +860,6 @@
       margin: 0 0 24px;
       color: var(--text-color);
       font-size: 2em !important;
-    }
-
-    .signin-card .btn-google {
-      width: 100%;
-      max-width: 300px;
-      min-height: 52px;
-      margin: 0 auto;
-      padding: 8px;
-      border-radius: 26px;
-      border-color: transparent;
-      background: var(--primary-color);
-      color: #fff;
-      font-size: 0.95em;
-      font-weight: 500;
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
-    }
-
-    .signin-card .btn-google:hover {
-      background: var(--primary-dark);
-      box-shadow: 0 3px 10px rgba(26, 35, 126, 0.3);
-    }
-
-    .signin-card .btn-google:focus-visible {
-      outline: 2px solid var(--primary-color);
-      outline-offset: 3px;
-    }
-
-    /* Google's colours need a white ground; on the blue they'd clash. */
-    .signin-card .google-icon {
-      width: 36px;
-      height: 36px;
-      padding: 8px;
-      border-radius: 50%;
-      background: #fff;
-      margin-right: auto;
-    }
-
-    /* While signing in, the spinner takes the icon's disc so the label stays put. */
-    .signin-card .signin-spinner {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: var(--primary-text);
-      font-size: 18px;
-    }
-
-    /* Balances the icon disc so the label stays centred in the button. */
-    .signin-card .btn-google::after {
-      content: "";
-      width: 36px;
-      margin-left: auto;
-    }
-
-    /* A flex gap, not a margin on the <i>: the Font Awesome kit swaps it for an <svg>. */
-    .signin-note {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      margin: 26px -28px 0;
-      padding: 16px 28px 0;
-      border-top: 1px solid rgba(0, 0, 0, 0.08);
-      font-size: 0.8em;
-      color: #757575;
     }
 
     /* ── Error ── */
@@ -1990,6 +1892,9 @@
     .grade-table .gt-label,
     .grade-total,
     .form-hint,
+    .block-head,
+    .block-add-bar,
+    .item-sub,
     .empty-content,
     .badge,
     .category-head-title,
@@ -3745,7 +3650,10 @@
     /* rem: the same size wherever the menu opens, also inside a table's smaller text. */
     .row-menu-list {
       position: fixed;
+      inset: auto;
       z-index: 1000;
+      margin: 0;
+      color: inherit;
       font-size: 1rem;
       min-width: 170px;
       padding: 6px;
@@ -5482,20 +5390,6 @@
       color: var(--dark-text);
     }
 
-    html[data-theme="dark"] .signin-card .btn-google:hover {
-      background: #5c6bc0;
-      box-shadow: none;
-    }
-
-    html[data-theme="dark"] .signin-card .btn-google:focus-visible {
-      outline-color: #9fa8da;
-    }
-
-    html[data-theme="dark"] .signin-note {
-      border-color: var(--dark-border);
-      color: var(--dark-text-muted);
-    }
-
     html[data-theme="dark"] .signin-back {
       color: var(--dark-text-muted);
     }
@@ -5931,20 +5825,6 @@
 
       html:not([data-theme="light"]) .signin-card h1 {
         color: var(--dark-text);
-      }
-
-      html:not([data-theme="light"]) .signin-card .btn-google:hover {
-        background: #5c6bc0;
-        box-shadow: none;
-      }
-
-      html:not([data-theme="light"]) .signin-card .btn-google:focus-visible {
-        outline-color: #9fa8da;
-      }
-
-      html:not([data-theme="light"]) .signin-note {
-        border-color: var(--dark-border);
-        color: var(--dark-text-muted);
       }
 
       html:not([data-theme="light"]) .signin-back {

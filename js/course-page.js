@@ -88,15 +88,15 @@ function safeCourseUrl(value, imageOnly = false) {
     } catch { return ''; }
 }
 
+const COURSE_ACTIONS = {
+    view: ['btn-blue', 'fa-regular fa-eye', 'View'],
+    download: ['btn-green', 'fa-regular fa-save', 'Download'],
+    submit: ['btn-purple', 'fa-solid fa-upload', 'Submit']
+};
 function courseActionButton(url, action, iconOnly = false) {
     const safeUrl = safeCourseUrl(url);
     if (!safeUrl) return '';
-    const actions = {
-        view: ['btn-blue', 'fa-regular fa-eye', 'View'],
-        download: ['btn-green', 'fa-regular fa-save', 'Download'],
-        submit: ['btn-purple', 'fa-solid fa-upload', 'Submit']
-    };
-    const [color, icon, label] = actions[action];
+    const [color, icon, label] = COURSE_ACTIONS[action];
     return `<button data-course-action="${courseHtmlText(safeUrl)}" class="${color}" aria-label="${label}"><span><i class="${icon}"></i>${iconOnly ? '' : ` ${label}`}</span></button>`;
 }
 
@@ -223,6 +223,8 @@ function safeCourseColor(value) {
 document.addEventListener('click', event => {
     const more = event.target.closest?.('button[data-course-more]');
     if (more) { openCourseMore(more); return; }
+    const upload = event.target.closest?.('button[data-upload-toggle]');
+    if (upload) toggleUpload(upload);
     const button = event.target.closest?.('button[data-course-action]');
     if (button) handleActionClick(button, button.dataset.courseAction);
     // A click anywhere else, or on one of its buttons, closes the ⋯ menu.
@@ -2020,6 +2022,7 @@ function setupSortAndRender() {
         if (document.getElementById('search-bar')?.value) applySearch();
         initializeScrollFaders();
         positionCatCompanion();
+        mountUploads();
     };
 
     const updateButtonState = (order) => {
@@ -2342,9 +2345,9 @@ function timeLeft(due) {
 const cardDate = date => date.toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 // Where students hand in: the title and its button on top, then the facts ([icon, label, html]).
-function submissionCardHtml({ className, icon, title, description, button, facts }) {
+function submissionCardHtml({ className, icon, title, description, button, facts, box = '' }) {
     return `
-            <div class="material-card ${className}">
+            <div class="material-card ${className}"${box ? ` data-upload-box="${courseHtmlText(box)}"` : ''}>
                 <div class="material-card-header">
                     <i class="${courseHtmlText(icon)} material-icon"></i>
                     <div class="material-info">
@@ -2398,8 +2401,9 @@ function coursePlainHtml(value) {
         : courseHtmlText(part).replace(/\r?\n/g, '<br>')).join('');
 }
 
-// An upload box: Submit opens its page (/upload/), where a student on the class list signs in and
-// uploads; before it opens and after it closes, View shows them what they uploaded.
+// An upload box: Submit opens a small uploader in the card, where a student on the class list signs
+// in and uploads, and the button beside it the whole page (/upload/). Before it opens and after it
+// closes, View shows them what they uploaded.
 const UPLOAD_NAME_WORDS = { id: 'ID', name: 'Name', surname: 'Surname', group: 'Group', course: 'Course', date: 'Date', number: '1', own: 'Text' };
 function uploadCardHtml(m) {
     const { types, maxMb, files, nameFormat, late } = m.rules;
@@ -2418,7 +2422,63 @@ function uploadCardHtml(m) {
     if (early) facts.push(['fa-solid fa-hourglass-start', 'Opens', courseHtmlText(cardDate(opens))]);
     if (due) facts.push(['fa-regular fa-clock', 'Deadline', courseHtmlText(cardDate(due)) + (when ? ` <span class="pigeon-when">${when}</span>` : '')]);
     return submissionCardHtml({ className: `upload-card${state}`, icon: m.icon, title: m.title, description: coursePlainHtml(m.description),
-        button: m.box ? courseActionButton(`upload/?b=${encodeURIComponent(m.box)}`, taking ? 'submit' : 'view') : '', facts });
+        button: m.box ? uploadButtonsHtml(m.box, taking ? 'submit' : 'view') : '', facts, box: UPLOADS_HERE ? m.box : '' });
+}
+function uploadButtonsHtml(box, action) {
+    const page = `upload/?b=${encodeURIComponent(box)}`, [color, icon, label] = COURSE_ACTIONS[action];
+    return !UPLOADS_HERE ? courseActionButton(page, action)
+        : `<button data-upload-toggle="${courseHtmlText(box)}" class="${color}" aria-expanded="false"><span><i class="${icon}"></i> ${label}</span></button>
+           <button data-course-action="${courseHtmlText(safeCourseUrl(page))}" class="${color}" title="Open the upload page" aria-label="Open the upload page"><span><i class="fa-solid fa-up-right-from-square"></i></span></button>`;
+}
+
+// The small uploader and what it needs (upload/js/mini.js), loaded at the first Submit, or at once
+// for a student who is signed in or just back from Google. Only on Syllabase's own address, which
+// the sign-in belongs to: on a lecturer's own website Submit opens the upload page.
+const UPLOADS_HERE = (() => { try { return new URL(window.TEACHING_CONFIG.appBaseUrl).origin === location.origin; } catch { return false; } })();
+let uploadsReady = null;
+function loadUploads() {
+    const at = path => new URL(path, window.TEACHING_CONFIG.appBaseUrl).href;
+    // In parallel, run in this order.
+    const add = src => new Promise((resolve, reject) => {
+        const script = Object.assign(document.createElement('script'), { src, async: false, onload: resolve, onerror: () => { script.remove(); reject(new Error(`Not loaded: ${src}`)); } });
+        document.head.append(script);
+    });
+    return uploadsReady ??= Promise.all([
+        ...['card', 'mini'].map(name => new Promise(resolve => document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: at(`upload/css/${name}.css`), onload: resolve, onerror: resolve })))),
+        ...[window.supabase ? '' : 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js', window.SessionGuard ? '' : at('js/session-guard.js'),
+            ...['file-details', 'uploader', 'card', 'mini'].map(name => at(`upload/js/${name}.js`))].filter(Boolean).map(add),
+    ]).catch(error => { uploadsReady = null; throw error; });
+}
+async function toggleUpload(button) {
+    const box = button.dataset.uploadToggle;
+    button.disabled = true;
+    try {
+        await loadUploads();
+        UploadMini.toggle(box);
+    } catch {
+        Notify.show('error', 'Could Not Load', 'Check your connection and try again.');
+    }
+    button.disabled = false;
+}
+// After the course is drawn: what was open stays open, and signed-in students see what they uploaded.
+function mountUploads() {
+    if (!UPLOADS_HERE || !document.querySelector('.upload-card[data-upload-box]')) return;
+    let back = null, known = false;
+    try {
+        back = JSON.parse(sessionStorage.getItem('uploadReturn') || 'null');
+        known = !!localStorage.getItem(`sb-${new URL(window.TEACHING_CONFIG.supabaseUrl).hostname.split('.')[0]}-upload-auth-token`);
+    } catch { }
+    if (!back && !known && !window.UploadMini) return;
+    loadUploads().then(() => {
+        const card = back && document.querySelector(`.upload-card[data-upload-box="${CSS.escape(back.box)}"]`);
+        if (card) {
+            sessionStorage.removeItem('uploadReturn');
+            const module = card.closest('.module');
+            if (module && !module.classList.contains('active')) toggleModule(module);
+            UploadMini.resume(back);
+        }
+        UploadMini.mount();
+    }).catch(() => { });
 }
 
 const SUBMISSION_CARDS = { pigeon: pigeonCardHtml, upload: uploadCardHtml };

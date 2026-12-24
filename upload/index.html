@@ -61,8 +61,9 @@
   <link href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:wght@400;500;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
   <link rel="stylesheet" href="../css/main.css">
-  <!-- The panels' shared chrome: top bar, cards, buttons, dialogs, footer. -->
+  <!-- The panels' shared chrome: top bar, buttons, dialogs, footer. -->
   <link rel="stylesheet" href="../css/editor.css">
+  <link rel="stylesheet" href="css/card.css">
   <link rel="stylesheet" href="css/styles.css">
 </head>
 
@@ -77,22 +78,23 @@
           aria-hidden="true"></i><span class="signout-text">Sign out</span></button>
     </div>
 
-    <!-- js/scripts.js fills both: the box (course, title, deadline, instructions), then the card
-         with the student's files, or why there are none. Grey shapes until then. -->
+    <!-- js/scripts.js fills the assignment (course, title, deadline, instructions), js/card.js the
+         student's files, or why there are none. Grey shapes until then. -->
     <main class="main-area">
       <div class="up-page" id="up-page" aria-busy="true">
-        <header class="up-head" id="up-head">
-          <div class="skeleton up-skel-kicker"></div>
-          <div class="skeleton up-skel-title"></div>
-          <div class="skeleton up-skel-fact"></div>
-        </header>
-        <section class="settings-group up-card" id="up-card">
-          <div class="settings-head"><div class="skeleton up-skel-label"></div></div>
-          <div class="settings-body"><div class="up-skel-drop"></div></div>
-        </section>
+        <article class="up-sheet">
+          <header class="up-head" id="up-head">
+            <div class="skeleton up-skel-kicker"></div>
+            <div class="skeleton up-skel-title"></div>
+            <div class="skeleton up-skel-fact"></div>
+          </header>
+          <p class="up-about" id="up-about" hidden></p>
+          <section class="up-card" id="up-card">
+            <div class="skeleton up-skel-label"></div>
+            <div class="up-skel-drop"></div>
+          </section>
+        </article>
       </div>
-      <!-- One for every "Choose file": outside what is drawn again while it is open. -->
-      <input type="file" id="up-input" hidden tabindex="-1" aria-hidden="true">
     </main>
   </div>
 
@@ -133,6 +135,9 @@
   <script src="../exam/js/common.js"></script>
   <!-- What is recorded with a file: its own details, and the computer or phone. -->
   <script src="js/file-details.js"></script>
+  <!-- Signing in, checking and sending files; showing them. Both also on the course page. -->
+  <script src="js/uploader.js"></script>
+  <script src="js/card.js"></script>
   <script src="js/scripts.js"></script>
   <script src="https://bredliplaku.com/js/holidays.js" async></script>
 </body>

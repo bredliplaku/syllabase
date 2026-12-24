@@ -1173,7 +1173,23 @@ svg[class*="fa-download"] {
     background: rgba(123, 31, 162, 0.08);
 }
 
+.material-card.upload-card .material-description {
+    text-align: start;
+}
+
+.material-card.upload-card .material-description a {
+    color: var(--primary-text);
+}
+
+/* An upload box's rules; a name format can be copied. */
+.material-card.upload-card .pigeon-facts {
+    -webkit-user-select: none;
+    user-select: none;
+}
+
 .material-card.upload-card .pigeon-facts code {
+    -webkit-user-select: text;
+    user-select: text;
     background: color-mix(in srgb, var(--primary-text) 11%, transparent);
 }
 

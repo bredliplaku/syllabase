@@ -1,8 +1,8 @@
 // Course finder on the signed-out page: every lecturer's courses, each opened on the
 // lecturer's own page (/bplaku/#CE_121).
-// - Homepage: starts open; its open state and filters are remembered.
-// - ?manage (also a lecturer website's): starts closed with its own open state; filters
-//   are not saved. A lecturer website starts on its lecturer.
+// - Homepage: always open; its filters are remembered.
+// - ?manage (also a lecturer website's): behind "Browse courses", which stays as it was left;
+//   filters are not saved. A lecturer website starts on its lecturer.
 (function () {
   'use strict';
 
@@ -14,10 +14,8 @@
   // Shown before the login screen appears, so loading never moves the sign-in button.
   root.hidden = false;
   screen.classList.add(adminPage ? 'is-admin' : 'is-home');
-  // Signing in is what ?manage is for: its button goes above the list, not below.
-  if (adminPage) root.before(document.getElementById('signin-action'));
 
-  const OPEN_KEY = adminPage ? 'course_finder_open_admin' : 'course_finder_open';
+  const OPEN_KEY = 'course_finder_open_admin';
   const FILTERS_KEY = 'course_finder_filters';
   // A row names up to this many lecturers; beyond it, the first ones and "+N more".
   const LECTURERS_SHOWN = 3;
@@ -29,8 +27,9 @@
   const results = document.getElementById('finder-results');
   const termSelect = document.getElementById('finder-term');
   const programmeSelect = document.getElementById('finder-programme');
-  // On a phone the lecturer chips swipe sideways, fading at an edge with more past it.
-  RowLayout.fade(document.getElementById('finder-lecturers'));
+  const lecturerSelect = document.getElementById('finder-lecturer');
+  // On a phone the lists swipe sideways, fading at an edge with more past it.
+  RowLayout.fade(root.querySelector('.finder-filters'));
   let courses = [], programmes = [], started = false;
   // programme: '' for all, a programme id, or 'none' for courses without one.
   let query = '', filter = 'active', term = '', lecturer = '', programme = '';
@@ -53,7 +52,6 @@
     const colour = String(course.theme_colours || '').split(',')[0].trim();
     return /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(colour) ? colour : '';
   }
-  const avatar = person => userAvatar(stripTitles(person.name), person.photo, 'finder-avatar');
 
   // ── Open and closed ──
   function setOpen(open, remember = true) {
@@ -75,8 +73,7 @@
     }, 280);
   });
 
-  const openState = stored.get(OPEN_KEY);
-  if (openState === null ? !adminPage : openState === '1') {
+  if (!adminPage || stored.get(OPEN_KEY) === '1') {
     root.classList.add('finder-instant');
     setOpen(true, false);
     requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('finder-instant')));
@@ -102,11 +99,6 @@
       return { ...course, icon: course.header_decoration, term: courseTerm(course), lecturers: people, offered, search: fold(text) };
     }).filter(course => course.lecturers.some(person => person.url)).sort(courseOrder);
     if (!courses.length) { hide(); return; }
-    const current = courses.filter(course => !course.is_archive).length;
-    const people = new Set(courses.flatMap(course => course.lecturers.map(person => person.id))).size;
-    document.getElementById('finder-summary').textContent = current
-      ? `${plural(current, 'current course')}, ${plural(people, 'lecturer')}`
-      : `${plural(courses.length, 'past course')}, ${plural(people, 'lecturer')}`;
     chooseFilters();
     results.removeAttribute('aria-busy');
     render();
@@ -165,7 +157,7 @@
     programmeSelect.innerHTML = `<option value="">All programmes</option>` +
       list.map(p => `<option value="${p.id}"${String(p.id) === programme ? ' selected' : ''} title="${x(p.name)}">${x(p.code)}</option>`).join('') +
       (none ? `<option value="none"${programme === 'none' ? ' selected' : ''}>No programme</option>` : '');
-    programmeSelect.closest('.finder-term').hidden = list.length + (none ? 1 : 0) < 2 && !programme;
+    programmeSelect.closest('.finder-pick').hidden = list.length + (none ? 1 : 0) < 2 && !programme;
   }
 
   // The term list follows the tab, lecturer and programme; it appears once there is a choice.
@@ -175,25 +167,21 @@
     if (term && !terms.includes(term)) terms.push(term);
     termSelect.innerHTML = `<option value="">All terms</option>` +
       terms.map(value => `<option value="${x(value)}"${value === term ? ' selected' : ''}>${x(value)}</option>`).join('');
-    termSelect.closest('.finder-term').hidden = terms.length < 2 && !term;
+    termSelect.closest('.finder-pick').hidden = terms.length < 2 && !term;
   }
 
-  // Lecturer chips follow the tab and term; they appear once there is a choice.
+  // The lecturer list follows the tab, programme and term; it appears once there is a choice.
   function renderLecturers() {
-    const container = document.getElementById('finder-lecturers');
-    const people = new Map();
-    for (const course of courses.filter(course => inTab(course) && inTerm(course) && inProgramme(course))) {
-      for (const person of course.lecturers) people.set(person.id, person);
-    }
+    const people = new Map(courses.filter(course => inTab(course) && inTerm(course) && inProgramme(course))
+      .flatMap(course => course.lecturers).map(person => [person.id, person]));
     if (lecturer && !people.has(lecturer)) {
       const chosen = courses.flatMap(course => course.lecturers).find(person => person.id === lecturer);
       if (chosen) people.set(lecturer, chosen);
     }
-    container.hidden = people.size < 2 && !lecturer;
     const list = [...people.values()].sort((a, b) => TeachingSites.compareLecturers(a.name, b.name));
-    container.innerHTML = `<button type="button" class="finder-chip finder-chip-all" data-lecturer="" aria-pressed="${!lecturer}">Everyone</button>` +
-      list.map(person => `<button type="button" class="finder-chip" data-lecturer="${x(person.id)}" title="${x(person.name)}"
-        aria-pressed="${person.id === lecturer}">${avatar(person)}${x(stripTitles(person.name))}</button>`).join('');
+    lecturerSelect.innerHTML = '<option value="">All lecturers</option>' +
+      list.map(person => `<option value="${x(person.id)}"${person.id === lecturer ? ' selected' : ''}>${x(stripTitles(person.name))}</option>`).join('');
+    lecturerSelect.closest('.finder-pick').hidden = list.length < 2 && !lecturer;
   }
 
   const faces = course => `<span class="finder-faces">${course.lecturers.slice(0, LECTURERS_SHOWN)
@@ -241,12 +229,9 @@
       terms.get(key).courses.push(course);
     }
     results.innerHTML = [...terms.values()].map(group =>
-      `<h3 class="finder-term-row"><span>${x(group.term)}${group.past && filter === 'all' ? ' (past)' : ''}</span>` +
-      `<span class="finder-term-count">${plural(group.courses.length, 'course')}</span></h3>` +
+      `<h3 class="finder-term-row">${x(group.term)}${group.past && filter === 'all' ? ' (past)' : ''}</h3>` +
       group.courses.map(row).join('')).join('');
     results.hidden = !visible.length;
-    // Room for the most photos in a row, so every row's names start in line.
-    results.style.setProperty('--faces', String(Math.max(1, ...visible.map(course => Math.min(course.lecturers.length, LECTURERS_SHOWN)))));
 
     const tabTotal = courses.filter(inTab).length;
     const empty = document.getElementById('finder-empty');
@@ -256,17 +241,14 @@
     document.getElementById('finder-reset').hidden = !tabTotal;
     document.getElementById('finder-status').textContent = plural(visible.length, 'course');
 
-    const counts = { active: courses.filter(course => !course.is_archive).length, all: courses.length };
-    counts.archived = counts.all - counts.active;
     root.querySelectorAll('[data-finder-filter]').forEach(button => {
       button.setAttribute('aria-pressed', String(button.dataset.finderFilter === filter));
     });
-    root.querySelectorAll('[data-filter-count]').forEach(label => { label.textContent = String(counts[label.dataset.filterCount]); });
     placeThumb();
   }
 
   // Current, Past and All share one raised thumb that slides to the pressed tab. The tabs
-  // differ in width (their counts), so it takes the pressed tab's place and size; it jumps
+  // differ in width, so it takes the pressed tab's place and size; it jumps
   // into place the first time and when the tabs resize, and slides when the tab changes.
   const tabs = root.querySelector('.finder-tabs');
   let thumbAt = null;
@@ -305,12 +287,7 @@
   }));
   termSelect.addEventListener('change', () => { term = termSelect.value; refilter(); });
   programmeSelect.addEventListener('change', () => { programme = programmeSelect.value; refilter(); });
-  document.getElementById('finder-lecturers').addEventListener('click', event => {
-    const chip = event.target.closest('[data-lecturer]');
-    if (!chip) return;
-    lecturer = chip.dataset.lecturer === lecturer ? '' : chip.dataset.lecturer;
-    refilter();
-  });
+  lecturerSelect.addEventListener('change', () => { lecturer = lecturerSelect.value; refilter(); });
   document.getElementById('finder-reset').addEventListener('click', () => {
     query = ''; term = ''; lecturer = ''; programme = '';
     search.value = '';
@@ -329,7 +306,6 @@
 
   // The list could not load: says so where it would be, with Try again.
   function showFailed() {
-    document.getElementById('finder-summary').textContent = 'Could not load the courses';
     results.hidden = true;
     const empty = document.getElementById('finder-empty'), clear = document.getElementById('finder-reset');
     empty.hidden = false;
@@ -342,7 +318,6 @@
       retry.remove();
       empty.hidden = true;
       results.hidden = false; // its skeleton again
-      document.getElementById('finder-summary').textContent = 'Loading courses…';
       start();
     };
     clear.after(retry);

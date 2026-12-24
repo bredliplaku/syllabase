@@ -48,7 +48,7 @@ out of Google too.
 |---|---|---|---|
 | **Admin** | All, including future courses | Everything | Create, archive, restore, delete |
 | **Lecturer** | Assigned courses | Everything except Course Identity and Dates | Archive |
-| **Student** | Assigned courses | Modules, Assignments, Announcements and grading [exams](#exams); opens [student uploads](#student-uploads) | None |
+| **Student** | Assigned courses | Modules, Assignments, Announcements and grading [exams](#exams); opens [uploads](#uploads) | None |
 
 Students can read the other tabs. Restricted controls are disabled, and Supabase
 checks permissions on every write, including requests made outside the editor.
@@ -174,7 +174,7 @@ When none of these shows the course, Preview stays dimmed.
 ### What students see on a course page
 
 - **Coming up:** under the announcements, the course's listed exams and the hand-ins due in the
-  next two weeks (student uploads and PigeonFiles), by date. A hand-in's row leads to it.
+  next two weeks (uploads and PigeonFiles), by date. A hand-in's row leads to it.
 - **Links to a module:** each module and assignment has its own address, such as
   `/courses/#CHM_103/lab-1-titration`, which opens it. It comes from the title, so a new title
   makes a new address; the old one then opens the course at its top. Copy it from the module's
@@ -197,13 +197,18 @@ nothing to save, and steps out of the floating toolbar altogether.
 many; the arrow on a header folds just that one. Folding changes nothing for students, and
 each browser remembers it per course.
 
+The tab stays as you go from course to course (from **Info** of one to **Info** of the next)
+and is kept for your next visit. An open exam gives way to the other course's list of exams; the
+question pool stays open. What an **Add** button or a pencil opens scrolls into view: whole when
+it fits, else from its top.
+
 The browser tab is named after the open course and tab (`CE 213 · Exams – Syllabase`), with
 a dot in front while the tab has unsaved changes. **/** jumps to the search on screen: the
 open dialog's, else the tab's (students, grades, the question pool), else the course list's.
 On a course page **/** jumps to its search too.
 
 On a phone the tabs stay on one line and swipe sideways. Rows that swipe (tabs,
-header chips, course buttons, lecturer chips) fade out at an edge only while more
+header chips, course buttons) fade out at an edge only while more
 lies past it. Buttons grouped in a row that wraps round the ends of each line.
 
 ### Adding and editing
@@ -213,8 +218,8 @@ its foot add to it, the ones used less behind the **⋯** beside them:
 
 | In | Buttons | Behind ⋯ |
 |---|---|---|
-| A module | File, Fun fact | Student uploads, PigeonFiles |
-| An assignment | File, Student uploads, Description, Group | PigeonFiles |
+| A module | File, Fun fact | Upload, PigeonFiles |
+| An assignment | File, Upload, Description, Group | PigeonFiles |
 | A group | File | |
 
 A new row, or a row's pencil, opens a form in the row's place:
@@ -227,7 +232,7 @@ A new row, or a row's pencil, opens a form in the row's place:
   **Hidden** (the header turns grey). An announcement has a pin instead.
 - **⋯** copies or deletes. Like dragging and hiding, a deletion waits for **Save**.
 - **⋯ → Duplicate** on a module or an assignment puts a copy on top, with everything in it
-  (groups too), its title selected to type the new one. Its student uploads keep their rules but
+  (groups too), its title selected to type the new one. Its upload boxes keep their rules but
   start without dates and files.
 
 On the Links tab, timetables and link buttons are rows of fields to type in directly. In
@@ -305,7 +310,7 @@ unsaved changes.
 - **Placement:** a copied module or project goes right after the item it follows
   in the original course, when the target has that item, otherwise on top.
   Copying modules one at a time, in any order, keeps their order.
-- **Student uploads** are copied as a new, empty box with the same rules.
+- **Upload** boxes are copied as new, empty ones with the same rules.
 - **Already there:** when the target has a module or project with the same
   title, icon and subtitle, a warning offers **Cancel** or **Replace**. Replace
   swaps it, with its materials (or description and files), in the same place; a
@@ -344,38 +349,44 @@ files you pick or upload through it.
 Template. Picking one, or typing one in full, also sets the **Icon**, unless you
 chose that icon yourself. The list of types is in [js/suggest.js](js/suggest.js).
 
-### Student uploads
+### Uploads
 
-**Student uploads** adds a box to an assignment (or a module) where students hand in files.
-Its form sets what it takes:
+**Upload** adds a box to an assignment (or a module) where students hand in files. Its form has
+the title, the instructions, the deadline (and whether late files are taken, marked late) and
+the file types; the rest is under **More options**, with what it is set to beside it:
 
 | Setting | Choices |
 |---|---|
-| Opens, Deadline | Empty: at once, and without a deadline. After the deadline: no more uploads, or still taken and marked late. |
+| File types | Any, or the ones pressed; others, such as `CSV`, are typed in **Other** |
 | Files per student, Max size | 1 to 20 files, each up to 50 MB (Supabase's free limit) |
+| Opens | Empty: at once |
 | Re-uploads | None, up to a number, or without a limit |
 | Versions kept | The latest 2 (never fewer), 3 or 5, or all. Older ones are deleted. |
-| File types | Any, or a list such as `PDF, DOCX, DWG` |
-| File names | As the student named it; must follow a format; or renamed automatically |
+| File names | As the student named it; renamed automatically; or must follow a format |
 
-A name format mixes your own words with parts such as `{id}`, `{surname}`, `{group}`, `{title}`
-and `{date}`, for example `{id}_{surname}_{title}`; the form shows an example.
+A name format mixes your own words with parts such as `{id}`, `{fullname}`, `{surname}`,
+`{group}`, `{title}` and `{date}`, for example `{id}_{surname}_{title}`; the form shows an
+example, with one of the course's lecturers as the student.
 
-**For students** the card on the course page shows these rules and opens `/upload/`. They sign
-in with Google, and only an email on the course's [class list](#students) can go on. The page
-checks a file before sending it, shows how far it is, and lists what they handed in, with
-**Replace** while re-uploads are left. You can try the page yourself at any time (the row's ⋯ →
-**Open the upload page**): your files are marked **Test**.
+**For students** the card on the course page shows these rules, and **Submit** opens the
+uploading right there; the icon beside it opens the same on its own page, `/upload/`. They sign
+in with Google, and only an email on the course's [class list](#students) can go on. A file can
+also be dropped on the card. It is checked before it is sent, shows how far it is, and is listed
+with **Replace** while re-uploads are left. On a lecturer's own website the button opens
+`/upload/`. You can try it yourself at any time (the row's ⋯ → **Open the upload page**): your
+files are marked **Test**.
 
 **Uploads**, on the box's row, lists the class with everyone's files, to search, sort and
-filter (late, not uploaded, to check). **Download all** makes a ZIP; tick rows to download only
-those, copy their emails or delete their files. **Information** in a file's ⋯ (or a click on
-its device) shows everything recorded with it:
+filter (by group, file type, late, not uploaded, to check). **Download all** makes a ZIP; tick
+rows to download only those, copy their emails or delete their files. **Details** has who made
+the file and the device it came from; a click there, or **Information** in the file's ⋯, shows
+everything recorded with it:
 
-- the network (IP address, provider and approximate place), system, browser, screen, time
+- first what the file says about itself, by its kind: a document's author, who last saved it,
+  dates, editing time, pages and program; a photo's camera and when it was taken; a drawing's
+  id; what is in a ZIP. A photo's location is not recorded, on purpose;
+- then the network (IP address, provider and approximate place), system, browser, screen, time
   zone and language of the computer or phone;
-- what the file says about itself: author, who last saved it, dates, program, editing time,
-  pages, a drawing's id, a photo's camera. A photo's location is not recorded, on purpose;
 - **To check**: the same file from two students, a file made or last saved by another student,
   or one browser used for several students. These are hints, not proof.
 
@@ -392,7 +403,7 @@ archived or restored.
 
 It needs [supabase/uploads/student-uploads.sql](supabase/uploads/student-uploads.sql), run once
 in the Supabase SQL editor after the [exam functions](#exam-database) (safe to run again); the
-editor hides **Student uploads** until then. It keeps its records in the private
+editor hides **Upload** until then. It keeps its records in the private
 `upload_private` schema and the files in the private bucket `assignment-uploads`, where a
 student can put only the file the database just allowed. Supabase's **Redirect URLs** must
 allow `https://syllabase.al/upload/`; `https://syllabase.al/**` covers it.
@@ -527,25 +538,25 @@ new folder; no Supabase or Google Cloud change is needed.
 
 Name the folder after the lecturer's email handle, such as `bplaku/` for
 `bplaku@epoka.edu.al`, and upload their downloaded `index.html` into it. The
-homepage then lists their courses under **Browse courses**, with no other step.
-For their **Sign In** (`/bplaku/?manage`), register `https://syllabase.al/**`
+homepage then lists their courses, with no other step.
+For their **Sign in** (`/bplaku/?manage`), register `https://syllabase.al/**`
 once, as in [Several lecturers on one domain](#several-lecturers-on-one-domain).
 
-- Courses are listed as a table grouped by term, each term with its number of
-  courses. Visitors can search (by code, name, lecturer, programme, semester or
-  year), switch between **Current**, **Past** and **All**, and pick a programme,
-  term or lecturer.
+- Courses are listed by term. Visitors can search (by code, name, lecturer, programme, semester or
+  year), switch between **Current**, **Past** and **All**, and pick a lecturer,
+  programme or term.
   <kbd>/</kbd> jumps to the search, and <kbd>Enter</kbd> opens the course when
   the search leaves exactly one.
 - Each course opens on its lecturer's page, such as `/bplaku/#CE_121`. A row
   shows its lecturers' photos and names; a course with several lecturers links
   each of them, showing up to three names and then "+N more".
-- **The homepage** (`https://syllabase.al/`) links to the class timetable under
-  its title, shows the list open, and has a small **Sign in** button below it.
-  Each browser remembers whether the list was left open and its last tab, term
-  and lecturer; search text is not kept.
+- **The homepage** (`https://syllabase.al/`) links to the class timetable and the
+  exams (Syllatest) under its title, with **Sign in** at the top right and the
+  list of courses below. Each browser remembers the last choice of tab, lecturer,
+  programme and term; search text is not kept.
 - **`?manage`**, on the homepage or a lecturer's website, shows a large **Sign
-  in** button above the closed list; it remembers its own open state. A
+  in** button with the list behind **Browse courses**; it remembers whether that
+  was left open. A
   lecturer's `?manage` starts on that lecturer's courses. Filters chosen on
   `?manage` are not saved, so the homepage keeps its own.
 - Google's One Tap prompt appears only on `https://syllabase.al/?manage`, never
@@ -1207,7 +1218,7 @@ opens.
 | HTML, JavaScript or CSS | Publish the changed files together, including references to renamed files. |
 | Teaching permission functions or policies | Update them in Supabase before publishing code that needs them. |
 | Exam functions ([supabase/exams/](supabase/exams/)) | Run the changed SQL in Supabase before publishing code that needs it. |
-| Student uploads ([supabase/uploads/student-uploads.sql](supabase/uploads/student-uploads.sql)) | Run it once in Supabase, after the exam functions, and publish the website with its `upload/` folder; the editor hides Student uploads until then. |
+| Uploads ([supabase/uploads/student-uploads.sql](supabase/uploads/student-uploads.sql)) | Run it once in Supabase, after the exam functions, and publish the website with its `upload/` folder; the editor hides **Upload** until then. |
 | Programmes ([supabase/teaching/programmes.sql](supabase/teaching/programmes.sql)) | Run it once in Supabase; the website hides programmes until then. |
 | Recently deleted ([supabase/backup/recently-deleted.sql](supabase/backup/recently-deleted.sql)) | Run it once in Supabase, after the exam functions; the editor hides Recently deleted until then. |
 | EIS timetable proxy | Redeploy the Supabase Edge Function; publishing the website does not deploy it. |
@@ -1291,10 +1302,10 @@ The folders follow the page URLs: `index.html` at the root is the editor;
 | [js/access-settings.js](js/access-settings.js) | People, roles, assignments and website downloads |
 | [js/suggest.js](js/suggest.js) | Suggestion lists under fields, and the file types the Subtitle suggests |
 | [js/course-exams.js](js/course-exams.js) | Exams and Students tabs: exam editor, grading, exports, class list and exam codes |
-| [js/course-uploads.js](js/course-uploads.js) | Student uploads: a box's list of files, what was recorded with each, downloads (one, several or a ZIP) and deleting |
+| [js/course-uploads.js](js/course-uploads.js) | Uploads: a box's list of files, what was recorded with each, downloads (one, several or a ZIP) and deleting |
 | [js/recently-deleted.js](js/recently-deleted.js) | Recently deleted: a course's deleted content, exams, questions and lists, and deleted courses, put back |
 | [css/editor.css](css/editor.css) | Editor layout and controls; also used by the timetable panel and exam page |
-| [css/course-exams.css](css/course-exams.css) | Exams and Students tabs, and Student uploads |
+| [css/course-exams.css](css/course-exams.css) | Exams and Students tabs, and uploads |
 | [css/access-settings.css](css/access-settings.css) | Settings layout |
 | [css/home.css](css/home.css) | Signed-out page: title, sign-in button and course list |
 
@@ -1319,15 +1330,20 @@ so existing uploads continue to work.
 | [exam/css/styles.css](exam/css/styles.css) | Exam page styles on top of `css/main.css` and `css/editor.css` |
 | [supabase/exams/](supabase/exams/) | Exam tables and `exam_*` functions (see [Exam database](#exam-database)) |
 
-### Student uploads
+### Uploads for students
 
 | File | Purpose |
 |---|---|
-| [upload/index.html](upload/index.html) | Students' upload page |
-| [upload/js/scripts.js](upload/js/scripts.js) | Sign-in, the box's rules, choosing and sending files, and the student's own files |
+| [upload/index.html](upload/index.html) | The upload page |
+| [upload/js/uploader.js](upload/js/uploader.js) | `Uploader`: sign-in, a box's rules, checking and sending files |
+| [upload/js/card.js](upload/js/card.js) | `UploadCard`: what a student sees of a box, on the upload page and on the course page |
+| [upload/js/scripts.js](upload/js/scripts.js) | The upload page around the card |
+| [upload/js/mini.js](upload/js/mini.js) | The card opened on the course page, loaded when a course has a box |
 | [upload/js/file-details.js](upload/js/file-details.js) | Reads what a file says about itself (Office, PDF, photos, drawings, ZIP) and the device, in the browser |
+| [upload/css/card.css](upload/css/card.css) | The card's styles, for both |
 | [upload/css/styles.css](upload/css/styles.css) | Upload page styles on top of `css/main.css` and `css/editor.css` |
-| [supabase/uploads/student-uploads.sql](supabase/uploads/student-uploads.sql) | The records, rules, `upload_*` functions and the Storage bucket (see [Student uploads](#student-uploads)) |
+| [upload/css/mini.css](upload/css/mini.css) | The card's place on the course page |
+| [supabase/uploads/student-uploads.sql](supabase/uploads/student-uploads.sql) | The records, rules, `upload_*` functions and the Storage bucket (see [Uploads](#uploads)) |
 
 ### Supabase
 
@@ -1355,7 +1371,7 @@ so existing uploads continue to work.
 | A lecturer is missing from a course page | Check their assignment, and that they have a name to show (see [Profiles](#profiles)). |
 | A renamed script or stylesheet fails to load | Publish the referencing HTML and the renamed file together, then reload. |
 | The Exams tab says the exam database functions are not installed | Run [supabase/exams/2-functions.sql](supabase/exams/2-functions.sql) in Supabase. |
-| No **Student uploads** among the + buttons | Run [supabase/uploads/student-uploads.sql](supabase/uploads/student-uploads.sql) in Supabase, then reload. |
+| No **Upload** among the + buttons | Run [supabase/uploads/student-uploads.sql](supabase/uploads/student-uploads.sql) in Supabase, then reload. |
 | A student is told they are not on the class list on `/upload/` | Their Google email must match the email on the course's Students tab. |
 | Google sign-in on `/upload/` ends on the course list | Supabase's Redirect URLs must allow `https://syllabase.al/upload/` (for example through `https://syllabase.al/**`). |
 | No **Recently deleted** in a course's ⋯ menu | Run [supabase/backup/recently-deleted.sql](supabase/backup/recently-deleted.sql) in Supabase, then reload. It shows for lecturers and admins only. |

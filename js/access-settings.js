@@ -323,7 +323,13 @@
     courseQuery = ''; courseFilter = 'active'; courseFacets = {}; professorsExpanded = false;
     renderAccountList();
     renderEditor();
-    document.getElementById(email ? 'access-role' : 'access-email')?.focus();
+    document.getElementById(email ? 'access-role' : 'access-email')?.focus({ preventScroll: true });
+    showEditor();
+  }
+  // On a phone the form is below the list: to its top.
+  function showEditor() {
+    const editor = document.getElementById('access-editor'), list = document.querySelector('.access-directory');
+    if (editor && list && editor.getBoundingClientRect().top >= list.getBoundingClientRect().bottom) bringIntoView(editor);
   }
 
   // Name and photo shown on course pages. The Google name and photo are used unless the
@@ -681,7 +687,8 @@
     programmeCourseQuery = ''; programmeCourseFilter = 'active';
     renderAccountList();
     renderProgrammeEditor();
-    if (id === null) document.getElementById('programme-code')?.focus();
+    if (id === null) document.getElementById('programme-code')?.focus({ preventScroll: true });
+    showEditor();
   }
 
   function renderProgrammeEditor() {

@@ -76,11 +76,11 @@
   // place of the homepage's course list.
   function makeSyllatest(page) {
     page.getElementById('course-finder')?.remove();
-    page.querySelector('.signin-link')?.remove();
+    page.querySelector('.signin-links')?.remove();
     const title = page.querySelector('.signin-title');
     if (title) title.textContent = 'Syllatest';
     const tagline = page.querySelector('.signin-tagline');
-    if (tagline) tagline.textContent = 'For lecturers: your courses’ exams, grading and students';
+    if (tagline) tagline.textContent = 'Exams and grading, for lecturers';
     const back = page.getElementById('signin-back');
     if (back) {
       back.href = studentPage.href;

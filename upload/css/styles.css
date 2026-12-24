@@ -2,58 +2,24 @@
    /upload/ — the students' upload page.
 
    Loaded after ../css/main.css and ../css/editor.css, which supply the site's chrome: top bar,
-   cards (.settings-group), buttons, dialogs, notifications, footer and skeletons, all with their
-   dark variants. This file adds the page's column, the drop area and the uploaded files.
+   dialogs, notifications, footer and skeletons, all with their dark variants. This file adds the
+   sheet: the assignment in the course's colour on top, the student's files (card.css) under it.
    ========================================================================== */
 
 :root {
-    --up-max: 720px;
-    --up-text: var(--text-color);
-    --up-muted: #6b6b6b;
-    --up-border: #e0e0e0;
-    --up-soft: #fafafa;
-    --up-chip: rgba(0, 0, 0, 0.05);
-    --up-ok: #2e7d32;
-    --up-warn: #b45f06;
-    --up-warn-bg: rgba(239, 108, 0, 0.1);
-    --up-bad: #c62828;
-    --up-bad-bg: rgba(229, 57, 53, 0.07);
-    --up-rgb: 57, 73, 171;
-    --up-accent: var(--primary-color);
-    --up-tint: rgba(var(--up-rgb), 0.06);
+    --up-sheet: #fff;
+    --up-line: #e0e0e0;
 }
 
 html[data-theme="dark"] {
-    --up-text: var(--dark-text);
-    --up-muted: var(--dark-text-muted);
-    --up-border: var(--dark-border);
-    --up-soft: rgba(255, 255, 255, 0.03);
-    --up-chip: rgba(255, 255, 255, 0.08);
-    --up-ok: #a5d6a7;
-    --up-warn: #ffb74d;
-    --up-warn-bg: rgba(255, 167, 38, 0.14);
-    --up-bad: #ef9a9a;
-    --up-bad-bg: rgba(239, 83, 80, 0.12);
-    --up-rgb: 121, 134, 203;
-    --up-accent: #9fa8da;
-    --up-tint: rgba(var(--up-rgb), 0.12);
+    --up-sheet: var(--dark-surface);
+    --up-line: var(--dark-border);
 }
 
 @media (prefers-color-scheme: dark) {
     html:not([data-theme="light"]) {
-        --up-text: var(--dark-text);
-        --up-muted: var(--dark-text-muted);
-        --up-border: var(--dark-border);
-        --up-soft: rgba(255, 255, 255, 0.03);
-        --up-chip: rgba(255, 255, 255, 0.08);
-        --up-ok: #a5d6a7;
-        --up-warn: #ffb74d;
-        --up-warn-bg: rgba(255, 167, 38, 0.14);
-        --up-bad: #ef9a9a;
-        --up-bad-bg: rgba(239, 83, 80, 0.12);
-        --up-rgb: 121, 134, 203;
-        --up-accent: #9fa8da;
-        --up-tint: rgba(var(--up-rgb), 0.12);
+        --up-sheet: var(--dark-surface);
+        --up-line: var(--dark-border);
     }
 }
 
@@ -62,22 +28,17 @@ html[data-theme="dark"] {
 html.course-tinted {
     --primary-color: var(--course-primary) !important;
     --primary-dark: var(--course-primary-deep) !important;
-    --up-rgb: var(--course-rgb);
 }
 
 html[data-theme="dark"].course-tinted {
     --primary-color: var(--course-primary-night) !important;
     --primary-dark: var(--course-primary) !important;
-    --up-rgb: var(--course-night-rgb);
-    --up-accent: var(--course-night-text);
 }
 
 @media (prefers-color-scheme: dark) {
     html:not([data-theme="light"]).course-tinted {
         --primary-color: var(--course-primary-night) !important;
         --primary-dark: var(--course-primary) !important;
-        --up-rgb: var(--course-night-rgb);
-        --up-accent: var(--course-night-text);
     }
 }
 
@@ -105,31 +66,33 @@ html[data-theme="dark"].course-tinted {
 }
 
 
-/* ── The page: one column ── */
+/* ── The sheet ── */
 .up-page {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
     width: 100%;
-    max-width: var(--up-max);
+    max-width: 660px;
     min-height: calc(100vh - 160px);
     margin: 0 auto;
-    padding: 18px 16px 40px;
+    padding: clamp(14px, 5vh, 48px) 16px 40px;
 }
 
-/* main.css paints h1 white for its course banner, and shrinks it on phones. */
+.up-sheet {
+    overflow: hidden;
+    border: 1px solid var(--up-line);
+    border-radius: 18px;
+    background: var(--up-sheet);
+}
+
 .up-head {
-    padding: 0 4px;
+    padding: 18px 20px 19px;
+    background: linear-gradient(135deg, var(--primary-dark), var(--primary-color));
+    color: #fff;
 }
 
-.up-head:empty {
-    display: none;
-}
-
+/* main.css shrinks h1 on phones. */
 .up-head h1 {
     margin: 0;
-    color: var(--up-text);
-    font-size: 1.6em !important;
+    color: #fff;
+    font-size: 1.5em !important;
     font-weight: 700;
     line-height: 1.25;
     overflow-wrap: anywhere;
@@ -139,530 +102,73 @@ html[data-theme="dark"].course-tinted {
     display: flex;
     flex-wrap: wrap;
     column-gap: 14px;
-    margin: 0 0 3px;
-    color: var(--up-accent);
+    margin: 0 0 4px;
     font-size: 0.85em;
-    font-weight: 700;
+    font-weight: 600;
+    opacity: 0.9;
 }
 
 .up-facts {
     display: flex;
     flex-wrap: wrap;
     gap: 6px 20px;
-    margin-top: 8px;
+    margin-top: 10px;
+    font-size: 0.92em;
 }
 
 .up-fact {
     display: inline-flex;
-    align-items: center;
     flex-wrap: wrap;
+    align-items: center;
     gap: 4px 8px;
-    color: var(--up-muted);
-    font-size: 0.92em;
 }
 
 .up-fact strong {
-    color: var(--up-text);
     font-weight: 600;
 }
 
-.up-pill {
-    display: inline-flex;
-    align-items: center;
-    padding: 3px 9px;
+/* How long there is: white on the course's colour, orange text in the last day. */
+.up-when {
+    padding: 3px 10px;
     border-radius: 999px;
-    background: var(--up-chip);
-    color: var(--up-text);
-    font-size: 0.88em;
+    background: rgba(255, 255, 255, 0.2);
+    font-size: 0.92em;
     font-weight: 600;
     line-height: 1.3;
     white-space: nowrap;
 }
 
-.up-pill.is-soon {
-    background: var(--up-warn-bg);
-    color: var(--up-warn);
+.up-when.is-soon {
+    background: #fff;
+    color: #a84f00;
 }
 
-.up-pill.is-closed {
-    color: var(--up-muted);
-}
-
-.up-instructions {
-    margin: 12px 0 0;
-    color: var(--up-text);
+.up-about {
+    margin: 0;
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--up-line);
     font-size: 0.95em;
     line-height: 1.55;
     overflow-wrap: anywhere;
 }
 
-.up-instructions a {
-    color: var(--up-accent);
+.up-about a {
+    color: var(--primary-text);
 }
 
-
-/* ── The card ── */
-/* The student: their name, then their number, not the small capitals of other cards' heads. */
-#up-card .settings-head {
-    gap: 12px;
-    padding: 10px 16px;
-    color: var(--up-text);
-    font-size: 0.9em;
-    letter-spacing: normal;
-    text-transform: none;
-}
-
-#up-card .settings-head > span:first-child {
-    display: flex;
-    flex-wrap: wrap;
-    column-gap: 10px;
-    min-width: 0;
-}
-
-#up-card .settings-head > span:last-child:not(:first-child),
-.up-no {
-    flex-shrink: 0;
-    color: var(--up-muted);
-    font-weight: 500;
-    white-space: nowrap;
-}
-
-/* A state instead of files: signed out, not on the list, could not load. */
-.up-message {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 8px;
-    padding: 30px 22px 32px;
-    text-align: center;
-}
-
-.up-message p {
-    margin: 0;
-    max-width: 440px;
-}
-
-.up-message-icon {
-    display: grid;
-    place-items: center;
-    width: 46px;
-    height: 46px;
-    margin-bottom: 4px;
-    border-radius: 50%;
-    background: var(--up-tint);
-    color: var(--up-accent);
-    font-size: 1.15em;
-}
-
-.up-message-text {
-    color: var(--up-text);
-    font-size: 1.05em;
-    font-weight: 600;
-    overflow-wrap: anywhere;
-}
-
-.up-message-more {
-    color: var(--up-muted);
-    font-size: 0.9em;
-    line-height: 1.5;
-}
-
-.up-actions {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 10px;
-    margin-top: 12px;
-}
-
-.up-card button > i + span {
-    margin-left: 7px;
-}
-
-.up-actions .btn-sm {
-    min-height: 40px;
-    padding: 0 18px;
-    font-size: 0.9em;
-}
-
-/* Google's own look: its G on the card's ground. */
-button.up-google {
-    display: inline-flex;
-    align-items: center;
-    gap: 10px;
-    min-height: 44px;
-    padding: 0 20px 0 14px;
-    border: 1px solid var(--up-border);
-    border-radius: 22px;
-    background: var(--card-background);
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
-    color: var(--up-text);
-    font-size: 0.95em;
-    font-weight: 600;
-}
-
-button.up-google:hover {
-    background: color-mix(in srgb, var(--up-text) 5%, var(--card-background));
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
-    filter: none;
-}
-
-html[data-theme="dark"] button.up-google {
-    background: var(--dark-surface-light);
-}
-
-@media (prefers-color-scheme: dark) {
-    html:not([data-theme="light"]) button.up-google {
-        background: var(--dark-surface-light);
-    }
-}
-
-/* Lines across the card: a lecturer's test, late files. */
-.up-note {
-    display: flex;
-    align-items: baseline;
-    gap: 9px;
-    margin: 0;
-    padding: 10px 16px;
-    border-bottom: 1px solid var(--up-border);
-    color: var(--up-muted);
-    font-size: 0.9em;
-}
-
-.up-note.is-warning {
-    background: var(--up-warn-bg);
-    color: var(--up-warn);
-}
-
-.up-problems {
-    display: flex;
-    align-items: baseline;
-    gap: 9px;
-    margin: 14px 16px 0;
-    padding: 10px 14px;
-    border-radius: 10px;
-    background: var(--up-bad-bg);
-    color: var(--up-bad);
-    font-size: 0.9em;
-}
-
-.up-problems p {
-    margin: 0;
-    line-height: 1.5;
-    overflow-wrap: anywhere;
-}
-
-
-/* ── The drop area ── */
-.up-drop {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 8px;
-    margin: 14px 16px;
-    padding: 22px 18px;
-    border: 1.5px dashed var(--up-border);
-    border-radius: 14px;
-    background: var(--up-soft);
-    text-align: center;
-    transition: border-color 0.15s ease, background 0.15s ease;
-}
-
-.up-files + .up-drop {
-    padding-block: 16px;
-}
-
-.up-files + .up-drop .up-drop-icon {
-    display: none;
-}
-
-.is-dropping .up-drop {
-    border-color: var(--up-accent);
-    background: var(--up-tint);
-}
-
-.up-drop-icon {
-    color: var(--up-accent);
-    font-size: 1.7em;
-}
-
-.up-drop p {
-    margin: 0;
-}
-
-.up-drop-text {
-    color: var(--up-text);
-    font-size: 0.95em;
-}
-
-/* Nothing to drag on a phone. */
-@media (hover: none) and (pointer: coarse) {
-    .up-drop-text {
-        display: none;
-    }
-}
-
-button.up-choose {
-    min-height: 44px;
-    padding: 0 24px;
-    border-radius: 22px;
-    font-size: 0.95em;
-    font-weight: 600;
-}
-
-.up-rules {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 2px 16px;
-    color: var(--up-muted);
-    font-size: 0.87em;
-    line-height: 1.5;
-}
-
-/* The name the file must have (with Copy), or the one it gets. */
-.up-naming {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: center;
-    gap: 6px 10px;
-    margin-top: 4px;
-    color: var(--up-muted);
-    font-size: 0.87em;
-}
-
-.up-name {
-    display: inline-flex;
-    align-items: center;
-    max-width: 100%;
-    border-radius: 8px;
-    background: var(--up-chip);
-}
-
-.up-name code {
-    min-width: 0;
-    padding: 5px 9px;
-    background: none;
-    color: var(--up-text);
-    font-family: inherit;
-    font-size: 1.05em;
-    font-weight: 600;
-    overflow-wrap: anywhere;
-    -webkit-user-select: all;
-    user-select: all;
-}
-
-button.up-copy {
-    flex-shrink: 0;
-    width: 34px;
-    height: 30px;
-    padding: 0;
-    border: 0;
-    border-left: 1px solid var(--up-border);
-    border-radius: 0 8px 8px 0;
-    background: none;
-    box-shadow: none;
-    color: var(--up-accent);
-    font-size: 1em;
-}
-
-button.up-copy:hover {
-    background: var(--up-chip);
-    box-shadow: none;
-    filter: none;
-}
-
-.up-recorded {
-    margin: 0;
-    padding: 10px 16px 12px;
-    border-top: 1px solid var(--up-border);
-    color: var(--up-muted);
-    font-size: 0.8em;
-    line-height: 1.5;
-}
-
-
-/* ── Uploaded files, and those on their way ── */
-.up-files,
-.up-older ul {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-}
-
-.up-file {
-    display: grid;
-    grid-template-columns: 28px minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 4px 12px;
-    padding: 13px 16px;
-}
-
-.up-file + .up-file {
-    border-top: 1px solid var(--up-border);
-}
-
-.up-file-icon {
-    color: var(--up-accent);
-    font-size: 1.45em;
-    text-align: center;
-}
-
-.up-file-main {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    min-width: 0;
-}
-
-.up-file-name {
-    color: var(--up-text);
-    font-weight: 600;
-    line-height: 1.35;
-    overflow-wrap: anywhere;
-}
-
-.up-file-facts {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 2px 14px;
-    color: var(--up-muted);
-    font-size: 0.86em;
-    line-height: 1.5;
-}
-
-.up-ok {
-    color: var(--up-ok);
-    font-weight: 600;
-}
-
-.up-ok > i {
-    margin-right: 6px;
-}
-
-.up-from {
-    overflow-wrap: anywhere;
-}
-
-.is-fresh .up-ok > i {
-    animation: up-pop 0.45s cubic-bezier(0.34, 1.6, 0.64, 1) both;
-}
-
-@keyframes up-pop {
-    from {
-        transform: scale(0);
-    }
-}
-
-.up-file-acts {
-    display: flex;
-    gap: 8px;
-}
-
-.up-none {
-    padding: 22px 16px;
-    color: var(--up-muted);
-    text-align: center;
-}
-
-/* On its way: what is happening, how much of it, Cancel; the bar under them. */
-.up-job {
-    grid-column: 2 / -1;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px 12px;
-    margin-top: 4px;
-    font-size: 0.9em;
-}
-
-.up-job-text {
-    flex: 1;
-    min-width: 0;
-    color: var(--up-muted);
-    overflow-wrap: anywhere;
-}
-
-.up-job-name {
-    color: var(--up-text);
-}
-
-.up-job.is-failed .up-job-text {
-    flex-basis: 220px;
-    color: var(--up-bad);
-}
-
-.up-job-part {
-    color: var(--up-text);
-    font-variant-numeric: tabular-nums;
-    font-weight: 600;
-}
-
-.up-bar {
-    flex-basis: 100%;
-    height: 6px;
-    overflow: hidden;
-    border-radius: 999px;
-    background: var(--up-chip);
-}
-
-.up-bar > span {
-    display: block;
-    height: 100%;
-    border-radius: inherit;
-    background: var(--primary-color);
-    transition: width 0.25s ease;
-}
-
-.up-older {
-    grid-column: 2 / -1;
-    margin-top: 2px;
-    color: var(--up-muted);
-    font-size: 0.86em;
-}
-
-.up-older summary {
-    width: fit-content;
-    padding: 2px 0;
-    cursor: pointer;
-}
-
-.up-older li {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 2px 14px;
-    padding: 5px 0;
-}
-
-.up-older-name {
-    color: var(--up-text);
-    overflow-wrap: anywhere;
-}
-
-button.up-link {
-    padding: 0;
-    border: 0;
-    background: none;
-    box-shadow: none;
-    color: var(--up-accent);
-    font-size: 1em;
-    text-decoration: underline;
-}
-
-button.up-link:hover {
-    box-shadow: none;
-}
-
-.up-page :is(button, summary, a):focus-visible {
-    outline: 2px solid var(--up-accent);
-    outline-offset: 2px;
+.up-kicker,
+.up-facts {
+    -webkit-user-select: none;
+    user-select: none;
 }
 
 
 /* ── While it loads ── */
+[aria-busy] .up-head {
+    border-bottom: 1px solid var(--up-line);
+    background: none;
+}
+
 .up-skel-kicker {
     width: 150px;
     height: 11px;
@@ -677,18 +183,19 @@ button.up-link:hover {
 .up-skel-fact {
     width: min(360px, 85%);
     height: 12px;
-    margin-top: 14px;
+    margin: 16px 0 4px;
 }
 
 .up-skel-label {
     width: 180px;
     height: 12px;
-    margin: 4px 0;
+    margin: 18px 20px 16px;
 }
 
 .up-skel-drop {
-    height: 150px;
-    border: 1.5px dashed var(--up-border);
+    height: 104px;
+    margin: 0 20px 20px;
+    border: 1.5px dashed var(--up-line);
     border-radius: 14px;
 }
 
@@ -698,33 +205,12 @@ button.up-link:hover {
         padding: 12px 10px 32px;
     }
 
+    .up-head,
+    .up-about {
+        padding-inline: 16px;
+    }
+
     #signout-btn > i {
         margin: 0;
-    }
-
-    /* Download and Replace under the file's name, a thumb's width each. */
-    .up-file-acts {
-        grid-column: 2 / -1;
-        margin-top: 6px;
-    }
-
-    .up-file-acts .btn-sm {
-        flex: 1;
-        min-height: 38px;
-        font-size: 0.92em;
-    }
-
-    .up-job .btn-sm {
-        min-height: 36px;
-    }
-
-    .up-drop {
-        margin: 12px;
-    }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .is-fresh .up-ok > i {
-        animation: none;
     }
 }

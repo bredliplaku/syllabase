@@ -445,11 +445,14 @@ const FIELDS = {
     { col: 'j', label: 'Accepted file types', w: 4 },
     { col: 'g', label: 'Max file size', w: 4 },
   ],
-  // An upload box (isUpload).
+  // An upload box (isUpload): its rules (column j) come in parts (UPLOAD_RULES). What most boxes
+  // need is asked for; the rest has a default that suits them, and folds away under a summary.
   upload: [
-    { col: 'c', label: 'Title', w: 6, icon: 'b', newIcon: UPLOAD_ICON },
-    { col: 'd', label: 'Instructions', w: 6, lines: true },
-    { col: 'j', rules: true }, // the rest: uploadRulesHtml
+    { col: 'c', label: 'Title', w: 5, icon: 'b', newIcon: UPLOAD_ICON },
+    { col: 'j', rules: 'when' },
+    { col: 'd', label: 'Instructions', lines: true },
+    { col: 'j', rules: 'types' },
+    { col: 'j', rules: 'more', more: true },
   ],
 };
 
@@ -1340,19 +1343,20 @@ function markSidebarCourse() {
 // Course / Section
 // ─────────────────────────────────────────────────────────────────────────────
 
-// The tab last open per course, so reopening a course returns to it.
-function lastSectionKey(course, isArchive) { return `admin_last_section:${course}:${isArchive}`; }
-// A tab that no longer exists falls back to Modules; Class list is now Students, and the
-// weights are in Info.
-function getLastSection(course, isArchive) {
-  let id = null;
-  try { id = localStorage.getItem(lastSectionKey(course, isArchive)); } catch { }
-  if (id === 'classlist') id = 'students';
-  if (id === 'grading' && !SYLLATEST) id = 'info';
+// The tab chosen last stays when another course opens, and is kept in the browser for the next
+// visit. In this window its own choice counts, whatever another window did since. What belongs to
+// one course does not come along: an open exam gives way to the other course's exam list
+// (loadCourse in js/course-exams.js), while the question pool and the exam codes stay open.
+const LAST_TAB_KEY = SYLLATEST ? 'syllatest_last_tab' : LAST_COURSE_KEY.replace('course', 'tab');
+let _lastTab = null;
+function lastTab() {
+  let id = _lastTab;
+  try { id ??= localStorage.getItem(LAST_TAB_KEY); } catch { }
   return SECTIONS.some(s => s.id === id) ? id : SECTIONS[0].id;
 }
-function saveLastSection(course, isArchive, id) {
-  try { localStorage.setItem(lastSectionKey(course, isArchive), id); } catch { }
+function rememberTab(id) {
+  _lastTab = id;
+  try { localStorage.setItem(LAST_TAB_KEY, id); } catch { }
 }
 
 // Persists whatever tab is currently open, dispatching to the right save routine. Returns
@@ -1398,7 +1402,7 @@ async function selectCourse(name, isArchive, el) {
   }
   if (!(await confirmLeaveIfDirty())) return;
   closeInlineEdit(true); // drop any open editor without re-prompting
-  S.course = name; S.isArchive = isArchive; S.section = getLastSection(name, isArchive);
+  S.course = name; S.isArchive = isArchive; S.section = lastTab();
   S.courseProgramme = el?.dataset.programme || '';
   try { localStorage.setItem(LAST_COURSE_KEY, JSON.stringify([name, isArchive])); } catch { }
   markSidebarCourse();
@@ -1753,7 +1757,7 @@ async function selectSection(id, el) {
   if (!(await confirmLeaveIfDirty())) return; // unsaved changes, user cancelled
   closeInlineEdit(true); // drop any open editor without re-prompting
   S.section = id;
-  saveLastSection(S.course, S.isArchive, id);
+  rememberTab(id);
   document.querySelectorAll('.section-tab').forEach(t => t.classList.remove('active'));
   if (el) el.classList.add('active');
   revealSectionTab(el, true);
@@ -2425,6 +2429,7 @@ async function toggleTimetablePreview(button, refresh = false) {
   card.dataset.previewKey = key;
   if (!/^\d+$/.test(tId) || !/^\d+$/.test(cId)) {
     inner.innerHTML = '<div class="tt-error">Enter the Timetable ID and Class ID (numbers) to preview.</div>';
+    if (!refresh) bringIntoView(card);
     return;
   }
   inner.innerHTML = '<div class="iframe-loader"></div>';
@@ -2443,11 +2448,13 @@ async function toggleTimetablePreview(button, refresh = false) {
   if (card.dataset.previewKey !== key || !container.classList.contains('visible')) return;
   if (!html.includes('<table')) {
     inner.innerHTML = html.includes('tt-error') ? DOMPurify.sanitize(html) : '<div class="tt-error">No timetable found for these IDs.</div>';
+    if (!refresh) bringIntoView(card);
     return;
   }
   // FORCE_BODY keeps the fragment's <style> (its colours), which DOMPurify drops otherwise.
   inner.innerHTML = DOMPurify.sanitize(html, { ADD_TAGS: ['style'], FORCE_BODY: true });
   fitTimetable(container);
+  if (!refresh) bringIntoView(card);
 }
 
 // Changed IDs reload an open preview.
@@ -2470,7 +2477,8 @@ function addTimetableCard() {
   list.querySelector('#no-tt-msg')?.remove();
   list.insertAdjacentHTML('beforeend', timetableRowHtml());
   markDirty();
-  list.lastElementChild.querySelector('[name=tt_name]').focus();
+  list.lastElementChild.querySelector('[name=tt_name]').focus({ preventScroll: true });
+  bringIntoView(list.lastElementChild, list.nextElementSibling);
 }
 
 // The same timetable again, just below: usually another group's, with another Class ID.
@@ -2483,7 +2491,8 @@ function copyTimetableCard(btn) {
   copy.classList.add('is-new');
   setTimeout(() => copy.classList.remove('is-new'), 1600);
   const name = copy.querySelector('[name=tt_name]');
-  name.focus();
+  name.focus({ preventScroll: true });
+  bringIntoView(copy);
   name.select();
 }
 
@@ -3100,7 +3109,9 @@ function addGradingRow(id) {
   else if (next) next.insertAdjacentHTML('beforebegin', html);
   else document.querySelector('#grade-table > tbody').insertAdjacentHTML('beforeend', html);
   refreshWeights();
-  gradingRows(id).at(-1).querySelector('.grade-val').focus();
+  const added = gradingRows(id).at(-1);
+  added.querySelector('.grade-val').focus({ preventScroll: true });
+  bringIntoView(added);
   markDirty();
 }
 
@@ -3257,27 +3268,38 @@ function stateClass(row) {
 
 const DELETE_ITEM = { label: 'Delete', icon: 'fa-solid fa-trash', danger: true, action: 'stageDeleteRow(this)' };
 
+// The list opens as a popover: over everything and placed by the window, wherever its button is
+// (in a dialog it would be placed by the dialog, and cut off at the dialog's edge).
 function toggleRowMenu(button) {
   const list = button.nextElementSibling;
   const opening = list.hidden;
   closeRowMenus();
   if (!opening) return;
   list.hidden = false;
+  if (list.showPopover) { list.popover = 'manual'; list.showPopover(); }
   button.setAttribute('aria-expanded', 'true');
   const r = button.getBoundingClientRect();
   const width = list.offsetWidth, height = list.offsetHeight;
   // A menu on the left of a bar (.row-menu-start) opens from its button's left edge.
   const start = button.parentElement.classList.contains('row-menu-start') ? r.left : r.right - width;
-  list.style.left = `${Math.max(8, Math.min(start, innerWidth - width - 8))}px`;
-  list.style.top = `${r.bottom + 6 + height > innerHeight - 8 ? r.top - 6 - height : r.bottom + 6}px`;
+  const left = Math.max(8, Math.min(start, innerWidth - width - 8));
+  const top = Math.max(8, r.bottom + 6 + height > innerHeight - 8 ? r.top - 6 - height : r.bottom + 6);
+  list.style.left = `${left}px`;
+  list.style.top = `${top}px`;
+  if (!list.showPopover) { // an older browser: off by where the dialog around it starts
+    const at = list.getBoundingClientRect();
+    list.style.left = `${left * 2 - at.left}px`;
+    list.style.top = `${top * 2 - at.top}px`;
+  }
   // A long list (a menu of exams) opens at the item chosen.
   const chosen = list.querySelector('[aria-checked="true"]');
   if (chosen && list.scrollHeight > list.clientHeight) list.scrollTop = chosen.offsetTop - list.clientHeight / 2;
-  (chosen || list.querySelector('button:not(:disabled)'))?.focus();
+  (chosen || list.querySelector('button:not(:disabled)'))?.focus({ preventScroll: true });
 }
 
 function closeRowMenus() {
   document.querySelectorAll('.row-menu-list:not([hidden])').forEach(list => {
+    if (list.popover) list.hidePopover();
     list.hidden = true;
     list.previousElementSibling?.setAttribute('aria-expanded', 'false');
   });
@@ -3291,7 +3313,8 @@ document.addEventListener('keydown', event => {
   closeRowMenus();
   open.previousElementSibling?.focus({ preventScroll: true });
 });
-window.addEventListener('scroll', closeRowMenus, { passive: true });
+// Scrolling what is behind it (the page, or a list in a dialog) closes it.
+window.addEventListener('scroll', event => { if (!event.target.closest?.('.row-menu-list')) closeRowMenus(); }, { passive: true, capture: true });
 window.addEventListener('resize', closeRowMenus, { passive: true });
 
 // ── Blocks: a module or an assignment ──
@@ -3304,7 +3327,7 @@ function blockHeaderHtml(p, { fallbackTitle, fallbackIcon = '', badge = '', isRe
   const icon = p.d || fallbackIcon;
   return `<div class="block-head${stateClass(p)}">
     ${DRAG_HANDLE}
-    ${isRef ? '<span class="block-fold"></span>' : `<button type="button" class="block-fold" onclick="setFolded([this.closest('.item-block')])"><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button>`}
+    ${isRef ? '<span class="block-fold"></span>' : `<button type="button" class="block-fold" onclick="toggleFold(this.closest('.item-block'))"><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button>`}
     <span class="block-icon">${icon ? `<i class="${x(icon)}" aria-hidden="true"></i>` : ''}</span>
     <div class="block-names"><span class="block-title">${x(p.c || fallbackTitle)}</span>${badge}${p.e ? `<span class="block-sub">${x(p.e)}</span>` : ''}</div>
     <span class="block-count"></span>
@@ -3351,6 +3374,10 @@ function setFolded(blocks, folded = !blocks[0]?.classList.contains('is-folded'))
     if (_folded.size) localStorage.setItem(foldKey(), JSON.stringify([..._folded]));
     else localStorage.removeItem(foldKey());
   } catch { }
+}
+function toggleFold(block) {
+  setFolded([block]);
+  if (!block.classList.contains('is-folded')) bringIntoView(block);
 }
 function foldAll() {
   const blocks = foldableBlocks();
@@ -3411,7 +3438,7 @@ document.addEventListener('click', event => {
   if (getSelection()?.type === 'Range') return; // the end of selecting text
   const head = at.closest('.block-head'), block = head?.parentElement;
   if (block?.classList.contains('is-ref')) return showProjectFromModules(block.dataset.uid);
-  if (block?.dataset.uid) return setFolded([block]);
+  if (block?.dataset.uid) return toggleFold(block);
   const item = at.closest('.item-row[data-uid]') || at.closest('.pgb-headwrap')?.parentElement;
   if (item) openInlineEdit(item.dataset.uid);
 });
@@ -3431,7 +3458,7 @@ function addBarHtml(items, label, more = []) {
     `<button type="button" class="block-add-btn${className ? ` ${className}` : ''}" onclick="${action}"><i class="fa-solid fa-plus" aria-hidden="true"></i>${text}</button>`).join('')}${
     more.length ? rowMenuHtml(more, { label: 'More to add', className: 'block-add-more' }) : ''}</div>`;
 }
-// Student uploads show once their part of the database is set up (js/course-uploads.js).
+// Uploads show once their part of the database is set up (js/course-uploads.js).
 const NEEDS_UPLOADS = 'needs-uploads';
 
 function moduleAddBarHtml(moduleUid) {
@@ -3440,7 +3467,7 @@ function moduleAddBarHtml(moduleUid) {
     ['File', `addMaterialOrFunfact('${uid}','material')`],
     ['Fun fact', `addMaterialOrFunfact('${uid}','funfact')`],
   ], 'Add to this module', [
-    { label: 'Student uploads', icon: UPLOAD_ICON, className: NEEDS_UPLOADS, action: `addMaterialOrFunfact('${uid}','${UPLOAD}')` },
+    { label: 'Upload', icon: UPLOAD_ICON, className: NEEDS_UPLOADS, action: `addMaterialOrFunfact('${uid}','${UPLOAD}')` },
     { label: 'PigeonFiles', icon: PIGEON_ICON, action: `addMaterialOrFunfact('${uid}','${PIGEON}')` },
   ]);
 }
@@ -3514,12 +3541,26 @@ async function showProjectFromModules(uid, edit = false) {
 }
 
 // Brings an item into view and lights it up for a moment.
+// Glides to what was just opened or added: all of it (down to `to`, such as the + button under
+// a new row) when it fits between the floating toolbar and the end of the screen, else its top.
+// What is in view already stays where it is.
+function bringIntoView(el, to = el) {
+  requestAnimationFrame(() => {
+    if (!el?.isConnected) return;
+    const bar = document.querySelector('.section-topbar');
+    const top = Math.max(74 + (bar?.offsetHeight || 0), parseFloat(getComputedStyle(el).scrollMarginTop) || 0);
+    const foot = innerHeight - (innerWidth <= 768 ? 96 : 28); // a phone's round menu button
+    const start = el.getBoundingClientRect().top, end = Math.max(el.getBoundingClientRect().bottom, to?.getBoundingClientRect().bottom || 0);
+    const by = start < top || end - start > foot - top ? start - top : Math.max(0, end - foot);
+    if (Math.abs(by) > 1) window.scrollBy({ top: by, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  });
+}
 function showItem(uid) {
   const el = document.querySelector('#section-body ' + attrSel(uid));
   if (!el) return;
   const block = el.closest('.item-block.is-folded');
   if (block) setFolded([block], false);
-  el.scrollIntoView({ block: 'nearest' });
+  bringIntoView(el);
   el.classList.remove('is-lit');
   void el.offsetWidth; // so it runs again
   el.classList.add('is-lit');
@@ -3544,7 +3585,7 @@ function projectAddBarHtml(projectUid, hasDescription) {
   const uid = xjs(projectUid);
   return addBarHtml([
     ['File', `addProjectFile('${uid}')`],
-    ['Student uploads', `addProjectFile('${uid}','${UPLOAD}')`, NEEDS_UPLOADS],
+    ['Upload', `addProjectFile('${uid}','${UPLOAD}')`, NEEDS_UPLOADS],
     ...(hasDescription ? [] : [['Description', `addProjectDescription('${uid}')`]]),
     ['Group', `addProjectGroup('${uid}')`],
   ], 'Add to this assignment', [{ label: 'PigeonFiles', icon: PIGEON_ICON, action: `addProjectFile('${uid}','${PIGEON}')` }]);
@@ -3696,7 +3737,8 @@ function addLinkButton() {
   refreshEmptyNote();
   initDnD(SECTIONS.find(s => s.id === 'links'));
   markDirty();
-  itemEl(uid).querySelector('[data-col="b"]').focus();
+  itemEl(uid).querySelector('[data-col="b"]').focus({ preventScroll: true });
+  bringIntoView(itemEl(uid), flatListEl().nextElementSibling);
 }
 
 // Before Save: a row left empty goes, and a new one needs its label and a web address. An address
@@ -3759,7 +3801,7 @@ function uploadRowHtml(c) {
   const box = xjs(c.h), saved = c.row_index !== 0;
   return itemRowHtml(c, {
     icon: c.b || UPLOAD_ICON, className: 'upload-card', attrs: saved ? ` data-upload-box="${x(c.h)}"` : '',
-    title: `${x(c.c || 'Submission')}<span class="item-badge">Student uploads</span>`,
+    title: `${x(c.c || 'Submission')}<span class="item-badge">Upload</span>`,
     sub: facts.map(f => `<span>${x(f)}</span>`).join(''),
     buttons: saved ? `<button type="button" class="upload-open" title="The files handed in" onclick="showUploads(this,'${box}')"><i class="fa-solid fa-table-list" aria-hidden="true"></i><span>Uploads</span><b class="upload-count"></b></button>` : '',
     menu: saved ? [
@@ -3803,33 +3845,57 @@ async function deletionMessage(el) {
 const UPLOAD_TYPE_SETS = [['PDF', ['.pdf']], ['Word', ['.docx', '.doc']], ['Excel', ['.xlsx', '.xls']], ['PowerPoint', ['.pptx', '.ppt']],
   ['Images', ['.jpg', '.jpeg', '.png', '.heic']], ['AutoCAD', ['.dwg', '.dxf']], ['ZIP', ['.zip', '.rar', '.7z']]];
 // The parts of a name format, as the database fills them in (upload_private.name_parts), each
-// with what the example under the field shows.
-const UPLOAD_NAME_PARTS = [['id', 'Student ID No.', '2201234'], ['name', 'Name', 'Ana Hoxha'], ['surname', 'Surname', 'Hoxha'], ['group', 'Group', 'A'],
+// with what the example under the field shows. The full name is {fullname} here and {name} there.
+const shownFormat = name => name.replace(/\{name\}/gi, '{fullname}');
+const savedFormat = name => name.replace(/\{fullname\}/gi, '{name}');
+const UPLOAD_NAME_PARTS = [['id', 'Student ID No.', '2201234'], ['fullname', 'Full name'], ['surname', 'Surname'], ['group', 'Group', 'A'],
   ['course', 'Course'], ['title', 'Title'], ['date', 'Date'], ['number', 'File number', '1'], ['own', 'Their own text', 'Report']];
 
-function uploadRulesHtml(row) {
-  const r = uploadRulesOf(row);
-  const field = (label, id, control, { w = 3, hint = '' } = {}) => `<div class="form-group w-${w}"><label class="form-label" for="${id}">${label}</label>${control}${
-    hint ? `<div class="form-hint">${hint}</div>` : ''}</div>`;
-  const select = (id, options, value) => `<select id="${id}">${options.map(([v, text]) => `<option value="${v}"${String(v) === String(value) ? ' selected' : ''}>${text}</option>`).join('')}</select>`;
-  // A choice saved another way (7 re-uploads) stays offered.
-  const counts = (list, value) => [...new Set([...list, ...(value ? [value] : [])])].sort((a, b) => a - b);
-  return `
-    ${field('Opens', 'uf_opens', `<input type="datetime-local" id="uf_opens" value="${localInstant(r.opens)}">`, { w: 4 })}
-    ${field('Deadline', 'uf_due', `<input type="datetime-local" id="uf_due" value="${localInstant(r.due)}">`, { w: 4 })}
-    ${field('After the deadline', 'uf_late', select('uf_late', [['', 'No more uploads'], ['1', 'Still taken, marked late']], r.late ? '1' : ''), { w: 4 })}
-    <p class="form-hint w-12 uf-warning" id="uf_warning" role="status" hidden><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> The deadline is before it opens.</p>
-    ${field('Files per student', 'uf_files', `<input type="number" id="uf_files" min="1" max="20" step="1" value="${r.files}">`)}
-    ${field('Max size (MB)', 'uf_mb', `<input type="number" id="uf_mb" min="1" max="${UPLOAD_MAX_MB}" step="any" value="${r.max_mb}">`, { hint: `Up to ${UPLOAD_MAX_MB}` })}
-    ${field('Re-uploads', 'uf_again', select('uf_again', [[0, 'Not allowed'], ...counts([1, 2, 3, 4, 5, 10], r.times).map(n => [n, `Up to ${n}`]), ['', 'No limit']], r.again ? r.times ?? '' : 0))}
-    ${field('Versions kept', 'uf_keep', select('uf_keep', [...counts([2, 3, 5], r.keep).map(n => [n, `Latest ${n}`]), [0, 'All']], r.keep), { hint: 'Older ones are deleted' })}
-    ${field('File types', 'uf_types', `<div class="uf-pick"><input type="text" id="uf_types" value="${x(uploadTypesText(r.types))}" placeholder="Any" spellcheck="false" autocomplete="off">
-      <span class="uf-chips" role="group" aria-label="Common types">${UPLOAD_TYPE_SETS.map(([label], i) => `<button type="button" class="uf-chip" data-uf-types="${i}">${label}</button>`).join('')}</span></div>`, { w: 12 })}
-    ${field('File names', 'uf_name_mode', select('uf_name_mode', [['keep', 'As the student named it'], ['match', 'Must follow a format'], ['rename', 'Renamed automatically']], r.name_mode), { w: 6 })}
-    <div class="form-group w-6" data-uf-format><label class="form-label" for="uf_name">Name format</label><input type="text" id="uf_name" value="${x(r.name)}" maxlength="120" spellcheck="false" autocomplete="off"></div>
-    <div class="form-group w-12 uf-parts" data-uf-format>
-      <span class="uf-chips" role="group" aria-label="Parts of the name">${UPLOAD_NAME_PARTS.map(([part, label]) => `<button type="button" class="uf-chip" data-uf-part="${part}"><i class="fa-solid fa-plus" aria-hidden="true"></i>${label}</button>`).join('')}</span>
+// The parts of an upload box's form (FIELDS.upload).
+const UPLOAD_RULES = {
+  when: r => `
+    <div class="form-group w-4"><label class="form-label" for="uf_due">Deadline</label><input type="datetime-local" id="uf_due" value="${localInstant(r.due)}"></div>
+    <div class="form-group w-3 uf-late"><label><input type="checkbox" id="uf_late"${r.late ? ' checked' : ''}>Accept late files</label></div>
+    <p class="form-hint w-12 uf-warning" id="uf_warning" role="status" hidden><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> The deadline is before it opens.</p>`,
+
+  types: r => `
+    <div class="form-group w-12 uf-types" role="group" aria-labelledby="uf_types_label">
+      <span class="form-label" id="uf_types_label">File types</span>
+      <span class="uf-chips">
+        <button type="button" class="uf-chip" data-uf-types="any">Any</button>${UPLOAD_TYPE_SETS.map(([label, types], i) =>
+          `<button type="button" class="uf-chip" data-uf-types="${i}" title="${types.join(', ')}">${label}</button>`).join('')}
+        <input type="hidden" id="uf_types" value="${x(uploadTypesText(r.types.filter(hasTypeChip)))}">
+        <input type="text" id="uf_other" value="${x(uploadTypesText(r.types.filter(t => !hasTypeChip(t))))}" placeholder="Other" aria-label="Other file types" spellcheck="false" autocomplete="off">
+      </span></div>`,
+
+  more: r => {
+    const field = (label, id, control, { title = '', half = false } = {}) => `<div class="form-group w-4${half ? ' uf-half' : ''}"${title ? ` title="${title}"` : ''}><label class="form-label" for="${id}">${label}</label>${control}</div>`;
+    const select = (id, options, value) => `<select id="${id}">${options.map(([v, text]) => `<option value="${v}"${String(v) === String(value) ? ' selected' : ''}>${text}</option>`).join('')}</select>`;
+    // A choice saved another way (7 re-uploads) stays offered.
+    const counts = (list, value) => [...new Set([...list, ...(value ? [value] : [])])].sort((a, b) => a - b);
+    return `
+    ${field('Files per student', 'uf_files', `<input type="number" id="uf_files" min="1" max="20" step="1" value="${r.files}">`, { half: true })}
+    ${field('Max size (MB)', 'uf_mb', `<input type="number" id="uf_mb" min="1" max="${UPLOAD_MAX_MB}" step="any" value="${r.max_mb}">`, { title: `Up to ${UPLOAD_MAX_MB} MB`, half: true })}
+    ${field('Opens', 'uf_opens', `<input type="datetime-local" id="uf_opens" value="${localInstant(r.opens)}">`)}
+    ${field('Re-uploads', 'uf_again', select('uf_again', [[0, 'Not allowed'], ...counts([1, 2, 3, 4, 5, 10], r.times).map(n => [n, `Up to ${n}`]), ['', 'No limit']], r.again ? r.times ?? '' : 0), { half: true })}
+    ${field('Versions kept', 'uf_keep', select('uf_keep', [...counts([2, 3, 5], r.keep).map(n => [n, `Latest ${n}`]), [0, 'All']], r.keep), { title: 'Older ones are deleted', half: true })}
+    ${field('File names', 'uf_name_mode', select('uf_name_mode', [['keep', 'As the student named it'], ['rename', 'Renamed automatically'], ['match', 'Must follow a format']], r.name_mode))}
+    <div class="form-group w-12 uf-format" data-uf-format><label class="form-label" for="uf_name">Name format</label>
+      <input type="text" id="uf_name" value="${x(shownFormat(r.name))}" maxlength="140" spellcheck="false" autocomplete="off">
+      <span class="uf-chips" role="group" aria-label="Parts of the name">${UPLOAD_NAME_PARTS.map(([part, label]) => `<button type="button" class="uf-chip" data-uf-part="${part}" title="{${part}}"><i class="fa-solid fa-plus" aria-hidden="true"></i>${label}</button>`).join('')}</span>
       <span class="form-hint" id="uf_example"></span></div>`;
+  },
+};
+const hasTypeChip = type => UPLOAD_TYPE_SETS.some(([, types]) => types.includes(type));
+function showUploadTypes(types) {
+  document.getElementById('uf_types').value = uploadTypesText(types.filter(hasTypeChip));
+  document.getElementById('uf_other').value = uploadTypesText(types.filter(t => !hasTypeChip(t)));
+}
+// The folded options in a few words: "1 file, max 10 MB, re-uploads allowed".
+function uploadOptionsText(r) {
+  return [r.files === 1 ? '1 file' : `${r.files} files`, `max ${r.max_mb} MB`,
+    !r.again ? 'no re-uploads' : r.times ? `${r.times} ${r.times === 1 ? 're-upload' : 're-uploads'}` : 're-uploads allowed',
+    { rename: 'renamed', match: 'names checked' }[r.name_mode], r.opens && `opens ${shortWhen(r.opens)}`].filter(Boolean).join(', ');
 }
 
 // An instant ↔ a datetime-local field, in this computer's time.
@@ -3844,23 +3910,33 @@ const typesIn = text => [...new Set((String(text || '').toLowerCase().match(/[a-
 function readUploadRules() {
   const value = id => String(document.getElementById(id)?.value || '').trim();
   const number = (id, low, high, fallback) => { const n = parseFloat(value(id).replace(',', '.')); return Number.isFinite(n) ? Math.min(high, Math.max(low, n)) : fallback; };
-  const again = value('uf_again'), name = value('uf_name');
+  const again = value('uf_again'), name = savedFormat(value('uf_name'));
   return {
-    types: typesIn(value('uf_types')), max_mb: Math.round(number('uf_mb', 0.1, UPLOAD_MAX_MB, 10) * 10) / 10, files: Math.round(number('uf_files', 1, 20, 1)),
+    types: typesIn(`${value('uf_types')} ${value('uf_other')}`), max_mb: Math.round(number('uf_mb', 0.1, UPLOAD_MAX_MB, 10) * 10) / 10, files: Math.round(number('uf_files', 1, 20, 1)),
     again: again !== '0', times: Number(again) || null, keep: Number(value('uf_keep')),
     name_mode: name ? value('uf_name_mode') : 'keep', name,
-    opens: instantOf(value('uf_opens')), due: instantOf(value('uf_due')), late: value('uf_late') === '1',
+    opens: instantOf(value('uf_opens')), due: instantOf(value('uf_due')), late: !!document.getElementById('uf_late')?.checked,
   };
 }
 
+// Whose file the example is: one of the course's lecturers, any of them, without "Dr." and the
+// like; you, when it has none.
+function exampleStudent() {
+  const m = COURSE_HEADERS.get(JSON.stringify([S.course, S.isArchive])) || {};
+  const plain = name => String(name || '').replace(/^(?:\p{L}{2,}\.\s*|(?:Dr|Prof)\s+)+/iu, '').split(',')[0].trim();
+  const names = list => list.map(plain).filter(Boolean);
+  const all = [names(courseLecturerNames({ sheet_name: S.course, is_archive: S.isArchive })), names(Object.keys(m).filter(key => /^professor\d+$/.test(key)).map(key => m[key])),
+    names([S.access?.display_name || S.access?.name]), ['Name Surname']].find(list => list.length);
+  return all[Math.floor(Math.random() * all.length)];
+}
 // The name a format gives, with the example's parts (upload_private.format_name does the same).
-function exampleName(r) {
+function exampleName(r, student) {
   const header = COURSE_HEADERS.get(JSON.stringify([S.course, S.isArchive])) || {}, today = new Date();
-  const own = { course: header.code || S.course, title: document.getElementById('mf_c')?.value.trim() || 'Submission',
+  const own = { fullname: student, surname: student.split(' ').pop(), course: header.code || S.course, title: document.getElementById('mf_c')?.value.trim() || 'Submission',
     date: `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}` };
   const clean = text => String(text || '').replace(/[\\/:*?"<>|{}\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim();
   const spaces = /\s/.test(r.name);
-  let name = r.name;
+  let name = shownFormat(r.name);
   for (const [part, , sample] of UPLOAD_NAME_PARTS) name = name.replace(new RegExp(`\\{${part}\\}`, 'gi'), () => { const t = clean(sample ?? own[part]); return spaces ? t : t.replace(/ /g, '_'); });
   name = clean(name).replace(/_{2,}/g, '_').replace(/-{2,}/g, '-').replace(/^[ _.-]+|[ _.-]+$/g, '');
   return name + (r.types[0] || '.pdf');
@@ -3872,11 +3948,12 @@ function refreshUploadForm(form) {
   at('uf_keep').disabled = !r.again;
   at('uf_late').disabled = !r.due;
   at('uf_warning').hidden = !(r.opens && r.due && r.due <= r.opens);
-  form.querySelectorAll('[data-uf-types]').forEach(b => b.setAttribute('aria-pressed', String(UPLOAD_TYPE_SETS[b.dataset.ufTypes][1].some(t => r.types.includes(t)))));
+  form.querySelectorAll('[data-uf-types]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.ufTypes === 'any' ? !r.types.length : UPLOAD_TYPE_SETS[b.dataset.ufTypes][1].some(t => r.types.includes(t)))));
+  refreshMoreSet();
   const format = at('uf_name_mode').value !== 'keep';
   form.querySelectorAll('[data-uf-format]').forEach(el => { el.hidden = !format; });
   if (!format) return;
-  at('uf_example').textContent = r.name ? `Example: ${exampleName(r)}` : 'Empty: files keep their names';
+  at('uf_example').textContent = r.name ? `Example: ${exampleName(r, form.exampleStudent ||= exampleStudent())}` : 'Empty: files keep their names';
 }
 
 document.addEventListener('input', e => { const form = e.target.closest?.('.upload-form'); if (form) refreshUploadForm(form); });
@@ -3885,19 +3962,19 @@ document.addEventListener('change', e => {
   if (!form) return;
   // A first format to start from.
   if (e.target.id === 'uf_name_mode' && e.target.value !== 'keep' && !document.getElementById('uf_name').value.trim()) document.getElementById('uf_name').value = '{id}_{surname}_{title}';
-  // Numbers and types as they will be saved.
+  // Numbers as they will be saved; a type typed that has a button presses it instead.
   const r = readUploadRules();
   if (e.target.id === 'uf_files') e.target.value = r.files;
   if (e.target.id === 'uf_mb') e.target.value = r.max_mb;
-  if (e.target.id === 'uf_types') e.target.value = uploadTypesText(r.types);
+  if (e.target.id === 'uf_other') showUploadTypes(r.types);
   refreshUploadForm(form);
 });
 document.addEventListener('click', e => {
   const chip = e.target.closest?.('.uf-chip'), form = chip?.closest('.upload-form');
   if (!form) return;
   if (chip.dataset.ufTypes) {
-    const field = document.getElementById('uf_types'), set = UPLOAD_TYPE_SETS[chip.dataset.ufTypes][1], types = typesIn(field.value);
-    field.value = uploadTypesText(types.some(t => set.includes(t)) ? types.filter(t => !set.includes(t)) : [...types, ...set]);
+    const { types } = readUploadRules(), set = UPLOAD_TYPE_SETS[chip.dataset.ufTypes]?.[1];
+    showUploadTypes(!set ? [] : types.some(t => set.includes(t)) ? types.filter(t => !set.includes(t)) : [...types, ...set]);
   } else {
     const field = document.getElementById('uf_name'), text = `{${chip.dataset.ufPart}}`, at = field.selectionStart ?? field.value.length;
     // A "_" between two parts, unless something is there already.
@@ -3974,7 +4051,8 @@ function openInlineEdit(uid) {
   panel.innerHTML = itemFormHtml(row);
   anchor.classList.add('is-editing');
   anchor.after(panel);
-  if (row.type === 'project_group') classListFor(S.course, S.isArchive).promise.then(refreshGroupPoolHint);
+  // The class list's hint makes the form taller.
+  if (row.type === 'project_group') classListFor(S.course, S.isArchive).promise.then(() => { refreshGroupPoolHint(); bringIntoView(panel); });
   if (isUpload(row)) refreshUploadForm(panel);
   _inlineEditSnapshot = JSON.stringify(readItemForm(row));
   setDnDDisabled(true);
@@ -3984,12 +4062,10 @@ function openInlineEdit(uid) {
   const link = _fresh.has(uid) && panel.querySelector('[data-file-link]');
   if (!link) (panel.querySelector('.icon-field > input[type=text]') || panel.querySelector('input:not([type=hidden]), textarea'))?.focus({ preventScroll: true });
   else if (!matchMedia('(pointer: coarse)').matches) link.focus({ preventScroll: true });
-  // All of it in view, its top first.
-  const room = innerHeight - parseFloat(getComputedStyle(panel).scrollMarginTop || 0);
-  panel.scrollIntoView({ block: panel.offsetHeight > room ? 'start' : 'nearest' });
+  bringIntoView(panel);
 }
 // What the form is called for a screen reader.
-const itemKind = row => (isPigeon(row) ? 'PigeonFiles submission' : isUpload(row) ? 'student uploads' : {
+const itemKind = row => (isPigeon(row) ? 'PigeonFiles submission' : isUpload(row) ? 'upload' : {
   module: 'module', project: 'assignment', project_group: 'group', funfact: 'fun fact', project_description: 'description', announcement: 'announcement' }[row.type] || 'file');
 
 // Closes the form, keeping what was typed unless `discard`. A new item goes again when it is
@@ -4242,14 +4318,14 @@ function itemFormHtml(row) {
     ${more.length ? `<div class="iep-grid" id="iep-more"${open ? '' : ' hidden'}>${more.map(f => fieldHtml(row, f)).join('')}</div>` : ''}
     <div class="iep-foot">
       ${more.length ? `<button type="button" class="iep-more-btn" aria-expanded="${open}" aria-controls="iep-more" onclick="toggleMoreFields(this)"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i>${
-        more.some(f => f.buttons) ? 'Links and buttons' : 'Links'}<span class="iep-more-set">${x(moreSet(row))}</span></button>` : ''}
+        isUpload(row) ? 'More options' : more.some(f => f.buttons) ? 'Links and buttons' : 'Links'}<span class="iep-more-set">${x(moreSet(row))}</span></button>` : ''}
       <button type="button" class="btn-secondary btn-sm" onclick="requestCloseInlineEdit()">Cancel</button>
       <button type="button" class="btn-sm btn-save-section" onclick="saveCurrentSection()"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>Save</button>
     </div>`;
 }
 
 function fieldHtml(row, f) {
-  if (f.rules) return uploadRulesHtml(row);
+  if (f.rules) return UPLOAD_RULES[f.rules](uploadRulesOf(row));
   const id = `mf_${f.col}`, value = row[f.col] || '', label = `<label class="form-label" for="${id}">${x(f.label)}</label>`;
   const group = (control, { head = label, hint = '' } = {}) => `<div class="form-group w-${f.w || 12}">${head}${control}${hint ? `<div class="form-hint">${hint}</div>` : ''}</div>`;
   if (f.ta) return group(`<textarea id="${id}" data-rich>${xh(value)}</textarea>${richShowsAsHtml(value)}`, { head: `<div class="q-text-head">${label}${richToolbarHtml()}</div>` });
@@ -4289,18 +4365,22 @@ function fieldHtml(row, f) {
 
 // ── A file's other links and its own buttons ──
 // They fold away under the form, closed until wanted: the file's link fills in View and Download.
-// Left open, they open again in that module or assignment, in this browser.
+// Left open, they open again in that module or assignment, in this browser. An upload box's
+// options fold away the same, open or not for all the course's boxes.
 function linksOpenKey(row) {
+  if (isUpload(row)) return `admin_upload_options_open:${S.course}:${S.isArchive}`;
   return `admin_links_open:${S.course}:${S.isArchive}:${itemEl(row.row_uid)?.closest('.item-block[data-uid]')?.dataset.uid || row.type}`;
 }
 function toggleMoreFields(button) {
   const more = document.getElementById('iep-more'), open = more.hidden, key = linksOpenKey(ROW_STORE[_inlineEditUid]);
   more.hidden = !open;
   button.setAttribute('aria-expanded', String(open));
+  if (open) bringIntoView(more, button.parentElement);
   try { if (open) localStorage.setItem(key, '1'); else localStorage.removeItem(key); } catch { }
 }
 // "View, Download, 2 buttons" beside the toggle: which are set.
 function moreSet(row) {
+  if (isUpload(row)) return uploadOptionsText(uploadRulesOf(row));
   const buttons = row.type === 'group_file' ? 0 : customButtonsOf(row.g).filter(b => b.url).length;
   return [row.e && 'View', row.f && 'Download', buttons && `${buttons} ${buttons === 1 ? 'button' : 'buttons'}`].filter(Boolean).join(', ') || 'None set';
 }
@@ -4322,7 +4402,8 @@ function customButtonRowHtml(b = { label: '', url: '', color: 'orange' }) {
 function addCustomButton(addButton) {
   const list = addButton.previousElementSibling;
   list.insertAdjacentHTML('beforeend', customButtonRowHtml());
-  list.lastElementChild.querySelector('.cb-label').focus();
+  list.lastElementChild.querySelector('.cb-label').focus({ preventScroll: true });
+  bringIntoView(list.lastElementChild, addButton);
 }
 function readCustomButtons(list) {
   return [...list.querySelectorAll('.cb-row')].map(row => ({
@@ -4341,7 +4422,8 @@ function linkItemHtml(url = '', icon = '') {
 function addLinkItem(addButton) {
   const list = addButton.previousElementSibling;
   list.insertAdjacentHTML('beforeend', linkItemHtml());
-  list.lastElementChild.querySelector('[data-link]').focus();
+  list.lastElementChild.querySelector('[data-link]').focus({ preventScroll: true });
+  bringIntoView(list.lastElementChild, addButton);
 }
 function readLinkItems(list) {
   const items = [...list.querySelectorAll('.link-item')].map(item => ({ url: item.querySelector('[data-link]').value.trim(), icon: faIconClass(item.querySelector('[data-fa-icon]').value) }))
@@ -4404,7 +4486,8 @@ function memberFieldHtml(name = '') {
 function addMemberSlot() {
   const button = document.querySelector('#members-list > .block-add-btn');
   button.insertAdjacentHTML('beforebegin', memberFieldHtml());
-  button.previousElementSibling.querySelector('input').focus();
+  button.previousElementSibling.querySelector('input').focus({ preventScroll: true });
+  bringIntoView(button.previousElementSibling, button);
 }
 // On to the next empty member field, with a new one at the end, so names can be typed in a row.
 function nextMember(after) {
@@ -4871,7 +4954,7 @@ function openCopyDialog(button) {
       head.c || (isModule ? 'Untitled Module' : 'Untitled Assignment'),
       contents || (isModule ? 'No materials or fun facts' : 'No description or files')),
     note: [children.some(row => row.type === 'project_group') && 'Groups are not copied: they list this course\'s students.',
-      children.some(isUpload) && 'Student uploads are copied without the files and dates.'].filter(Boolean).join(' '),
+      children.some(isUpload) && 'Uploads are copied without the files and dates.'].filter(Boolean).join(' '),
   });
 }
 
@@ -5674,7 +5757,7 @@ async function createCourse() {
   // Assignments changed: your course list, and the lecturers shown for the course.
   try { await refreshTeachingAccess(); } catch { }
   await loadSidebar();
-  S.course = sheet; S.isArchive = false; S.section = getLastSection(sheet, false); S.courseProgramme = '';
+  S.course = sheet; S.isArchive = false; S.section = lastTab(); S.courseProgramme = '';
   try { localStorage.setItem(LAST_COURSE_KEY, JSON.stringify([sheet, false])); } catch { }
   renderCourseShell(sheet, false);
   renderSidebar();

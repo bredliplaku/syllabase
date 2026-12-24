@@ -341,7 +341,7 @@
   }
 
   // The loading skeletons (../../js/skeleton.js shows one before the first paint):
-  // #boot-skeleton in the sign-in card's shape, #app-loading in the panel's. Each fades
+  // #boot-skeleton in the sign-in page's shape, #app-loading in the panel's. Each fades
   // out when its screen is ready.
   function fadeSkeleton(id) {
     const el = document.getElementById(id);

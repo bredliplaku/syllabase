@@ -22,6 +22,8 @@
   <link rel="stylesheet" href="../css/main.css">
   <!-- The course editor's styles, shared so both panels look the same. -->
   <link rel="stylesheet" href="../css/editor.css">
+  <!-- Its sign-in page. -->
+  <link rel="stylesheet" href="../css/home.css">
   <!-- Categories with their entries nested inside. -->
   <link rel="stylesheet" href="css/manage.css">
   <!-- Runs first when mounted: picks the signed-in or signed-out skeleton. -->
@@ -31,7 +33,7 @@
 <body>
 
   <!-- Loading placeholders. ../js/skeleton.js shows one before the first paint: the
-       panel when a session is stored, the sign-in card otherwise. js/scripts.js fades it
+       panel when a session is stored, the sign-in page otherwise. js/scripts.js fades it
        once the real screen is ready. -->
   <div id="app-loading" class="skeleton-screen skeleton-signed-in" aria-hidden="true">
     <div class="skel-topbar">
@@ -71,28 +73,25 @@
   </div>
 
   <div id="boot-skeleton" class="skeleton-screen skeleton-signed-out" aria-hidden="true">
-    <div class="skel-signin">
-      <div class="skel-signin-wrap">
-        <div class="skeleton skel-signin-back"></div>
-        <div class="skel-signin-card">
-          <div class="skeleton skel-signin-kicker"></div>
-          <div class="skeleton skel-signin-title"></div>
-          <div class="skel-signin-button"></div>
-          <div class="skel-signin-note"><div class="skeleton"></div></div>
-        </div>
+    <div class="skel-home">
+      <div class="skel-home-head">
+        <div class="skeleton skel-home-title"></div>
+        <div class="skeleton skel-home-tagline"></div>
+        <div class="skel-outline skel-home-signin"><div class="skeleton"></div></div>
       </div>
     </div>
     <div class="skel-footer"><div class="skeleton"></div><div class="skeleton"></div></div>
   </div>
 
-  <div id="login-screen" class="signin-screen">
-    <div class="signin-wrap">
-      <a class="signin-back" id="signin-back" href="./"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i>View
-        Timetable</a>
-      <section class="signin-card" aria-labelledby="login-title">
-        <h2>Timetable</h2>
-        <h1 id="login-title">Control Panel</h1>
-        <button class="btn-google" id="signin-btn" type="button" onclick="signIn()">
+  <!-- As the course editor's (../css/home.css). -->
+  <div id="login-screen" class="signin-screen signin-home">
+    <a class="signin-back" id="signin-back" href="./"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i>View
+      Timetable</a>
+    <header class="signin-head">
+      <h1 class="signin-title">Timetable</h1>
+      <p class="signin-tagline">Control panel for lecturers</p>
+      <div class="signin-action">
+        <button class="btn-google signin-btn" id="signin-btn" type="button" onclick="signIn()">
           <svg class="google-icon" viewBox="0 0 18 18" aria-hidden="true">
             <path
               d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844c-.209 1.125-.843 2.078-1.796 2.717v2.258h2.908c1.702-1.567 2.684-3.874 2.684-6.615z"
@@ -109,9 +108,8 @@
           </svg>
           Sign in
         </button>
-        <p class="signin-note"><i class="fa-solid fa-lock" aria-hidden="true"></i>Lecturer access only</p>
-      </section>
-    </div>
+      </div>
+    </header>
   </div>
 
   <div id="error-screen">

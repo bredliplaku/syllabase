@@ -37,7 +37,7 @@
         const { error } = await sb.rpc('uploads_ready');
         if (error && error.code !== 'PGRST202' && !/could not find the function/i.test(error.message || '')) throw new Error('The connection failed. Try again.');
         ready = !error;
-        document.documentElement.toggleAttribute('data-uploads', ready); // shows Student uploads (css/editor.css)
+        document.documentElement.toggleAttribute('data-uploads', ready); // shows Upload among the + buttons (css/editor.css)
         return ready;
       } finally { asking = null; }
     })();
@@ -134,7 +134,10 @@
 
   // ── The list ──
   // A file's name, breaking after its _ - and . where it is long.
-  const nameHtml = name => x(name).replace(/[_.-]+(?=[^_.-])/g, '$&<wbr>');
+  const nameHtml = name => { // .pdf stays with the word before it
+    const end = /\.[^.\s]{1,8}$/.exec(name)?.index ?? name.length;
+    return x(name.slice(0, end)).replace(/[_.-]+(?=[^_.-])/g, '$&<wbr>') + x(name.slice(end));
+  };
   const U = { box: '', data: null, rows: [], filter: 'all', query: '', sort: null, picked: new Set(), anchor: null, busy: false };
 
   async function openUploads(box) {
@@ -227,9 +230,9 @@
       const same = f.etag ? others(contents, `${f.etag}/${f.size}`, r.p) : [];
       if (same.length) r.notes.push({ kind: 'Same file', text: `Same file as ${named(same)}`, ids: same, title: 'Identical content, whatever its name' });
       const own = keysOf(r.p); // also a namesake's
-      const makers = [['author', 'Made by'], ['last_by', 'Last saved by']].map(([key, verb]) => ({ verb, name: nameKey(f.facts[key]) }))
-        .map(m => ({ ...m, id: own.includes(m.name) ? null : byName.get(m.name) })).filter((m, i, all) => m.id && all.findIndex(o => o.id === m.id) === i);
-      makers.forEach(m => r.notes.push({ kind: 'Made by another student', text: `${m.verb} ${nameOf.get(m.id)}`, ids: [m.id], title: 'The author named inside the file' }));
+      const makers = [['author', 'Made by'], ['last_by', 'Last saved by']].map(([key, verb]) => ({ verb, name: f.facts[key], key: nameKey(f.facts[key]) }))
+        .map(m => ({ ...m, id: own.includes(m.key) ? null : byName.get(m.key) })).filter((m, i, all) => m.id && all.findIndex(o => o.id === m.id) === i);
+      makers.forEach(m => r.notes.push({ kind: 'Made by another student', text: `${m.verb} ${nameOf.get(m.id)}`, ids: [m.id], name: m.name, title: 'The author named inside the file' }));
       const shared = f.device ? others(devices, f.device, r.p) : [];
       if (shared.length) r.notes.push({ kind: 'Same device', text: `Same device as ${named(shared)}`, ids: shared, title: 'Sent from the same browser on the same computer' });
     }
@@ -244,12 +247,12 @@
     ['check', 'To check', r => r.notes.length > 0],
   ];
   const SORTS = {
-    name: r => r.p.name.toLowerCase(), file: r => r.file?.name.toLowerCase() ?? null, size: r => r.file?.size ?? null,
+    name: r => r.p.name.toLowerCase(), group: r => (r.p.group ? T().groupLabel(r.p.group) : null), file: r => r.file?.name.toLowerCase() ?? null, size: r => r.file?.size ?? null,
     at: r => (r.file ? Date.parse(r.file.at) : null), notes: r => r.notes.length || null,
   };
   const typeOf = name => (/\.([a-z0-9]{1,10})$/i.exec(name || '')?.[1] || '').toUpperCase();
   const LISTS = {
-    name: [{ id: 'group', label: 'Group', blank: 'No group' }],
+    group: [{ id: 'group', label: 'Group', blank: 'No group' }],
     file: [{ id: 'type', label: 'File type', blank: 'No file' }],
     at: [{ id: 'state', label: 'Uploaded', order: ['On time', 'Late', 'Test', 'Did not finish', 'Not uploaded'] }],
     notes: [{ id: 'note', label: 'To check', blank: 'Nothing noted' }, { id: 'system', label: 'Device', blank: 'No file' }],
@@ -272,6 +275,13 @@
   const stored = r => r.file?.path;
   const everyone = () => U.rows.filter(r => stored(r) && !r.p.test); // for Download all
 
+  // What the file says about itself, in a few words: who made it and who last saved it (unless a
+  // warning beside it names them), or when it last changed.
+  const insideText = r => {
+    const { author, last_by, modified } = r.file.facts || {}, told = r.notes.map(n => n.name);
+    const maker = told.includes(author) ? '' : author, saver = last_by === author || told.includes(last_by) ? '' : last_by;
+    return [maker && `Author ${maker}`, saver && `${maker ? 's' : 'S'}aved by ${saver}`].filter(Boolean).join(', ') || (!author && !last_by && modified ? `Changed ${T().formatShortWhen(modified)}` : '');
+  };
   const deviceText = f => {
     const text = T().describeAgent(f.agent);
     // "Windows 11" where the browser told, for the "Windows" every browser says.
@@ -281,9 +291,7 @@
   function draw() {
     const ov = T().overlay('uploads', { wide: true }), { box, access } = U.data;
     ov.title(`Uploads: ${box?.title || 'a deleted box'}`);
-    const people = new Set(U.rows.filter(r => r.p.listed).map(r => r.p.id)), done = new Set(U.rows.filter(r => r.p.listed && r.file).map(r => r.p.id));
-    const facts = [box?.parent, box?.rules.due ? `${Date.parse(box.rules.due) < Date.now() ? 'Was due' : 'Due'} ${T().formatShortWhen(box.rules.due)}` : box && 'No deadline',
-      `${done.size} of ${people.size} students uploaded`].filter(Boolean);
+    const facts = [box?.parent, box?.rules.due ? `${Date.parse(box.rules.due) < Date.now() ? 'Was due' : 'Due'} ${T().formatShortWhen(box.rules.due)}` : box && 'No deadline'].filter(Boolean);
     const scrolls = () => [ov.body, ov.body.querySelector('.roster-wrap')], at = scrolls().map(el => el?.scrollTop || 0);
     const filters = FILTERS.map(([id, label, test]) => [id, label, U.rows.filter(test).length]).filter(([id, , n]) => n || ['all', 'in', 'none'].includes(id));
     if (!filters.some(f => f[0] === U.filter)) U.filter = 'all';
@@ -302,6 +310,7 @@
       <div class="data-table-container roster-wrap" data-no-dirty>
         <table class="data-table roster-table up-table"><thead id="up-head"></thead><tbody id="up-rows"></tbody></table>
       </div>`;
+    drawHeads();
     drawRows();
     drawFoot(ov);
     // As tall as with everyone in it, so it does not jump as a search leaves fewer.
@@ -327,41 +336,49 @@
   }
   const sum = list => list.reduce((n, f) => n + f.size, 0);
 
+  const grouped = () => U.rows.some(r => r.p.group);
   const several = () => (U.data.box?.rules.files || 1) > 1 || U.rows.some(r => r.slot > 1);
 
-  function drawRows() {
-    const tools = T(), head = document.getElementById('up-head'), body = document.getElementById('up-rows');
-    if (!head) return;
-    const rows = shown(), grouped = U.rows.some(r => r.p.group);
+  // The heads as the list opens and after a sort; not after a filter, whose funnel stays open.
+  function drawHeads() {
+    const tools = T();
     const th = (key, label, filter, extra = '') => `<th${tools.ariaSort(U.sort, key)}>${tools.sortHeadHtml('data-up-sort', key, label, U.sort)}${filter ? tools.filterHeadHtml('uploads', key, filter) : ''}${extra}</th>`;
-    head.innerHTML = `<tr><th class="select-cell"><input type="checkbox" id="up-check-all" aria-label="Select everyone shown"></th>
+    document.getElementById('up-head').innerHTML = `<tr><th class="select-cell"><input type="checkbox" id="up-check-all" aria-label="Select everyone shown"></th>
       <th class="roster-n">${tools.sortHeadHtml('data-up-sort', '', '#', null)}</th>
-      ${th('name', 'Student', grouped && 'group', `<span class="th-count" aria-live="polite">${rows.length < U.rows.length ? `${rows.length} of ${U.rows.length}` : ''}</span>`)}
-      ${th('file', 'File', 'file type')}${th('size', 'Size')}${th('at', 'Uploaded', 'when it was uploaded')}${th('notes', 'Details', 'details')}
+      ${th('name', 'Student', '', '<span class="th-count" id="up-shown" aria-live="polite"></span>')}
+      ${grouped() ? th('group', 'Group', 'group') : ''}${th('file', 'File', 'file type')}${th('size', 'Size')}${th('at', 'Uploaded', 'when it was uploaded')}${th('notes', 'Details', 'details')}
       <th><span class="sr-only">Actions</span></th></tr>`;
-    body.innerHTML = rows.length ? rows.map(rowHtml).join('') : `<tr><td colspan="8" class="table-message">${!U.rows.length ? 'No students yet: add the class list on the Students tab.'
+  }
+  function drawRows() {
+    const tools = T(), body = document.getElementById('up-rows');
+    if (!body) return;
+    const rows = shown();
+    document.getElementById('up-shown').textContent = rows.length < U.rows.length ? `${rows.length} of ${U.rows.length}` : '';
+    body.innerHTML = rows.length ? rows.map(rowHtml).join('') : `<tr><td colspan="${grouped() ? 9 : 8}" class="table-message">${!U.rows.length ? 'No students yet: add the class list on the Students tab.'
       : lists().on() ? tools.noMatchHtml('uploads') : 'Nobody here.'}</td></tr>`;
     drawPicked();
   }
 
   function rowHtml(r) {
     const tools = T(), { p, file: f } = r, badge = (text, kind, title) => `<span class="badge exam-badge-${kind}"${title ? ` title="${x(title)}"` : ''}>${x(text)}</span>`;
-    const pills = [p.group && `<span class="badge exam-badge-group" style="${tools.groupStyle(p.group)}" title="${x(tools.groupLabel(p.group))}">${x(p.group)}</span>`,
-      p.test ? badge('Test', 'note', 'A lecturer or assistant trying the page') : !p.listed && badge('Not on the list', 'note', 'Uploaded, then removed from the class list')].filter(Boolean).join('');
+    const pill = p.test ? badge('Test', 'note', 'A lecturer or assistant trying the page') : p.listed ? '' : badge('Not on the list', 'note', 'Uploaded, then removed from the class list');
+    const group = p.group ? `<span class="badge exam-badge-group" style="${tools.groupStyle(p.group)}" title="${x(tools.groupLabel(p.group))}">${x(p.group)}</span>` : '';
     let file, at, details = '', action = '', menu = [];
     if (f) {
       const type = fileTypeOf(f.name, f.mime), notes = [];
       if (several()) notes.push(`File ${r.slot}`);
       if (f.version > 1) notes.push(`Version ${f.version}`);
-      if (f.original !== f.name) notes.push(`Was ${f.original}`);
       if (!f.path) notes.push(`Deleted ${tools.formatShortWhen(f.deleted_at)}`);
       const icon = `<i class="${type?.icon || 'fa-regular fa-file'}" aria-hidden="true"></i>`;
-      file = `<span class="up-file">${f.path ? `<button type="button" class="up-name" data-up="open" title="${opens(f) ? 'Open' : 'Download'}">${icon}<span>${nameHtml(f.name)}</span></button>`
+      file = `<span class="up-file">${f.path ? `<button type="button" class="up-name" data-up="open" title="${x((opens(f) ? 'Open' : 'Download') + (f.original !== f.name ? `. Their name for it: ${f.original}` : ''))}">${icon}<span>${nameHtml(f.name)}</span></button>`
         : `<span class="up-name is-gone">${icon}<span>${nameHtml(f.name)}</span></span>`}${notes.length ? `<span class="up-sub">${nameHtml(notes.join(', '))}</span>` : ''}</span>`;
       at = `<span title="${x(tools.formatWhen(f.at))}">${x(tools.formatShortWhen(f.at))}</span>${f.late ? badge('Late', 'late', lateBy(f)) : ''}`;
-      details = `<span class="sub-flags">${r.notes.map(n => flag(n.text, 'warn', n.title)).join('')}${flag(deviceText(f) || 'Information', 'plain', 'Everything recorded with this file')}</span>`;
-      action = f.path ? '<button type="button" class="row-act" data-up="download"><i class="fa-solid fa-download" aria-hidden="true"></i><span>Download</span></button>' : '';
-      menu = [{ label: 'Information', icon: 'fa-solid fa-circle-info', attrs: 'data-up="info"', title: 'The network, the device and the file' }, copyItem(p),
+      const inside = insideText(r), device = deviceText(f);
+      details = `<span class="sub-flags">${r.notes.map(n => flag(n.text, 'warn', n.title, 'fa-solid fa-triangle-exclamation')).join('')}${
+        inside ? flag(inside, 'plain', 'What the file says about itself', 'fa-solid fa-file-lines') : ''}${
+        device || !inside ? flag(device || 'Information', 'plain', 'Everything recorded with this file', /phone|tablet/i.test(device) ? 'fa-solid fa-mobile-screen' : 'fa-solid fa-desktop') : ''}</span>`;
+      action = f.path ? `<button type="button" class="up-get" data-up="download" title="Download" aria-label="${x(`Download ${f.name}`)}"><i class="fa-solid fa-download" aria-hidden="true"></i></button>` : '';
+      menu = [{ label: 'Information', icon: 'fa-solid fa-circle-info', attrs: 'data-up="info"', title: 'The file, the network and the device' }, copyItem(p),
         ...(manages() ? [{ separator: true }, ...(f.path ? [{ label: 'Delete file', icon: 'fa-solid fa-trash', danger: true, attrs: 'data-up="delete"' }] : []),
           { label: f.path ? 'Delete and start again' : 'Let them start again', icon: 'fa-solid fa-rotate-left', danger: !!f.path, attrs: 'data-up="reset"', title: 'As if never uploaded: they can upload it again' }] : [])];
     } else {
@@ -374,12 +391,12 @@
     return `<tr data-row-key="${x(r.key)}" class="roster-row${f ? '' : ' is-missing'}">
       <td class="select-cell"><input type="checkbox" class="row-check" aria-label="Select ${x(p.name)}"></td>
       <td class="roster-n">${p.n || ''}</td>
-      <td class="sub-who"><span class="sub-who-line" title="${x(p.email)}"><span class="sub-name">${x(p.name || p.email)}</span>${p.student_no ? `<span class="sub-id">${x(p.student_no)}</span>` : ''}${pills ? `<span class="sub-pills">${pills}</span>` : ''}</span></td>
-      <td>${file}</td><td class="up-size">${f ? tools.formatBytes(f.size) : ''}</td><td class="sub-status">${at}</td><td class="sub-checks">${details}</td>
+      <td class="sub-who"><span class="sub-who-line" title="${x(p.email)}"><span class="sub-name">${x(p.name || p.email)}</span>${p.student_no ? `<span class="sub-id">${x(p.student_no)}</span>` : ''}${pill ? `<span class="sub-pills">${pill}</span>` : ''}</span></td>
+      ${grouped() ? `<td class="up-group">${group}</td>` : ''}<td class="up-file-cell">${file}</td><td class="up-size">${f ? tools.formatBytes(f.size) : ''}</td><td class="sub-status">${at}</td><td class="sub-checks">${details}</td>
       <td class="sub-actions">${action}${rowMenuHtml(menu, { label: 'More actions' })}</td></tr>`;
   }
   const copyItem = p => ({ label: 'Copy email', icon: 'fa-regular fa-envelope', attrs: 'data-up="email"', title: p.email, disabled: !p.email });
-  const flag = (text, kind, title) => `<button type="button" class="sub-flag is-${kind}" data-up="info" title="${x(title)}">${x(text)}</button>`;
+  const flag = (text, kind, title, icon) => `<button type="button" class="sub-flag is-${kind}" data-up="info" title="${x(title)}"><i class="${icon}" aria-hidden="true"></i><span>${x(text)}</span></button>`;
   function lateBy(f) {
     const after = (Date.parse(f.at) - Date.parse(U.data.box?.rules.due)) / 1000;
     return after > 0 ? `${T().formatSeconds(after)} after the deadline` : 'After the deadline';
@@ -451,7 +468,8 @@
     }
     if (sort) {
       U.sort = T().nextSort(U.sort, sort.dataset.upSort);
-      if (U.sort?.key === 'file' && sort.dataset.upSort === 'file' && !sort.classList.contains('is-on')) U.sort.dir = 1; // names from A
+      if (['file', 'group'].includes(U.sort?.key) && !sort.classList.contains('is-on')) U.sort.dir = 1; // from A
+      drawHeads();
       drawRows();
       return document.querySelector(`[data-up-sort="${sort.dataset.upSort}"]`)?.focus({ preventScroll: true });
     }
@@ -639,11 +657,13 @@
   const when = iso => (isNaN(Date.parse(iso)) ? String(iso || '') : new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }));
   const minutes = n => (Number(n) > 0 ? T().formatSeconds(Number(n) * 60) : 'Under a minute');
   const count = n => (Number(n) >= 0 ? NUMBER.format(Number(n)) : n);
-  // What a file says about itself (upload/js/file-details.js reads it as it is uploaded).
-  const FILE_FACTS = [['author', 'Author'], ['last_by', 'Last saved by'], ['created', 'Created', when], ['saved', 'Last saved', when], ['printed', 'Last printed', when],
-    ['modified', 'Changed on their device', when], ['title', 'Title'], ['subject', 'Subject'], ['keywords', 'Keywords'], ['company', 'Company'], ['manager', 'Manager'], ['program', 'Program'], ['producer', 'PDF made by'],
-    ['template', 'Template'], ['format', 'Format'], ['revision', 'Times saved'], ['minutes', 'Editing time', minutes], ['pages', 'Pages'], ['slides', 'Slides'], ['sheets', 'Sheets'], ['words', 'Words', count],
-    ['characters', 'Characters', count], ['camera', 'Camera'], ['lens', 'Lens'], ['taken', 'Photo taken', when], ['rights', 'Rights'], ['pixels', 'Size of the picture'], ['drawing_id', 'Drawing id'], ['saved_as', 'Saved at'], ['locked', 'Protected']];
+  // What a file says about itself (upload/js/file-details.js reads it as it is uploaded), what
+  // tells the most first: a photo's camera, a document's author. Each kind of file has its own.
+  const FILE_FACTS = [['taken', 'Photo taken', when], ['camera', 'Camera'], ['lens', 'Lens'], ['pixels', 'Size of the picture'],
+    ['author', 'Author'], ['last_by', 'Last saved by'], ['created', 'Created', when], ['saved', 'Last saved', when], ['minutes', 'Editing time', minutes], ['revision', 'Times saved'],
+    ['title', 'Title'], ['program', 'Program'], ['producer', 'PDF made by'], ['format', 'Format'], ['pages', 'Pages'], ['slides', 'Slides'], ['sheets', 'Sheets'], ['words', 'Words', count], ['characters', 'Characters', count],
+    ['subject', 'Subject'], ['keywords', 'Keywords'], ['company', 'Company'], ['manager', 'Manager'], ['template', 'Template'], ['printed', 'Last printed', when], ['rights', 'Rights'],
+    ['saved_as', 'Saved at'], ['drawing_id', 'Drawing id'], ['locked', 'Protected'], ['modified', 'Date modified', when]];
 
   async function showUploadInfo(row) {
     const tools = T(), f = row.file;
@@ -655,6 +675,7 @@
     const took = (Date.parse(f.at) - Date.parse(f.started)) / 1000;
     const list = facts => tools.factsHtml(facts.filter(([, v]) => v != null && v !== ''));
     const inside = FILE_FACTS.map(([key, label, show]) => [label, own[key] == null || own[key] === '' ? null : show ? show(own[key]) : own[key]]);
+    const contents = Array.isArray(own.contents) ? own.contents : [];
     const warnings = row.notes.map(n => {
       const others = U.data.files.filter(o => o.at && n.ids.includes(o.person) && (n.kind !== 'Same file' || o.etag === f.etag) && (n.kind !== 'Same device' || o.device === f.device));
       const names = n.ids.map(id => U.rows.find(r => r.p.id === id)?.p.name);
@@ -669,14 +690,15 @@
     tools.showInfo(`Upload: ${row.p.name}`, `
       ${warnings.map(w => `<p class="exam-edit-warning"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><span>${x(w)}</span></p>`).join('')}
       <div class="up-info"><section>
-      <h4 class="exam-net-head">File</h4>
-      ${list([['Name', f.name], ['Its own name', f.original === f.name ? '' : f.original], ['Size', f.size < 1024 ? `${f.size} bytes` : `${tools.formatBytes(f.size)} (${NUMBER.format(f.size)} bytes)`],
+      <h4 class="exam-net-head">${x(fileTypeOf(f.name, f.mime)?.label || 'The file')}</h4>
+      ${list(inside)}
+      ${contents.length ? `<details class="exam-net-raw"${contents.length <= 12 ? ' open' : ''}><summary>Inside it: ${files(own.contents_count || contents.length)}</summary><ul class="up-contents">${contents.map(c => `<li>${x(c)}</li>`).join('')}</ul></details>` : ''}
+      ${contents.length || inside.some(([label, v]) => v && label !== 'Date modified') ? '' : '<p class="exam-muted">Nothing more inside it: this kind of file has no details, or they were removed.</p>'}
+      </section><section>
+      <h4 class="exam-net-head">Upload</h4>
+      ${list([['Name', f.name], ['Original name', f.original === f.name ? '' : f.original], ['Size', f.size < 1024 ? `${f.size} bytes` : `${tools.formatBytes(f.size)} (${NUMBER.format(f.size)} bytes)`],
         ['Uploaded', `${when(f.at)}${took >= 5 ? `, in ${tools.formatSeconds(took)}` : ''}`], ['Deadline', due && `${when(due)}${f.late ? `: ${lateBy(f)}` : ''}`],
         ['By', [row.p.name, row.p.student_no, data.student_email].filter(Boolean).join(', ')]])}
-      <h4 class="exam-net-head">What the file says</h4>
-      ${inside.some(([, v]) => v) ? list(inside) : '<p class="exam-muted">Nothing: this kind of file has no details inside, or they were removed.</p>'}
-      ${Array.isArray(own.contents) && own.contents.length ? `<details class="exam-net-raw"><summary>Inside it: ${files(own.contents_count || own.contents.length)}</summary><ul class="up-contents">${own.contents.map(c => `<li>${x(c)}</li>`).join('')}</ul></details>` : ''}
-      </section><section>
       <h4 class="exam-net-head">Network and device</h4>
       ${list([['Network (IP address)', data.ip || 'Not known'], ['Provider and place', data.ip ? 'Looking up…' : 'Not known'], ['System', device.platform], ['Model', device.model],
         ...tools.deviceFacts({ ...device, ua: device.ua || data.user_agent }, data.device), ['Processor', device.processor], ['Memory', device.memory && `About ${device.memory} GB`]])}
