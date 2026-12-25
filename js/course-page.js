@@ -2340,11 +2340,12 @@ function timeLeft(due) {
     if (due.getTime() <= Date.now()) return { when: 'Closed', state: ' is-closed' };
     const day = d => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
     const days = Math.round((day(due) - day(new Date())) / 86400000);
-    return { when: days === 0 ? 'Due today' : days === 1 ? 'Due tomorrow' : `${days} days left`, state: days <= 1 ? ' is-soon' : '' };
+    return { when: days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : `${days} days left`, state: days <= 1 ? ' is-soon' : '' };
 }
 const cardDate = date => date.toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
-// Where students hand in: the title and its button on top, then the facts ([icon, label, html]).
+// Where students hand in, a row of its own: the title and, in one line, when it is due and what is
+// taken (facts: html); its button on the right.
 function submissionCardHtml({ className, icon, title, description, button, facts, box = '' }) {
     return `
             <div class="material-card ${className}"${box ? ` data-upload-box="${courseHtmlText(box)}"` : ''}>
@@ -2352,18 +2353,19 @@ function submissionCardHtml({ className, icon, title, description, button, facts
                     <i class="${courseHtmlText(icon)} material-icon"></i>
                     <div class="material-info">
                         <div class="material-title">${courseHtmlText(title || 'Submission')}</div>
-                        <div class="material-description">${description}</div>
+                        ${description ? `<div class="material-description">${description}</div>` : ''}
+                        ${facts.length ? `<div class="pigeon-facts">${facts.map(fact => `<span>${fact}</span>`).join('')}</div>` : ''}
                     </div>
                 </div>
                 <div class="material-card-actions">${button}</div>
-                ${facts.length ? `<dl class="pigeon-facts">${facts.map(([icon, label, value]) =>
-                    `<div><dt><i class="${icon}" aria-hidden="true"></i>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>` : ''}
             </div>`;
 }
+const dueFact = (date, when) => `Due ${courseHtmlText(date)}${when ? ` <span class="pigeon-when">${when}</span>` : ''}`;
+const nameFact = name => `File name <code>${courseHtmlText(name)}</code>`;
 
-// A PigeonFiles submission: Submit opens the lecturer's upload page; below it, the file
-// name format, the accepted types, the size limit (a bare number is MB) and the deadline
-// with the time left. A list of extensions ("pdf, .docx") reads "PDF, DOCX"; other text,
+// A PigeonFiles submission: Submit opens the lecturer's upload page; the facts are the deadline
+// with the time left, the accepted types, the size limit (a bare number is MB) and the file name
+// format. A list of extensions ("pdf, .docx") reads "PDF, DOCX"; other text,
 // such as "Any PDF or Word file", stays as typed.
 function pigeonCardHtml(m) {
     const typeList = String(m.fileTypes || '').trim();
@@ -2374,11 +2376,10 @@ function pigeonCardHtml(m) {
     const { when, state } = due ? timeLeft(due) : { when: '', state: '' };
     const size = String(m.maxSize || '').trim();
     const facts = [];
-    if (m.fileName) facts.push(['fa-regular fa-file', 'File name', `<code>${courseHtmlText(m.fileName)}</code>`]);
-    if (fileTypes) facts.push(['fa-solid fa-filter', 'File types', courseHtmlText(fileTypes)]);
-    if (size) facts.push(['fa-solid fa-weight-hanging', 'Max size', courseHtmlText(/^\d+(\.\d+)?$/.test(size) ? `${size} MB` : size)]);
-    if (m.deadline) facts.push(['fa-regular fa-clock', 'Deadline', courseHtmlText(due ? cardDate(due) : m.deadline) +
-        (when ? ` <span class="pigeon-when">${when}</span>` : '')]);
+    if (m.deadline) facts.push(dueFact(due ? cardDate(due) : m.deadline, when));
+    if (fileTypes) facts.push(courseHtmlText(fileTypes));
+    if (size) facts.push(`Max ${courseHtmlText(/^\d+(\.\d+)?$/.test(size) ? `${size} MB` : size)}`);
+    if (m.fileName) facts.push(nameFact(m.fileName));
     return submissionCardHtml({ className: `pigeon-card${state}`, icon: m.icon, title: m.title, description: courseRichHtml(m.description),
         button: courseActionButton(m.link, 'submit'), facts });
 }
@@ -2390,7 +2391,7 @@ function uploadRules(json) {
     try { r = JSON.parse(json || '{}'); } catch { }
     r = r && typeof r === 'object' ? r : {};
     const date = value => { const d = new Date(value || NaN); return isNaN(d) ? null : d; };
-    return { types: Array.isArray(r.types) ? r.types.map(String) : [], maxMb: Number(r.max_mb) || 10, files: Number(r.files) || 1,
+    return { types: Array.isArray(r.types) ? r.types.map(String) : [], maxMb: Number(r.max_mb) || 10, files: Number(r.files) || 1, again: r.again !== false,
         nameFormat: r.name_mode === 'match' ? String(r.name || '') : '', opens: date(r.opens), due: date(r.due), late: r.late === true };
 }
 
@@ -2404,23 +2405,24 @@ function coursePlainHtml(value) {
 // An upload box: Submit opens a small uploader in the card, where a student on the class list signs
 // in and uploads, and the button beside it the whole page (/upload/). Before it opens and after it
 // closes, View shows them what they uploaded.
-const UPLOAD_NAME_WORDS = { id: 'ID', name: 'Name', surname: 'Surname', group: 'Group', course: 'Course', date: 'Date', number: '1', own: 'Text' };
+const UPLOAD_NAME_WORDS = { id: 'ID', name: 'Full_Name', surname: 'Surname', group: 'Group', course: 'Course', date: 'Date', number: '1', own: 'Text' };
 function uploadCardHtml(m) {
-    const { types, maxMb, files, nameFormat, late } = m.rules;
+    const { types, maxMb, files, again, nameFormat, late } = m.rules;
     // Text rather than a date when the course comes from the tab's own copy (JSON).
     const opens = m.rules.opens && new Date(m.rules.opens), due = m.rules.due && new Date(m.rules.due);
     const early = opens > new Date();
     let { when, state } = due ? timeLeft(due) : { when: '', state: '' };
-    if (state === ' is-closed' && late) { when = 'Late files taken'; state = ' is-soon'; }
+    if (state === ' is-closed' && late) { when = 'Late files accepted'; state = ' is-soon'; }
     if (early) { when = ''; state = ''; }
     const taking = !early && state !== ' is-closed', facts = [];
-    if (nameFormat) facts.push(['fa-regular fa-file', 'File name', `<code>${courseHtmlText(nameFormat.replace(/\{(\w+)\}/g, (all, part) =>
-        part.toLowerCase() === 'title' ? (m.title || 'Submission').replace(/\s+/g, '_') : UPLOAD_NAME_WORDS[part.toLowerCase()] || all))}</code>`]);
-    if (types.length) facts.push(['fa-solid fa-filter', 'File types', courseHtmlText(types.map(t => t.replace(/^\./, '').toUpperCase()).join(', '))]);
-    if (files > 1) facts.push(['fa-regular fa-copy', 'Files', `Up to ${files}`]);
-    facts.push(['fa-solid fa-weight-hanging', 'Max size', `${maxMb} MB${files > 1 ? ' each' : ''}`]);
-    if (early) facts.push(['fa-solid fa-hourglass-start', 'Opens', courseHtmlText(cardDate(opens))]);
-    if (due) facts.push(['fa-regular fa-clock', 'Deadline', courseHtmlText(cardDate(due)) + (when ? ` <span class="pigeon-when">${when}</span>` : '')]);
+    if (early) facts.push(`Opens ${courseHtmlText(cardDate(opens))}`);
+    if (due) facts.push(dueFact(cardDate(due), when));
+    if (types.length) facts.push(courseHtmlText(types.map(t => t.replace(/^\./, '').toUpperCase()).join(', ')));
+    if (files > 1) facts.push(`Up to ${files} files`);
+    facts.push(`Max ${maxMb} MB${files > 1 ? ' each' : ''}`);
+    if (!again) facts.push('No re-uploads');
+    if (nameFormat) facts.push(nameFact(nameFormat.replace(/\{(\w+)\}/g, (all, part) =>
+        part.toLowerCase() === 'title' ? (m.title || 'Submission').replace(/\s+/g, '_') : UPLOAD_NAME_WORDS[part.toLowerCase()] || all)));
     return submissionCardHtml({ className: `upload-card${state}`, icon: m.icon, title: m.title, description: coursePlainHtml(m.description),
         button: m.box ? uploadButtonsHtml(m.box, taking ? 'submit' : 'view') : '', facts, box: UPLOADS_HERE ? m.box : '' });
 }

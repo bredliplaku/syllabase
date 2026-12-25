@@ -7,7 +7,7 @@
    assistants can try the page at any time: what they upload is kept as a test.
 
    The student's files are js/card.js's, sending them js/uploader.js's; here is the page around
-   them: the course, the title, the deadline, the instructions.
+   them: the course, the title, the deadline, the rules, the instructions.
 
    Plain (non-module) script. Loads last: after ../js/config.js, dialogs.js, notify.js,
    session-guard.js, ../exam/js/common.js, js/file-details.js, js/uploader.js and js/card.js.
@@ -16,7 +16,7 @@
   'use strict';
 
   const el = id => document.getElementById(id);
-  const { x, dateOf, lasting, plainHtml } = Uploader.words;
+  const { x, many, dateOf, lasting, plainHtml } = Uploader.words;
 
 
   /* === THE BOX, AND THE WAY BACK FROM GOOGLE ===============================
@@ -61,7 +61,7 @@
   function draw({ P }) {
     el('up-page').removeAttribute('aria-busy');
     courseColour.apply(document.documentElement, P.box?.course_colours || null);
-    document.title = P.box ? `${P.box.title} | ${P.box.course_code || 'Syllabase'}` : 'Upload | Syllabase';
+    document.title = P.box ? `${P.box.course_code || ''} ${P.box.title}`.trim() : 'Upload';
     el('top-user').hidden = el('signout-btn').hidden = !P.user;
     if (P.user) renderTopUser(P.user);
     head(P);
@@ -74,14 +74,19 @@
   }
 
   function headHtml(box) {
-    const { opens, due } = box.rules, facts = [], left = Date.parse(due || '') - now();
-    const fact = (label, value, pill = '', kind = '') => facts.push(`<span class="up-fact"><span>${label}</span><strong>${x(value)}</strong>${pill ? `<span class="up-when${kind}">${pill}</span>` : ''}</span>`);
-    if (box.state === 'early') fact('Opens', dateOf(opens), `In ${lasting(Date.parse(opens) - now())}`);
-    if (due) fact('Deadline', dateOf(due), box.state === 'late' ? 'Late files taken' : box.state === 'closed' ? 'Closed' : box.state === 'open' && left > 0 ? `${lasting(left)} left` : '',
-      box.state === 'late' || left > 0 && left < 864e5 ? ' is-soon' : '');
+    const { opens, due, types, files, max_mb: max, again } = box.rules, left = Date.parse(due || '') - now(), facts = [];
+    const fact = (html, when = '', soon = false) => facts.push(`<span>${html}${when ? `<strong class="up-when${soon ? ' is-soon' : ''}">${when}</strong>` : ''}</span>`);
+    if (box.state === 'early') fact(`Opens ${x(dateOf(opens))}`, `In ${lasting(Date.parse(opens) - now())}`);
+    if (due) fact(`Due ${x(dateOf(due))}`, box.state === 'late' ? 'Late files accepted' : box.state === 'closed' ? 'Closed' : box.state === 'open' && left > 0 ? `${lasting(left)} left` : '',
+      box.state === 'late' || box.state === 'open' && left < 864e5);
+    if (box.state === 'closed' && !due) fact('<strong>Closed</strong>'); // the course ended
+    if (types.length) fact(x(card.U.typeNames()));
+    if (files > 1) fact(`Up to ${many(files, 'file')}`);
+    fact(`Max ${max} MB${files > 1 ? ' each' : ''}`);
+    if (!again) fact('No re-uploads');
     return `<p class="up-kicker"><span>${x(box.course_code)}</span>${box.parent && box.parent !== box.title ? `<span>${x(box.parent)}</span>` : ''}</p>
       <h1>${x(box.title)}</h1>
-      ${facts.length ? `<div class="up-facts">${facts.join('')}</div>` : ''}`;
+      <div class="up-facts">${facts.join('')}</div>`;
   }
 
   el('signout-btn').addEventListener('click', card.leave);

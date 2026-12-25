@@ -85,8 +85,8 @@
                 root.dataset.skeletonCourse = last[1] ? 'archive' : '';
             }
         } else {
-            // As js/course-finder.js opens it: always on the homepage, as it was left on ?manage.
-            if (!adminPage || read('course_finder_open_admin') === '1') root.dataset.skeletonFinder = 'open';
+            // As js/course-finder.js opens it.
+            if ((read(adminPage ? 'course_finder_open_admin' : 'course_finder_open') ?? (adminPage ? '0' : '1')) === '1') root.dataset.skeletonFinder = 'open';
         }
         if (adminPage) root.dataset.skeletonAdmin = '';
     } else if (page === 'timetable-admin') {

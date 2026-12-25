@@ -214,21 +214,21 @@
       return types.flatMap(t => (TWINS[t] ? [t, TWINS[t]] : [t])).join(',');
     }
 
-    // The name a chosen file goes under, or why it can't be uploaded.
+    // The name a chosen file goes under, or why it can't be uploaded, said after its name.
     async function check(file) {
       const { types, max_mb: max } = P.box.rules;
       let name = file.name || 'file', ext = extOf(name);
       if (!ext && ENDINGS[file.type]) name += ext = ENDINGS[file.type];
       if (types.length && !types.includes(ext)) {
-        if (!types.includes(TWINS[ext])) return { problem: `Only ${typeNames()} files are taken here.` };
+        if (!types.includes(TWINS[ext])) return { problem: ` is not accepted, only ${typeNames()}.` };
         name = name.slice(0, -ext.length) + TWINS[ext];
       }
-      if (name.length > 200) return { problem: 'Its name is too long.' };
-      if (!file.size) return { problem: 'It is empty.' };
-      if (file.size > max * MB) return { problem: `It is ${sizeOf(file.size)}: at most ${max} MB is taken.` };
+      if (name.length > 200) return { problem: ': the name is too long.' };
+      if (!file.size) return { problem: ' is empty.' };
+      if (file.size > max * MB) return { problem: ` is ${sizeOf(file.size)}. The limit is ${max} MB.` };
       // A file only in the cloud, or open in a program that locks it, can't be read.
       try { await file.slice(0, 1).arrayBuffer(); await file.slice(-1).arrayBuffer(); }
-      catch { return { problem: 'It can\'t be read. Close it in other programs or save it on this device first.' }; }
+      catch { return { problem: ' can\'t be read. Close it in other programs or save it on this device first.' }; }
       return { name };
     }
 
@@ -245,12 +245,12 @@
       if (!files.length || !taking()) return;
       P.notes = [];
       const places = slot ? [slot] : freeSlots(), note = text => { P.notes.push(text); draw(); };
-      if (!places.length) return note('Every file is uploaded. Use Replace beside the one to change.');
+      if (!places.length) return note('All files are uploaded. Use Replace to change one.');
       if (files.length > places.length) return note(places.length === 1 ? 'Choose one file.' : `Choose at most ${places.length} files.`);
       const ready = [];
       for (const file of files) {
         const { name, problem } = await check(file);
-        if (problem) P.notes.push(`${file.name}: ${problem.charAt(0).toLowerCase()}${problem.slice(1)}`); else ready.push({ file, name });
+        if (problem) P.notes.push(`${file.name}${problem}`); else ready.push({ file, name });
       }
       draw();
       if (!ready.length || !(await sure(slot, ready))) return;
@@ -261,8 +261,8 @@
     // Where a file can't be changed afterwards, or for the last time, that is said first.
     function sure(slot, ready) {
       const { again } = P.box.rules, names = ready.map(r => r.file.name).join('\n');
-      if (!again) return ask(`${names}\n\n${ready.length === 1 ? 'It' : 'They'} cannot be replaced afterwards.`, { title: ready.length === 1 ? 'Upload This File?' : 'Upload These Files?', okLabel: 'Upload', okIcon: 'fa-arrow-up-from-bracket' });
-      if (slot && turnsLeft(slot, uploaded().get(slot) || []) === 1) return ask(`${names}\n\nThis is the last time this file can be replaced.`, { title: 'Last Re-upload', okLabel: 'Upload', okIcon: 'fa-arrow-up-from-bracket' });
+      if (!again) return ask(`${names}\n\nYou can't replace ${ready.length === 1 ? 'it' : 'them'} later.`, { title: ready.length === 1 ? 'Upload This File?' : 'Upload These Files?', okLabel: 'Upload', okIcon: 'fa-arrow-up-from-bracket' });
+      if (slot && turnsLeft(slot, uploaded().get(slot) || []) === 1) return ask(`${names}\n\nYou can't replace it again after this.`, { title: 'Last Re-upload', okLabel: 'Upload', okIcon: 'fa-arrow-up-from-bracket' });
       return true;
     }
 
@@ -304,7 +304,7 @@
           P.notes = [`${job.file.name}: ${error.message}.`];
           return load({ quiet: true });
         }
-        job.problem = error.offline ? 'Not uploaded: the connection was lost.' : `Not uploaded: ${error.message}.`;
+        job.problem = error.offline ? 'Not uploaded, the connection was lost.' : `Not uploaded: ${error.message}.`;
         set(job, 'failed');
       }
     }
@@ -325,7 +325,7 @@
       const enter = as => call('upload_start', { p_box: boxId, p_slot: job.slot, p_name: job.name, p_size: job.file.size, p_info: job.info, ...(as ? { p_as: as } : {}) });
       try { return await enter(job.as); } catch (error) {
         if (error.hint !== 'name' || !error.details) throw error;
-        const yes = await ask(`${job.file.name}\n\nIt must be named:\n${error.details}`, { title: 'Rename File?', okLabel: 'Rename and upload', okIcon: 'fa-pen' });
+        const yes = await ask(`${job.file.name}\n\nwill be uploaded as\n${error.details}`, { title: 'Rename File?', okLabel: 'Rename and upload', okIcon: 'fa-pen' });
         if (!yes) return null;
         job.as = error.details;
         return enter(job.as);

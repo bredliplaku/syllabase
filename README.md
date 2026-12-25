@@ -368,8 +368,8 @@ A name format mixes your own words with parts such as `{id}`, `{fullname}`, `{su
 `{group}`, `{title}` and `{date}`, for example `{id}_{surname}_{title}`; the form shows an
 example, with one of the course's lecturers as the student.
 
-**For students** the card on the course page shows these rules, and **Submit** opens the
-uploading right there; the icon beside it opens the same on its own page, `/upload/`. They sign
+**For students** the card on the course page, always a row of its own, shows these rules, and
+**Submit** opens the uploading right there; the icon beside it opens the same on its own page, `/upload/`. They sign
 in with Google, and only an email on the course's [class list](#students) can go on. A file can
 also be dropped on the card. It is checked before it is sent, shows how far it is, and is listed
 with **Replace** while re-uploads are left. On a lecturer's own website the button opens
@@ -551,13 +551,13 @@ once, as in [Several lecturers on one domain](#several-lecturers-on-one-domain).
   shows its lecturers' photos and names; a course with several lecturers links
   each of them, showing up to three names and then "+N more".
 - **The homepage** (`https://syllabase.al/`) links to the class timetable and the
-  exams (Syllatest) under its title, with **Sign in** at the top right and the
-  list of courses below. Each browser remembers the last choice of tab, lecturer,
-  programme and term; search text is not kept.
+  exams (Syllatest) under its title, with **Sign in** in the top right corner.
+  **Browse courses** opens and folds the list of courses, open on a first visit.
+  Each browser remembers whether it was left open and the last choice of tab,
+  lecturer, programme and term; search text is not kept.
 - **`?manage`**, on the homepage or a lecturer's website, shows a large **Sign
-  in** button with the list behind **Browse courses**; it remembers whether that
-  was left open. A
-  lecturer's `?manage` starts on that lecturer's courses. Filters chosen on
+  in** button with **Browse courses** under it, folded on a first visit and then
+  as it was left. A lecturer's `?manage` starts on that lecturer's courses. Filters chosen on
   `?manage` are not saved, so the homepage keeps its own.
 - Google's One Tap prompt appears only on `https://syllabase.al/?manage`, never
   on the homepage or on lecturer websites.

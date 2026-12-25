@@ -30,12 +30,12 @@
   function place(mini) {
     const card = cardOf(mini.box);
     if (!card) return;
-    const put = (node, on) => { if (!on) node.remove(); else if (node.parentElement !== card) card.append(node); };
-    put(mini.node, mini.shown);
+    const put = (node, on, into) => { if (!on) node.remove(); else if (node.parentElement !== into) into.append(node); };
+    put(mini.node, mini.shown, card);
     card.classList.toggle('is-uploading', mini.shown);
     const text = mini.shown ? '' : briefHtml(mini.card.U);
     if (mini.brief._html !== text) mini.brief.innerHTML = mini.brief._html = text;
-    put(mini.brief, !!text);
+    put(mini.brief, !!text, card.querySelector('.material-info'));
     const button = card.querySelector('[data-upload-toggle]');
     if (!button) return;
     button.dataset.label ??= button.innerHTML;

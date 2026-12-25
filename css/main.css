@@ -1124,53 +1124,41 @@ svg[class*="fa-download"] {
     min-width: 0;
 }
 
-/* Where students hand in, an upload box or PigeonFiles: title and Submit on top, then the file
-   name, size and deadline. */
+/* Where students hand in, an upload box or PigeonFiles: always a row of its own, with when it is
+   due and what is taken in one line under the title. */
+.materials-grid .material-card:is(.pigeon-card, .upload-card) {
+    flex: 1 0 100%;
+}
+
+:is(.pigeon-card, .upload-card) .material-card-header {
+    flex: 1 1 60%;
+}
+
 .pigeon-card .material-icon {
     color: #7b1fa2;
 }
 
 .pigeon-facts {
-    flex: 1 1 100%;
     display: flex;
     flex-wrap: wrap;
-    gap: 6px 20px;
-    margin: 0;
-    padding-top: 10px;
-    border-top: 1px dashed #e0e0e0;
-    font-size: 0.85em;
+    gap: 2px 18px;
+    margin-top: 3px;
+    color: #666;
+    font-size: 0.87em;
 }
 
-.pigeon-facts>div {
-    display: flex;
-    align-items: baseline;
-    gap: 6px;
-    min-width: 0;
-}
-
-.pigeon-facts dt {
-    color: #757575;
-    white-space: nowrap;
-}
-
-.pigeon-facts dt i {
-    width: 14px;
-    margin-right: 5px;
-    text-align: center;
-}
-
-.pigeon-facts dd {
-    margin: 0;
+.pigeon-facts>span {
     min-width: 0;
     overflow-wrap: anywhere;
 }
 
 .pigeon-facts code {
-    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-    font-size: 0.95em;
+    margin-left: 3px;
     padding: 1px 6px;
     border-radius: 5px;
     background: rgba(123, 31, 162, 0.08);
+    font-family: inherit;
+    font-weight: 500;
 }
 
 .material-card.upload-card .material-description {
@@ -1194,7 +1182,7 @@ svg[class*="fa-download"] {
 }
 
 .pigeon-when {
-    margin-left: 4px;
+    margin-left: 6px;
     font-weight: 700;
     color: var(--primary-text);
 }
@@ -3398,11 +3386,7 @@ body.no-scroll>*:not(#mobile-fab):not(#fab-overlay):not(#mobile-fab-menu) {
         justify-content: flex-end;
     }
 
-    /* Where students hand in: the facts under the title, Submit at the foot. */
-    .pigeon-facts {
-        flex: none;
-    }
-
+    /* Where students hand in: Submit at the foot. */
     :is(.pigeon-card, .upload-card) .material-card-actions {
         order: 1;
         margin-top: auto;
@@ -3874,10 +3858,6 @@ html[data-theme="dark"] .pigeon-card .material-icon {
 }
 
 html[data-theme="dark"] .pigeon-facts {
-    border-top-color: var(--dark-border);
-}
-
-html[data-theme="dark"] .pigeon-facts dt {
     color: var(--dark-text-muted);
 }
 
@@ -4166,10 +4146,6 @@ html[data-theme="dark"] .project-groups-grid.desktop-scrollable::-webkit-scrollb
     }
 
     html:not([data-theme="light"]) .pigeon-facts {
-        border-top-color: var(--dark-border);
-    }
-
-    html:not([data-theme="light"]) .pigeon-facts dt {
         color: var(--dark-text-muted);
     }
 

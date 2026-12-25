@@ -1,8 +1,9 @@
 // Course finder on the signed-out page: every lecturer's courses, each opened on the
 // lecturer's own page (/bplaku/#CE_121).
-// - Homepage: always open; its filters are remembered.
-// - ?manage (also a lecturer website's): behind "Browse courses", which stays as it was left;
-//   filters are not saved. A lecturer website starts on its lecturer.
+// "Browse courses" folds it, and each page stays as it was left:
+// - Homepage: open at first; its filters are remembered too.
+// - ?manage (also a lecturer website's): folded at first; filters are not saved. A lecturer
+//   website starts on its lecturer.
 (function () {
   'use strict';
 
@@ -15,7 +16,7 @@
   root.hidden = false;
   screen.classList.add(adminPage ? 'is-admin' : 'is-home');
 
-  const OPEN_KEY = 'course_finder_open_admin';
+  const OPEN_KEY = adminPage ? 'course_finder_open_admin' : 'course_finder_open';
   const FILTERS_KEY = 'course_finder_filters';
   // A row names up to this many lecturers; beyond it, the first ones and "+N more".
   const LECTURERS_SHOWN = 3;
@@ -73,7 +74,7 @@
     }, 280);
   });
 
-  if (!adminPage || stored.get(OPEN_KEY) === '1') {
+  if ((stored.get(OPEN_KEY) ?? (adminPage ? '0' : '1')) === '1') {
     root.classList.add('finder-instant');
     setOpen(true, false);
     requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('finder-instant')));

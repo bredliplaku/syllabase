@@ -1,7 +1,7 @@
-/* The signed-out pages: the homepage (.is-home: the title with Sign in beside it, then every
-   lecturer's courses, js/course-finder.js), and the sign-in pages: ?manage, also a lecturer
-   website's, Syllatest's and the timetable's (Sign in under the title; on ?manage also the
-   courses, behind a button of the same width). */
+/* The signed-out pages, all one column in the middle of the window: the homepage (.is-home: the
+   students' links and "Browse courses", js/course-finder.js, with Sign in in the corner), and the
+   sign-in pages: ?manage (.is-admin, also a lecturer website's: Sign in, then "Browse courses"),
+   Syllatest's and the timetable's (Sign in only). */
 
 #login-screen.signin-home {
   --finder-surface: var(--card-background);
@@ -21,16 +21,22 @@
   gap: 10px;
 }
 
-/* The homepage, and ?manage with its list open, start at the top. */
-#login-screen.signin-home.finder-open {
+/* With a course list the column glides up as the list opens, so it has the window's height. */
+#login-screen.signin-home:is(.is-home, .is-admin) {
   justify-content: flex-start;
-  padding-top: 64px;
+  padding: max(72px, 46dvh - 190px) 16px 72px;
+  transition: padding-top var(--finder-duration) ease, gap var(--finder-duration) ease;
 }
 
-#login-screen.signin-home.is-home {
-    justify-content: flex-start;
-  gap: 16px;
-  padding: 28px 16px 40px;
+#login-screen.signin-home.finder-open:is(.is-home, .is-admin) {
+  gap: 18px;
+  padding-top: 72px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #login-screen.signin-home:is(.is-home, .is-admin) {
+    transition: none;
+  }
 }
 
 /* ── Title and sign-in button ── */
@@ -136,29 +142,19 @@
   margin-left: auto;
 }
 
-/* The homepage: the title on the left, Sign in small on the right, the links under them. */
-.is-home .signin-head {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: "title action" "tagline action" "links links";
-  align-items: center;
-  column-gap: 16px;
-  max-width: 640px;
-  text-align: left;
-}
-
+/* The homepage is the students': Sign in, for lecturers, is small in the corner. */
 .is-home .signin-title {
-  grid-area: title;
-  font-size: 1.75em !important;
+  font-size: 2.5em !important;
 }
 
 .is-home .signin-tagline {
-  grid-area: tagline;
-  margin-top: 2px;
+  font-size: 1em;
 }
 
 .is-home .signin-action {
-  grid-area: action;
+  position: absolute;
+  top: 16px;
+  right: 16px;
   width: auto;
   margin: 0;
 }
@@ -192,8 +188,9 @@
   content: none;
 }
 
-/* The class timetable and the exams, on the homepage only: one group as wide as the list, with
-   round ends, each rounding fully under the pointer, as the course page's buttons. */
+/* The class timetable and the exams, on the homepage only: one group as wide as "Browse courses"
+   under it, with round ends, each rounding fully under the pointer, as the course page's
+   buttons. */
 .signin-links {
   display: flex;
   gap: 2px;
@@ -242,14 +239,16 @@
 }
 
 .is-home .signin-links {
-  grid-area: links;
-  margin-top: 16px;
+  width: 100%;
+  margin-top: 24px;
 }
 
 .is-home .signin-link {
   flex: 1;
   justify-content: center;
-  min-height: 42px;
+  min-height: 48px;
+  padding-inline: 12px;
+  font-size: 0.95em;
 }
 
 #login-screen:not(.is-home) .signin-links {
@@ -269,7 +268,11 @@
 
 .course-finder.is-open {
   max-width: 640px;
-  border-radius: 16px;
+  border-radius: 20px;
+}
+
+.is-home .course-finder:not(.is-open) {
+  max-width: 400px;
 }
 
 .course-finder [hidden] {
@@ -307,7 +310,7 @@
   border: 0;
 }
 
-/* ── "Browse courses", on ?manage: as Sign in above it, outlined ── */
+/* ── "Browse courses": as the buttons above it ── */
 .course-finder .finder-toggle {
   display: flex;
   align-items: center;
@@ -338,11 +341,7 @@
 }
 
 .course-finder.is-open .finder-toggle {
-  border-radius: 15px 15px 0 0;
-}
-
-.is-home .finder-toggle {
-  display: none;
+  border-radius: 19px 19px 0 0;
 }
 
 .finder-toggle-icon {
@@ -395,10 +394,6 @@
   gap: 10px;
   padding: 14px 16px 16px;
   border-top: 1px solid var(--finder-border);
-}
-
-.is-home .finder-body {
-  border-top: 0;
 }
 
 /* ── Search, and Current / Past / All beside it ── */
@@ -618,7 +613,7 @@
   column-gap: 12px;
   margin: 4px -16px -16px;
   border-top: 1px solid var(--finder-border);
-  border-radius: 0 0 15px 15px;
+  border-radius: 0 0 19px 19px;
   overflow: hidden;
 }
 
@@ -830,17 +825,8 @@ html[data-theme="dark"] #login-screen.signin-home {
 
 /* ── Phones: search, tabs and lists one under the other, thumb-sized ── */
 @media (max-width: 600px) {
-  #login-screen.signin-home.is-home {
-    gap: 14px;
-    padding: 16px 12px 32px;
-  }
-
-  .is-home .signin-head {
-    grid-template-areas: "title action" "tagline tagline" "links links";
-  }
-
-  .is-home .signin-links {
-    margin-top: 14px;
+  #login-screen.signin-home:is(.is-home, .is-admin) {
+    padding-inline: 12px;
   }
 
   .finder-body {
@@ -905,17 +891,23 @@ html[data-theme="dark"] #login-screen.signin-home {
   }
 }
 
-/* ── Loading placeholder, signed out (index.html #boot-skeleton): the title, Sign in and the
+/* ── Loading placeholder, signed out (index.html #boot-skeleton): the title, the buttons and the
    courses where they will appear. js/skeleton.js marks the sign-in pages and whether the list
    starts open; colours and motion are main.css's. ── */
 .skel-home {
+  position: relative;
   flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 16px;
+  gap: 10px;
   min-height: 0;
-  padding: 28px 16px 0;
+  padding: max(72px, 46dvh - 190px) 16px 0;
+}
+
+html[data-skeleton-finder="open"] .skel-home {
+  gap: 18px;
+  padding-top: 72px;
 }
 
 /* Each part keeps its size; the list runs off the bottom, as the page scrolls. */
@@ -929,31 +921,31 @@ html[data-skeleton-finder="open"] .skel-home+.skel-footer {
 }
 
 .skel-home-head {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: "title action" "tagline action" "links links";
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  row-gap: 9px;
   width: 100%;
-  max-width: 640px;
+  max-width: 400px;
 }
 
 .skel-home-title {
-  grid-area: title;
-  width: 140px;
-  height: 26px;
+  width: 200px;
+  height: 34px;
+  margin: 6px 0;
   border-radius: 8px;
 }
 
 .skel-home-tagline {
-  grid-area: tagline;
-  width: 290px;
+  width: 330px;
   max-width: 100%;
-  height: 12px;
+  height: 13px;
+  margin: 9px 0 5px;
 }
 
 .skel-home-signin {
-  grid-area: action;
+  position: absolute;
+  top: 16px;
+  right: 16px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -968,10 +960,10 @@ html[data-skeleton-finder="open"] .skel-home+.skel-footer {
 }
 
 .skel-home-links {
-  grid-area: links;
   display: flex;
   gap: 2px;
-  margin-top: 8px;
+  width: 100%;
+  margin-top: 25px;
 }
 
 .skel-home-links>* {
@@ -979,7 +971,7 @@ html[data-skeleton-finder="open"] .skel-home+.skel-footer {
   flex: 1;
   align-items: center;
   justify-content: center;
-  height: 42px;
+  height: 48px;
   border-radius: 20px 8px 8px 20px;
 }
 
@@ -992,16 +984,22 @@ html[data-skeleton-finder="open"] .skel-home+.skel-footer {
   height: 10px;
 }
 
+
 .skel-finder {
   --skel-i: 1;
   width: 100%;
-  max-width: 640px;
-  border-radius: 16px;
+  max-width: 400px;
+  border-radius: 25px;
   overflow: hidden;
 }
 
+html[data-skeleton-finder="open"] .skel-finder {
+  max-width: 640px;
+  border-radius: 20px;
+}
+
 .skel-finder-toggle {
-  display: none;
+  display: flex;
   align-items: center;
   justify-content: center;
   height: 48px;
@@ -1017,6 +1015,7 @@ html[data-skeleton-finder="open"] .skel-home+.skel-footer {
   flex-direction: column;
   gap: 10px;
   padding: 14px 16px 0;
+  border-top: 1px solid var(--skel-line);
 }
 
 html[data-skeleton-finder="open"] .skel-finder-body {
@@ -1097,41 +1096,37 @@ html[data-skeleton-finder="open"] .skel-finder-body {
   height: 10px;
 }
 
-/* A sign-in page: the title in the middle, the brand-coloured button and, on ?manage, "Browse
-   courses" under it. */
-html[data-skeleton-admin] .skel-home {
+/* A sign-in page: the brand-coloured button under the title, narrower. Without a course list
+   (the timetable's) it is all in the middle. */
+.skel-home:not(:has(.skel-finder)) {
   justify-content: center;
-  gap: 10px;
   padding-block: 40px;
-}
-
-html[data-skeleton-admin][data-skeleton-finder="open"] .skel-home {
-  justify-content: flex-start;
-  padding-block: 64px 0;
 }
 
 html[data-skeleton-admin] .skel-home-links {
   display: none;
 }
 
-html[data-skeleton-admin] .skel-home-head {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
 html[data-skeleton-admin] .skel-home-title {
   width: 170px;
-  height: 32px;
+  height: 27px;
+  margin: 5px 0;
+}
+
+html[data-skeleton-admin] .skel-home-tagline {
+  width: 300px;
+  height: 12px;
+  margin: 9px 0 4px;
 }
 
 html[data-skeleton-admin] .skel-home-signin {
   --skel-i: 1;
+  position: static;
   justify-content: space-between;
   width: 100%;
   max-width: 320px;
   height: 50px;
-  margin-top: 14px;
+  margin-top: 22px;
   padding: 7px;
   border: 0;
   border-radius: 25px;
@@ -1154,28 +1149,13 @@ html[data-skeleton-admin] .skel-home-signin>.skeleton {
   background: var(--skel-on-hero);
 }
 
-html[data-skeleton-admin] .skel-finder-toggle {
-  display: flex;
-}
-
 html[data-skeleton-admin]:not([data-skeleton-finder="open"]) .skel-finder {
   max-width: 320px;
-  border-radius: 25px;
-}
-
-html[data-skeleton-admin] .skel-finder-body {
-  border-top: 1px solid var(--skel-line);
 }
 
 @media (max-width: 600px) {
-  html:not([data-skeleton-admin]) .skel-home {
-    gap: 14px;
-    padding: 16px 12px 0;
-  }
-
-  html:not([data-skeleton-admin]) .skel-home-head {
-    grid-template-areas: "title action" "tagline tagline" "links links";
-    row-gap: 6px;
+  .skel-home {
+    padding-inline: 12px;
   }
 
   .skel-finder-body {

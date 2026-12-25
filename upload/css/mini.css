@@ -3,18 +3,14 @@
    the card around it has the title, the rules and the deadline already.
    ========================================================================== */
 
-/* Open, the card has the row to itself. */
-.materials-grid .material-card.upload-card.is-uploading {
-    flex-basis: 100%;
-}
-
+/* Under the title, in line with its words (35px icon, 12px beside it). */
 .up-card.up-mini {
     --up-side: 0px;
     flex: 1 1 100%;
     min-width: 0;
-    margin-top: 2px;
-    padding-top: 10px;
-    border-top: 1px dashed var(--up-border);
+    margin: 4px 0 2px 47px;
+    padding-top: 14px;
+    border-top: 1px solid var(--up-border);
     font-size: 0.94em;
 }
 
@@ -28,39 +24,41 @@
 
 .up-mini .up-message {
     align-items: flex-start;
-    padding: 2px 0 4px;
+    padding: 0 0 2px;
     text-align: left;
 }
 
 .up-mini .up-actions {
     justify-content: flex-start;
-    margin-top: 4px;
 }
 
+/* No box: the card is one already. */
 .up-mini .up-drop {
-    flex-flow: row wrap;
-    justify-content: center;
-    gap: 8px 18px;
-    margin-bottom: 10px;
-    padding: 12px 14px;
+    align-items: flex-start;
+    margin-bottom: 12px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+}
+
+.up-mini :is(.up-drop-main, .up-naming) {
+    justify-content: flex-start;
+}
+
+.up-mini.is-dropping .up-drop {
+    box-shadow: 0 0 0 8px var(--up-tint);
 }
 
 .up-mini .up-files {
     border-bottom: 0;
 }
 
-.up-mini .up-files + .up-drop {
-    margin-top: 0;
-}
-
 .up-mini .up-file {
     padding: 10px 0;
 }
 
-.up-mini .up-note.is-warning,
-.up-mini .up-problems,
-.up-mini .up-ask {
-    margin-bottom: 10px;
+.up-mini :is(.up-problems, .up-ask) {
+    margin-bottom: 12px;
 }
 
 .up-mini .up-recorded {
@@ -92,8 +90,7 @@
 
 /* Closed: what is uploaded, in one line. */
 .up-brief {
-    flex: 1 1 100%;
-    margin: 0;
+    margin: 4px 0 0;
     color: #2e7d32;
     font-size: 0.87em;
     font-weight: 600;
@@ -133,18 +130,9 @@ html[data-theme="dark"] .up-late {
 
 /* On a phone the card is a column with its buttons at the foot: the uploader comes under them. */
 @media (max-width: 600px) {
-    .up-card.up-mini,
-    .up-brief {
+    .up-card.up-mini {
         flex: none;
         order: 2;
-    }
-
-    .materials-grid .material-card.upload-card.is-uploading {
-        flex-basis: auto;
-    }
-
-    .up-mini .up-drop {
-        flex-direction: column;
-        flex-wrap: nowrap;
+        margin-left: 0;
     }
 }
