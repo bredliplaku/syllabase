@@ -368,11 +368,12 @@ A name format mixes your own words with parts such as `{id}`, `{fullname}`, `{su
 `{group}`, `{title}` and `{date}`, for example `{id}_{surname}_{title}`; the form shows an
 example, with one of the course's lecturers as the student.
 
-**For students** the card on the course page, always a row of its own, shows these rules, and
-**Submit** opens the uploading right there; the icon beside it opens the same on its own page, `/upload/`. They sign
-in with Google, and only an email on the course's [class list](#students) can go on. A file can
-also be dropped on the card. It is checked before it is sent, shows how far it is, and is listed
-with **Replace** while re-uploads are left. On a lecturer's own website the button opens
+**For students** the card on the course page, always a row of its own, shows when it opens, when it
+is due and the file types. **Submit** opens the uploading right there (**My files** once nothing
+more is taken); **Open full page** in it opens the same on its own page, `/upload/`, which shows all
+the rules. They sign in with Google, and only an email on the course's [class list](#students) can
+go on. A file can also be dropped on the card. It is checked before it is sent, shows how far it is,
+and is listed with **Replace** while re-uploads are left. On a lecturer's own website the button opens
 `/upload/`. You can try it yourself at any time (the row's ⋯ → **Open the upload page**): your
 files are marked **Test**.
 

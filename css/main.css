@@ -1169,16 +1169,9 @@ svg[class*="fa-download"] {
     color: var(--primary-text);
 }
 
-/* An upload box's rules; a name format can be copied. */
 .material-card.upload-card .pigeon-facts {
     -webkit-user-select: none;
     user-select: none;
-}
-
-.material-card.upload-card .pigeon-facts code {
-    -webkit-user-select: text;
-    user-select: text;
-    background: color-mix(in srgb, var(--primary-text) 11%, transparent);
 }
 
 .pigeon-when {

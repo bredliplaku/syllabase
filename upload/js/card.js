@@ -29,6 +29,8 @@
   // mini: the course page's one, which asks its questions in place. ask: a dialog instead. draw(U): called after each drawing.
   function open({ node, box, mini = false, ask = null, draw: drawn = () => { }, settled, back }) {
     const body = document.createElement('div'), input = document.createElement('input');
+    // On the course page: the way to /upload/, in a tab of its own.
+    const fullPage = mini ? `<a class="up-link" href="${x(new URL(`upload/?b=${encodeURIComponent(box)}`, window.TEACHING_CONFIG.appBaseUrl).href)}" target="_blank" rel="noopener">Open full page</a>` : '';
     let question = null;
     body.className = 'up-body';
     Object.assign(input, { type: 'file', hidden: true, className: 'up-input', tabIndex: -1 });
@@ -72,7 +74,7 @@
       const { box } = P, { rules } = box;
       if (!box.email) {
         if (Uploader.insideApp) return messageHtml('Open this page in Chrome or Safari to sign in.', button('copy-link', 'fa-regular fa-copy', 'Copy link', ' is-main') + googleHtml);
-        return messageHtml('', googleHtml);
+        return messageHtml(box.state === 'early' ? 'Not open yet.' : '', googleHtml + fullPage);
       }
       if (!known()) return messageHtml(`${x(box.email)} is not on the class list of ${x(box.course_code || 'this course')}.`, button('switch', 'fa-solid fa-right-left', 'Use another account', ' is-main'));
 
@@ -81,7 +83,7 @@
       if (!taking() && !rows.length) rows.push(`<li class="up-none">${box.state === 'early' ? 'Not open yet' : 'Nothing uploaded'}</li>`);
       const count = rules.files > 1 && slots.size <= rules.files ? `<span class="up-count">${slots.size} of ${rules.files}</span>` : '';
       const who = box.listed ? `<span class="up-who-name">${x(box.name)}</span><span class="up-no">${x(box.student_no)}</span>` : `<span class="up-who-name">${x(P.user?.name || box.email)}</span><span class="up-pill">Test</span>`;
-      return `<div class="up-who"><span class="up-whose">${who}</span>${count}${mini ? '<button type="button" class="up-link" data-act="signout">Sign out</button>' : ''}</div>
+      return `<div class="up-who"><span class="up-whose">${who}</span>${count}${mini ? `<span class="up-links">${fullPage}<button type="button" class="up-link" data-act="signout">Sign out</button></span>` : ''}</div>
         ${rows.length ? `<ul class="up-files">${rows.join('')}</ul>` : ''}
         ${P.notes.length ? `<div class="up-problems" role="alert">${P.notes.map(text => `<p>${x(text)}</p>`).join('')}</div>` : ''}
         ${question ? questionHtml() : free.length ? dropHtml(free) : ''}

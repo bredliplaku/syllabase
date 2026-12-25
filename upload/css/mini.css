@@ -15,7 +15,14 @@
 }
 
 .up-mini .up-who {
+    flex-wrap: wrap;
     padding: 0 0 10px;
+}
+
+.up-mini .up-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 16px;
 }
 
 .up-mini .up-who .up-link {
@@ -39,6 +46,7 @@
     padding: 0;
     border: 0;
     border-radius: 6px;
+    background: none;
 }
 
 .up-mini :is(.up-drop-main, .up-naming) {
@@ -46,7 +54,8 @@
 }
 
 .up-mini.is-dropping .up-drop {
-    box-shadow: 0 0 0 8px var(--up-tint);
+    background: var(--up-tint);
+    box-shadow: 0 0 0 10px var(--up-tint);
 }
 
 .up-mini .up-files {

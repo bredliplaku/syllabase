@@ -1,5 +1,5 @@
-// The small uploader inside an assignment's card on the course page: Submit opens it there, and
-// the button beside it opens the whole upload page (/upload/). Same sign-in, same files, same
+// The small uploader inside an assignment's card on the course page: Submit (or My files) opens it
+// there, and "Open full page" in it the upload page (/upload/). Same sign-in, same files, same
 // rules: js/uploader.js and js/card.js. js/course-page.js loads all of them at the first Submit, or
 // at once for a student already signed in, whose cards then say what is uploaded.
 //
@@ -38,10 +38,14 @@
     put(mini.brief, !!text, card.querySelector('.material-info'));
     const button = card.querySelector('[data-upload-toggle]');
     if (!button) return;
-    button.dataset.label ??= button.innerHTML;
     button.setAttribute('aria-expanded', mini.shown);
-    const label = mini.shown ? '<span><i class="fa-solid fa-xmark" aria-hidden="true"></i> Close</span>' : button.dataset.label;
-    if (button.innerHTML !== label) button.innerHTML = label;
+    // js/course-page.js COURSE_ACTIONS: the card's own until what is uploaded is known.
+    const { U } = mini.card, action = !U.P.box || !U.known() ? button.dataset.action : U.freeSlots().length && (U.taking() || U.P.box.state === 'early') ? 'submit' : 'files';
+    const [colour, icon, label] = mini.shown ? ['btn-more', 'fa-solid fa-xmark', 'Close'] : COURSE_ACTIONS[action], html = `<span><i class="${icon}" aria-hidden="true"></i> ${label}</span>`;
+    if (button.innerHTML === html) return;
+    button.innerHTML = html;
+    button.classList.remove('btn-more', 'btn-purple', 'btn-blue');
+    button.classList.add(colour);
   }
   function briefHtml(U) {
     if (!U.P.box || !U.known()) return '';

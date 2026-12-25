@@ -114,7 +114,7 @@ html[data-theme="dark"] .up-card {
     background: var(--primary-dark);
 }
 
-.up-card button.up-link {
+.up-card .up-link {
     padding: 0;
     border: 0;
     background: none;

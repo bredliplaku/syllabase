@@ -91,7 +91,8 @@ function safeCourseUrl(value, imageOnly = false) {
 const COURSE_ACTIONS = {
     view: ['btn-blue', 'fa-regular fa-eye', 'View'],
     download: ['btn-green', 'fa-regular fa-save', 'Download'],
-    submit: ['btn-purple', 'fa-solid fa-upload', 'Submit']
+    submit: ['btn-purple', 'fa-solid fa-upload', 'Submit'],
+    files: ['btn-blue', 'fa-regular fa-folder-open', 'My files']
 };
 function courseActionButton(url, action, iconOnly = false) {
     const safeUrl = safeCourseUrl(url);
@@ -2361,7 +2362,6 @@ function submissionCardHtml({ className, icon, title, description, button, facts
             </div>`;
 }
 const dueFact = (date, when) => `Due ${courseHtmlText(date)}${when ? ` <span class="pigeon-when">${when}</span>` : ''}`;
-const nameFact = name => `File name <code>${courseHtmlText(name)}</code>`;
 
 // A PigeonFiles submission: Submit opens the lecturer's upload page; the facts are the deadline
 // with the time left, the accepted types, the size limit (a bare number is MB) and the file name
@@ -2379,7 +2379,7 @@ function pigeonCardHtml(m) {
     if (m.deadline) facts.push(dueFact(due ? cardDate(due) : m.deadline, when));
     if (fileTypes) facts.push(courseHtmlText(fileTypes));
     if (size) facts.push(`Max ${courseHtmlText(/^\d+(\.\d+)?$/.test(size) ? `${size} MB` : size)}`);
-    if (m.fileName) facts.push(nameFact(m.fileName));
+    if (m.fileName) facts.push(`File name <code>${courseHtmlText(m.fileName)}</code>`);
     return submissionCardHtml({ className: `pigeon-card${state}`, icon: m.icon, title: m.title, description: courseRichHtml(m.description),
         button: courseActionButton(m.link, 'submit'), facts });
 }
@@ -2391,8 +2391,7 @@ function uploadRules(json) {
     try { r = JSON.parse(json || '{}'); } catch { }
     r = r && typeof r === 'object' ? r : {};
     const date = value => { const d = new Date(value || NaN); return isNaN(d) ? null : d; };
-    return { types: Array.isArray(r.types) ? r.types.map(String) : [], maxMb: Number(r.max_mb) || 10, files: Number(r.files) || 1, again: r.again !== false,
-        nameFormat: r.name_mode === 'match' ? String(r.name || '') : '', opens: date(r.opens), due: date(r.due), late: r.late === true };
+    return { types: Array.isArray(r.types) ? r.types.map(String) : [], opens: date(r.opens), due: date(r.due), late: r.late === true };
 }
 
 // Plain text: its lines kept, its web addresses links.
@@ -2402,35 +2401,28 @@ function coursePlainHtml(value) {
         : courseHtmlText(part).replace(/\r?\n/g, '<br>')).join('');
 }
 
-// An upload box: Submit opens a small uploader in the card, where a student on the class list signs
-// in and uploads, and the button beside it the whole page (/upload/). Before it opens and after it
-// closes, View shows them what they uploaded.
-const UPLOAD_NAME_WORDS = { id: 'ID', name: 'Full_Name', surname: 'Surname', group: 'Group', course: 'Course', date: 'Date', number: '1', own: 'Text' };
+// An upload box: only when it opens, when it is due and the file types; the rest is said where it
+// matters, as a file is chosen. Its one button opens a small uploader in the card, where a student on
+// the class list signs in and uploads: Submit, or My files when nothing more is taken
+// (upload/js/mini.js keeps it right).
 function uploadCardHtml(m) {
-    const { types, maxMb, files, again, nameFormat, late } = m.rules;
+    const { types, late } = m.rules, facts = [];
     // Text rather than a date when the course comes from the tab's own copy (JSON).
     const opens = m.rules.opens && new Date(m.rules.opens), due = m.rules.due && new Date(m.rules.due);
     const early = opens > new Date();
     let { when, state } = due ? timeLeft(due) : { when: '', state: '' };
     if (state === ' is-closed' && late) { when = 'Late files accepted'; state = ' is-soon'; }
-    if (early) { when = ''; state = ''; }
-    const taking = !early && state !== ' is-closed', facts = [];
-    if (early) facts.push(`Opens ${courseHtmlText(cardDate(opens))}`);
-    if (due) facts.push(dueFact(cardDate(due), when));
+    if (early) { when = ''; state = ''; facts.push(`Opens ${courseHtmlText(cardDate(opens))}`); }
+    // Opens and closes on one day, such as a lab: the date once.
+    if (due) facts.push(dueFact(early && opens.toDateString() === due.toDateString() ? cardDate(due).slice(-5) : cardDate(due), when));
     if (types.length) facts.push(courseHtmlText(types.map(t => t.replace(/^\./, '').toUpperCase()).join(', ')));
-    if (files > 1) facts.push(`Up to ${files} files`);
-    facts.push(`Max ${maxMb} MB${files > 1 ? ' each' : ''}`);
-    if (!again) facts.push('No re-uploads');
-    if (nameFormat) facts.push(nameFact(nameFormat.replace(/\{(\w+)\}/g, (all, part) =>
-        part.toLowerCase() === 'title' ? (m.title || 'Submission').replace(/\s+/g, '_') : UPLOAD_NAME_WORDS[part.toLowerCase()] || all)));
     return submissionCardHtml({ className: `upload-card${state}`, icon: m.icon, title: m.title, description: coursePlainHtml(m.description),
-        button: m.box ? uploadButtonsHtml(m.box, taking ? 'submit' : 'view') : '', facts, box: UPLOADS_HERE ? m.box : '' });
+        button: m.box ? uploadButtonHtml(m.box, state === ' is-closed' ? 'files' : 'submit') : '', facts, box: UPLOADS_HERE ? m.box : '' });
 }
-function uploadButtonsHtml(box, action) {
-    const page = `upload/?b=${encodeURIComponent(box)}`, [color, icon, label] = COURSE_ACTIONS[action];
-    return !UPLOADS_HERE ? courseActionButton(page, action)
-        : `<button data-upload-toggle="${courseHtmlText(box)}" class="${color}" aria-expanded="false"><span><i class="${icon}"></i> ${label}</span></button>
-           <button data-course-action="${courseHtmlText(safeCourseUrl(page))}" class="${color}" title="Open the upload page" aria-label="Open the upload page"><span><i class="fa-solid fa-up-right-from-square"></i></span></button>`;
+function uploadButtonHtml(box, action) {
+    const [color, icon, label] = COURSE_ACTIONS[action];
+    return !UPLOADS_HERE ? courseActionButton(`upload/?b=${encodeURIComponent(box)}`, action)
+        : `<button data-upload-toggle="${courseHtmlText(box)}" data-action="${action}" class="${color}" aria-expanded="false"><span><i class="${icon}"></i> ${label}</span></button>`;
 }
 
 // The small uploader and what it needs (upload/js/mini.js), loaded at the first Submit, or at once
@@ -2439,16 +2431,21 @@ function uploadButtonsHtml(box, action) {
 const UPLOADS_HERE = (() => { try { return new URL(window.TEACHING_CONFIG.appBaseUrl).origin === location.origin; } catch { return false; } })();
 let uploadsReady = null;
 function loadUploads() {
+    if (uploadsReady) return uploadsReady;
     const at = path => new URL(path, window.TEACHING_CONFIG.appBaseUrl).href;
     // In parallel, run in this order.
     const add = src => new Promise((resolve, reject) => {
         const script = Object.assign(document.createElement('script'), { src, async: false, onload: resolve, onerror: () => { script.remove(); reject(new Error(`Not loaded: ${src}`)); } });
         document.head.append(script);
     });
-    return uploadsReady ??= Promise.all([
-        ...['card', 'mini'].map(name => new Promise(resolve => document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: at(`upload/css/${name}.css`), onload: resolve, onerror: resolve })))),
-        ...[window.supabase ? '' : 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js', window.SessionGuard ? '' : at('js/session-guard.js'),
-            ...['file-details', 'uploader', 'card', 'mini'].map(name => at(`upload/js/${name}.js`))].filter(Boolean).map(add),
+    const style = href => new Promise(resolve => document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href, onload: resolve, onerror: resolve })));
+    const styles = ['card', 'mini'].map(name => at(`upload/css/${name}.css`));
+    const scripts = [...(window.SessionGuard ? [] : [at('js/session-guard.js')]), ...['file-details', 'uploader', 'card', 'mini'].map(name => at(`upload/js/${name}.js`))];
+    // Checked with the server first: after an update, never some old and some new.
+    const fresh = Promise.all([...styles, ...scripts].map(url => fetch(url, { cache: 'no-cache' }).then(answer => answer.blob()).catch(() => { })));
+    return uploadsReady = Promise.all([
+        window.supabase || add('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js'),
+        fresh.then(() => Promise.all([...styles.map(style), ...scripts.map(add)])),
     ]).catch(error => { uploadsReady = null; throw error; });
 }
 async function toggleUpload(button) {

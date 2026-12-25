@@ -77,7 +77,8 @@
     const { opens, due, types, files, max_mb: max, again } = box.rules, left = Date.parse(due || '') - now(), facts = [];
     const fact = (html, when = '', soon = false) => facts.push(`<span>${html}${when ? `<strong class="up-when${soon ? ' is-soon' : ''}">${when}</strong>` : ''}</span>`);
     if (box.state === 'early') fact(`Opens ${x(dateOf(opens))}`, `In ${lasting(Date.parse(opens) - now())}`);
-    if (due) fact(`Due ${x(dateOf(due))}`, box.state === 'late' ? 'Late files accepted' : box.state === 'closed' ? 'Closed' : box.state === 'open' && left > 0 ? `${lasting(left)} left` : '',
+    // Opens and closes on one day, such as a lab: the date once.
+    if (due) fact(`Due ${x(box.state === 'early' && new Date(opens).toDateString() === new Date(due).toDateString() ? dateOf(due).slice(-5) : dateOf(due))}`, box.state === 'late' ? 'Late files accepted' : box.state === 'closed' ? 'Closed' : box.state === 'open' && left > 0 ? `${lasting(left)} left` : '',
       box.state === 'late' || box.state === 'open' && left < 864e5);
     if (box.state === 'closed' && !due) fact('<strong>Closed</strong>'); // the course ended
     if (types.length) fact(x(card.U.typeNames()));
