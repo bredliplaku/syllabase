@@ -101,7 +101,7 @@ async function boot() {
     const anonymous = saved?.examDetails.Kind === 'anonymous';
     if (saved && examLeftAlone(saved) && !arrived) {
         if (ownsSavedExam(saved)) await endSignIn();
-        await openPage({ ask: true });
+        await openPage();
         if (currentUser && !anonymous) return;
         // The switch on the way that exam was taken (one by Google: its button under the card).
         if (anonymous) selectSignIn('exam', false);
@@ -120,15 +120,14 @@ async function boot() {
     }
     // Signed in with a student ID on a shared computer, then gone for 30 minutes: signed out first.
     if (currentUser?.via === 'student_id' && idleTooLong()) await endSignIn();
-    await openPage({ arrived, ask: true });
+    await openPage({ arrived });
     if (saved && !currentUser) showImprovedNotification('warning', 'Sign In to Continue', 'Sign in again to continue your exam.', 0);
 }
 
 // The page of whoever is signed in, or the sign-in card. arrived: they signed in here, just now.
-// ask: with Google's prompt beside the card.
-async function openPage({ arrived = false, ask = false } = {}) {
+async function openPage({ arrived = false } = {}) {
     if (currentUser) await openAccount(arrived);
-    else showSignIn(ask);
+    else showSignIn();
 }
 
 // A student's exams. A lecturer (anyone the course editor lets in) manages exams in exam/manage/:
@@ -154,18 +153,16 @@ function goManage() {
     location.replace(new URL('manage/', location.href).href);
 }
 
-// Signed in or out since: here by Google's prompt, or in another tab. An exam being taken goes on
-// (it is handed in with its own key), and so does what a Student ID sign-in shows.
-let leaving = false, signingHere = false; // this page is ending the sign-in, or taking Google's answer
+// Signed in or out since, in another tab. An exam being taken goes on (it is handed in with its own
+// key), and so does what a Student ID sign-in shows.
+let leaving = false; // this page is ending the sign-in
 function followAccount() {
     Account.busy(() => !!examDetails);
     Account.on(async () => {
-        const arrived = signingHere;
-        signingHere = false;
         if (leaving || examDetails || currentUser?.via === 'student_id' || !doneView().hidden || (Account.user?.email || '') === account) return;
         currentUser = await examStore.currentUser();
         dash = null;
-        openPage({ arrived });
+        openPage();
     });
 }
 
@@ -393,9 +390,8 @@ function onSignInSwitchKey(e) {
 }
 
 // The sign-in card, for nobody signed in; or a lecturer, with Manage exams in the place of Google's
-// button and their photo in the corner. ask: Google's own prompt too. It waits for a click on a
-// computer, as the only account in a lab's browser may be the last student's.
-function showSignIn(ask = false) {
+// button and their photo in the corner.
+function showSignIn() {
     teaching = false;
     account = Account.user?.email || '';
     const lecturer = !!account && Account.role === 'teacher';
@@ -404,7 +400,6 @@ function showSignIn(ask = false) {
     signingIn(false);
     showView('dashboard');
     showScreen('login');
-    if (ask && !account) Account.prompt({ auto: Account.phone, signing: on => { signingHere = on; signingIn(on); } });
 }
 
 // Google's button, while its answer is awaited.
@@ -472,7 +467,6 @@ function signInRefusal(error) {
 // The app screen, with the top bar showing who is signed in (or that this is anonymous).
 function enterApp() {
     if (document.getElementById('login-screen').offsetWidth) clearNotifications(); // the card's: errors, "sign in to continue"
-    Account.cancel();
     renderTopBar();
     showScreen('app');
 }
@@ -722,12 +716,8 @@ function renderDashboard() {
     const box = document.getElementById('dash-courses');
     if (!dash.courses.length) {
         box.innerHTML = `<div class="settings-group"><div class="settings-body exam-empty">
-            <i class="fa-solid fa-user-slash" aria-hidden="true"></i>
-            <p>${currentUser?.via === 'google'
-                ? `${escapeHtml(dash.email || 'This account')} is not on any course's class list yet.`
-                : 'No courses found for this sign-in.'}</p>
-            <p class="form-hint">Your lecturer adds you with the class list. Sign in with the email on it.</p>
-            <button type="button" class="btn-sm btn-secondary" data-action="signout"><i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i> Sign in another way</button>
+            <p class="exam-none" role="alert"><strong>You are not registered in any courses yet.</strong>${dash.email ? `<span>${escapeHtml(dash.email)}</span>` : ''}</p>
+            <button type="button" class="btn-sm" data-action="signout"><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i> Sign out</button>
         </div></div>`;
         return;
     }

@@ -10,14 +10,17 @@
 
   const root = document.getElementById('course-finder');
   if (!root) return;
+  // An old copy of the page, kept by the browser, with this new script: the page is fetched again, once.
+  if (!document.getElementById('signin-none') && performance.getEntriesByType('navigation')[0]?.type !== 'reload') { location.reload(); return; }
   const screen = document.getElementById('login-screen');
   const adminPage = !!window.TEACHING_EMBEDDED_ADMIN || new URLSearchParams(location.search).has('manage');
   const site = window.TEACHING_SITE || null;
   // Shown before the login screen appears, so loading never moves the buttons.
   root.hidden = false;
   screen.classList.add(adminPage ? 'is-admin' : 'is-home');
-  // On the homepage Sign in is in the corner, and once signed in the person's photo.
-  if (!adminPage) screen.append(Account.corner());
+  if (!adminPage) screen.append(Account.corner()); // the photo of who is signed in
+  // On a lecturer's website too, the timetable and the exams are Syllabase's.
+  screen.querySelectorAll('a.signin-link').forEach(link => { link.href = new URL(link.getAttribute('href'), window.TEACHING_CONFIG.appBaseUrl).href; });
 
   const OPEN_KEY = adminPage ? 'course_finder_open_admin' : 'course_finder_open';
   const FILTERS_KEY = 'course_finder_filters';
@@ -102,10 +105,10 @@
         ...people.map(person => person.name), ...offered.map(TeachingSites.programmeLabel)].join(' ');
       return { ...course, icon: course.header_decoration, term: courseTerm(course), lecturers: people, offered, search: fold(text) };
     }).filter(course => course.lecturers.some(person => person.url)).sort(courseOrder);
-    if (!courses.length && !someone) { hide(); return; }
+    if (!courses.length && mineTab.hidden) { hide(); return; }
     loaded = true;
     chooseFilters();
-    if (someone) filter = 'mine';
+    if (!mineTab.hidden) filter = 'mine';
     render();
   }
 
@@ -120,6 +123,7 @@
   // lecturer's page open on the common course page.
   const mineTab = root.querySelector('[data-finder-filter="mine"]');
   const keyOf = (archived, sheet) => `${!!archived}|${sheet}`;
+  const none = document.getElementById('signin-none');
   let mine = null, mineFailed = false;
   const isMine = course => !!mine?.has(keyOf(course.is_archive, course.sheet_name));
   function setMine(list) {
@@ -132,13 +136,28 @@
     const listed = courses.filter(isMine), known = new Set(listed.map(course => keyOf(course.is_archive, course.sheet_name)));
     return [...listed, ...[...mine || []].filter(([key]) => !known.has(key)).map(([, course]) => course)].sort(courseOrder);
   }
+  // On no class list: the card says so, and the course list is everyone's. That is asked each time,
+  // as their lecturer may have added them since; courses known from before show at once.
+  function showNone() {
+    none.hidden = !mine || mine.size > 0;
+    document.getElementById('signin-none-email').textContent = someone;
+    mineTab.hidden = !someone || !none.hidden;
+    if (loaded && mineTab.hidden && filter === 'mine') chooseFilters();
+  }
   async function askMine() {
     mineFailed = false;
-    await Account.lists().catch(() => { mineFailed = !Account.courses; });
+    await Account.lists().catch(() => { mineFailed = !Account.courses?.length; });
     if (!Account.user) return;
-    setMine(Account.courses);
+    setMine(mineFailed ? null : Account.courses);
+    showNone();
     rerender();
   }
+  document.getElementById('signin-out').addEventListener('click', async event => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    await Account.signOut();
+    button.disabled = false;
+  });
   // Signed in or out. Just now: the list opens on their courses.
   let someone = '', signedOutHere = /(^#|&)access_token=/.test(location.hash);
   function person() {
@@ -146,13 +165,13 @@
     screen.classList.toggle('is-signed-in', !!user);
     if ((user?.email || '') === someone) return;
     someone = user?.email || '';
-    mineTab.hidden = !user;
+    setMine(user && Account.courses?.length ? Account.courses : null);
+    showNone();
     if (user) {
       filter = 'mine';
-      setMine(Account.courses);
       if (signedOutHere) setOpen(true);
       askMine();
-    } else if (courses.length) chooseFilters();
+    }
     signedOutHere = !user;
     rerender();
   }
@@ -298,7 +317,6 @@
 
     if (visible.length || asking) say('');
     else if (own && mineFailed) say('Could not load your courses. Check your connection.', 'Try again', () => { mineFailed = false; render(); askMine(); });
-    else if (own && !mine.size) say(`No courses with ${someone} yet.`, 'Use another account', () => signIn());
     else if (own) say('No courses match.');
     else if (courses.some(inTab)) say('No courses match.', 'Clear filters', clearFilters);
     else say(filter === 'archived' ? 'No past courses yet.' : 'No current courses yet.');

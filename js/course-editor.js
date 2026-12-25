@@ -765,7 +765,7 @@ function showScreen(w) {
   if (w === 'admin') applyArchiveGroupState();
   if (w !== 'login') { Account.cancel(); return; }
   signingIn(false);
-  Account.prompt({ signing: signingIn }); // only while signed out
+  Account.prompt({ signing: signingIn }); // on the homepage, while signed out
   window.showCourseFinder?.();
 }
 

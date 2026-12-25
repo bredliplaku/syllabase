@@ -17,7 +17,7 @@
       src: new URL('index.html', siteRoot),
       name: 'Syllatest',
       // Not needed here: the homepage's course list and the Drive picker (the tabs that use
-      // Drive are not shown). js/account.js adds Google's sign-in script when it asks for it.
+      // Drive are not shown).
       skip: [/\/js\/course-finder\.js$/, /accounts\.google\.com\/gsi\//, /apis\.google\.com\/js\/api\.js/],
       prepare: page => { makeSyllatest(page); window.TEACHING_SYLLATEST = true; },
       ownTitle: true, // this page's title, not the editor's
@@ -71,11 +71,10 @@
   // What makes the editor's page Syllatest's: its name, and a sign-in card for lecturers in
   // place of the homepage's course list.
   function makeSyllatest(page) {
-    page.querySelectorAll('#course-finder, .signin-row > .signin-link, .skel-finder, .skel-home-row > :not(.skel-home-signin)').forEach(node => node.remove());
-    const title = page.querySelector('.signin-title');
-    if (title) title.textContent = 'Syllatest';
-    const tagline = page.querySelector('.signin-tagline');
-    if (tagline) tagline.textContent = 'Exams and grading, for lecturers';
+    page.querySelectorAll('#course-finder, #signin-none, .signin-row, .skel-finder, .skel-home-row, .skel-home-photo, .skel-home-line + .skel-home-line').forEach(node => node.remove());
+    const [welcome, title] = page.querySelectorAll('.signin-card :is(h2, h1)');
+    if (welcome) welcome.textContent = 'Welcome to Syllatest';
+    if (title) title.textContent = 'Exams for lecturers';
     const back = page.getElementById('signin-back');
     if (back) {
       back.href = studentPage.href;

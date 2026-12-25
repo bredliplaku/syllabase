@@ -291,9 +291,8 @@
     // The sign-in card carries its own back link, so the footer's would be a duplicate.
     document.getElementById('footer-back').style.display = w === 'login' ? 'none' : '';
     if (w !== 'admin') hideLoading();
-    if (w !== 'login') { Account.cancel(); return; }
+    if (w !== 'login') return;
     signingIn(false);
-    Account.prompt({ signing: signingIn }); // only while signed out
   }
 
 

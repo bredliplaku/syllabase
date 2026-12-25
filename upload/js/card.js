@@ -30,7 +30,7 @@
   function open({ node, box, mini = false, ask = null, draw: drawn = () => { }, settled, back }) {
     const body = document.createElement('div'), input = document.createElement('input');
     // On the course page: the way to /upload/, in a tab of its own.
-    const fullPage = mini ? `<a class="up-link" href="${x(new URL(`upload/?b=${encodeURIComponent(box)}`, window.TEACHING_CONFIG.appBaseUrl).href)}" target="_blank" rel="noopener">Open full page</a>` : '';
+    const fullPage = mini ? `<a class="up-link" href="${x(new URL(`upload/?b=${encodeURIComponent(box)}`, window.TEACHING_CONFIG.appBaseUrl).href)}" target="_blank" rel="noopener">Open in new tab</a>` : '';
     let question = null;
     body.className = 'up-body';
     Object.assign(input, { type: 'file', hidden: true, className: 'up-input', tabIndex: -1 });

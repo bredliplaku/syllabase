@@ -1,9 +1,9 @@
-/* The signed-out pages, one column in the middle of the window: a title, one row of buttons all
-   alike and, under it, the course list as a card (js/course-finder.js).
-   - The homepage (.is-home): Courses, Timetable, Exams; in the corner Sign in, or the photo of the
-     student who is signed in.
-   - ?manage (.is-admin, also a lecturer website's): Sign in, Courses.
-   - Syllatest's and the timetable's: Sign in alone. */
+/* The signed-out pages: Stando's sign-in card (the card itself is css/editor.css's .signin-card,
+   the exam page's too), with Sign in as Stando's button.
+   - The homepage (.is-home) and ?manage (.is-admin, also a lecturer website's): at the card's foot
+     Courses, Timetable and Exams, and under it the course list (js/course-finder.js). A student who
+     is signed in has their photo in the corner, and no Sign in.
+   - Syllatest's and the timetable's for lecturers: the card alone. */
 
 #login-screen.signin-home {
   --finder-surface: var(--card-background);
@@ -15,6 +15,8 @@
   --finder-accent: var(--primary-color);
   --finder-accent-text: var(--primary-color);
   --finder-accent-soft: rgba(57, 73, 171, 0.1);
+  --finder-accent-hover: var(--primary-dark);
+  --finder-error: #c62828;
   /* A row under the pointer; solid, so photo rings can match it. */
   --finder-hover: color-mix(in srgb, var(--finder-text) 5%, var(--finder-surface));
   --finder-duration: 0.25s;
@@ -22,10 +24,10 @@
   flex-direction: column;
 }
 
-/* With a course list the column glides up as the list opens, so it has the window's height. */
+/* With a course list the card glides up as the list opens, so it has the window's height. */
 #login-screen.signin-home:is(.is-home, .is-admin) {
   justify-content: flex-start;
-  padding: max(72px, 40dvh - 90px) 16px 72px;
+  padding: max(72px, 50dvh - 230px) 16px 72px;
   transition: padding-top var(--finder-duration) ease;
 }
 
@@ -39,68 +41,162 @@
   }
 }
 
-/* ── Title ── */
-.signin-head {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  width: 100%;
-  max-width: 400px;
-  text-align: center;
-  -webkit-user-select: none;
-  user-select: none;
+/* ── The card ── */
+.signin-home .signin-wrap {
+  position: relative;
 }
 
-/* main.css paints h1 white and shrinks it on phones; !important beats the shrink. */
-.signin-home .signin-title {
-  margin: 0;
-  font-size: 2em !important;
-  font-weight: 700;
-  line-height: 1.15;
-  letter-spacing: -0.01em;
-  color: var(--finder-text);
-}
-
-.signin-tagline {
-  margin: 4px 0 0;
-  font-size: 0.9em;
-  color: var(--finder-muted);
-}
-
-/* On a sign-in page the way back is in the corner, not in the middle of the page. */
+/* Over the card's left edge, taking no room, so the card stays in the middle. */
 .signin-home .signin-back {
   position: absolute;
-  top: 14px;
-  left: 14px;
-  min-height: 36px;
-  margin: 0;
-  padding: 0 12px;
-  border-radius: 18px;
+  bottom: 100%;
+  left: 0;
 }
 
-.is-home .signin-title {
-  font-size: 2.5em !important;
+/* On two lines down to the narrowest phones. !important: main.css shrinks headings on phones. */
+.signin-home .signin-card h1 {
+  margin: 0 0 24px;
+  font-size: min(1.6em, 8.3vw - 7.7px) !important;
+  font-weight: 700;
+  line-height: 1.25;
+  text-wrap: balance;
 }
 
-.is-home .signin-tagline {
-  font-size: 1em;
+/* Stando's button; and Sign out, for a student on no class list, as its quiet one (Scan Card). */
+.signin-home :is(.signin-btn, .signin-out) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 300px;
+  min-height: 54px;
+  box-sizing: border-box;
+  margin: 0 auto;
+  padding: 8px;
+  border: 1.5px solid transparent;
+  border-radius: 27px;
+  background: var(--finder-accent);
+  color: #fff;
+  font-family: inherit;
+  font-size: 0.95em;
+  font-weight: 500;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
 }
 
-/* ── The row: its ends are round, and each button rounds fully under the pointer, as the course
-   page's do ── */
+.signin-home .signin-btn:hover:not(:disabled) {
+  background: var(--finder-accent-hover);
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--primary-dark) 30%, transparent);
+  filter: none;
+}
+
+.signin-home :is(.signin-btn, .signin-out):active:not(:disabled) {
+  transform: scale(0.97);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
+  filter: none;
+}
+
+.signin-home :is(.signin-btn, .signin-out):disabled {
+  opacity: 0.85;
+  cursor: wait;
+}
+
+.signin-home :is(.signin-btn, .signin-out):focus-visible {
+  outline: 2px solid var(--finder-accent-text);
+  outline-offset: 3px;
+}
+
+/* Google's colours need a white ground; on the blue they'd clash. The disc and, after the label, a
+   space as wide keep the label in the middle. */
+.signin-home .signin-btn .google-icon {
+  box-sizing: border-box;
+  width: 36px;
+  height: 36px;
+  margin-right: auto;
+  padding: 8px;
+  border-radius: 50%;
+  background: #fff;
+  color: var(--finder-accent);
+  font-size: 20px;
+  line-height: 1;
+}
+
+.signin-home .signin-btn::after {
+  content: "";
+  flex-shrink: 0;
+  width: 36px;
+  margin-left: auto;
+}
+
+.is-signed-in .signin-btn {
+  display: none;
+}
+
+/* On no class list. */
+.signin-none[hidden] {
+  display: none;
+}
+
+.signin-none p {
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--finder-error) 9%, transparent);
+  color: var(--finder-error);
+  font-size: 0.95em;
+  line-height: 1.4;
+}
+
+.signin-none strong {
+  display: block;
+  font-weight: 600;
+  text-wrap: balance;
+}
+
+.signin-none span {
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+
+.signin-home .signin-out {
+  border-color: color-mix(in srgb, var(--finder-accent-text) 30%, transparent);
+  background: transparent;
+  color: var(--finder-accent-text);
+  box-shadow: none;
+}
+
+.signin-home .signin-out:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--finder-accent-text) 55%, transparent);
+  background: color-mix(in srgb, var(--finder-accent-text) 6%, transparent);
+  box-shadow: none;
+  filter: none;
+}
+
+/* ── The card's foot, under a line: its ends are round, and each button rounds fully under the
+   pointer, as the course page's do ── */
 .signin-row {
   display: flex;
-  justify-content: center;
   gap: 2px;
-  margin-top: 24px;
+  margin: 26px -28px -18px;
+  padding: 16px;
+  border-top: 1px solid var(--finder-border);
+}
+
+.is-signed-in .signin-card:has(.signin-none[hidden]) .signin-row {
+  margin-top: 0;
+}
+
+/* Without the foot, as much room under the button as over the title. */
+.signin-home .signin-card:not(:has(.signin-row)) {
+  padding-bottom: 32px;
 }
 
 .signin-row>* {
   display: inline-flex;
+  flex: 1 1 0;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  width: 138px;
   height: 40px;
   margin: 0;
   padding: 0 6px;
@@ -118,26 +214,21 @@
   transition: border-radius 0.25s cubic-bezier(.4, 0, .2, 1), border-color 0.25s ease, background-color 0.25s ease, color 0.25s ease;
 }
 
-.is-home .finder-toggle,
-.is-admin .signin-btn {
-  border-radius: 20px 8px 8px 20px;
-}
-
-.is-home .signin-link:last-child,
-.is-admin .finder-toggle {
-  border-radius: 8px 20px 20px 8px;
-}
-
 /* No courses to list: the row starts with Timetable. */
 .signin-row>[hidden] {
   display: none;
 }
 
-.signin-row>.finder-toggle[hidden]+.signin-link {
+.signin-row>:first-child,
+.signin-row>[hidden]+.signin-link {
   border-radius: 20px 8px 8px 20px;
 }
 
-.signin-home .signin-row>:is(:hover, :focus-visible, :only-child, [aria-expanded="true"]) {
+.signin-row>:last-child {
+  border-radius: 8px 20px 20px 8px;
+}
+
+.signin-home .signin-row>:is(:hover, :focus-visible, [aria-expanded="true"]) {
   border-radius: 20px;
 }
 
@@ -153,7 +244,7 @@
 }
 
 .signin-row>:focus-visible {
-  outline: 2px solid var(--finder-accent);
+  outline: 2px solid var(--finder-accent-text);
   outline-offset: 2px;
 }
 
@@ -171,87 +262,22 @@
 /* The list is open. */
 .finder-toggle[aria-expanded="true"] {
   border-color: transparent;
-  background: var(--finder-accent);
-  color: #fff;
-}
-
-.finder-toggle[aria-expanded="true"] i {
-  color: inherit;
+  background: var(--finder-accent-soft);
+  color: var(--finder-accent-text);
 }
 
 .finder-toggle[aria-expanded="true"] .finder-chevron {
   transform: rotate(180deg);
 }
 
-.is-admin .finder-toggle[aria-expanded="true"] {
-  background: var(--finder-accent-soft);
-  color: var(--finder-accent-text);
-}
-
-/* Sign in: what a sign-in page is for. */
-.signin-row>.signin-btn {
-  border-color: transparent;
-  background: var(--finder-accent);
-  color: #fff;
-}
-
-.signin-row>.signin-btn:hover {
-  background: var(--primary-dark);
-}
-
-/* Google's colours need a white ground; on the blue they'd clash. */
-.signin-row .google-icon {
-  box-sizing: border-box;
-  width: 22px;
-  height: 22px;
-  padding: 4px;
-  border-radius: 50%;
-  background: #fff;
-  font-size: 14px;
-  line-height: 1;
-  color: var(--primary-color);
-}
-
-/* On the homepage it is small and in the corner, as the person's photo is once signed in; on a
-   computer the left one, for the browser puts Google's prompt in the right, over what is there. */
-#login-screen.is-home :is(.signin-btn, .account) {
+/* The photo of who is signed in. */
+#login-screen.is-home .account {
   position: absolute;
   top: 16px;
   right: 16px;
 }
 
-#login-screen.is-home .signin-btn {
-  width: auto;
-  height: 38px;
-  padding: 0 16px 0 13px;
-  border-color: var(--finder-border);
-  border-radius: 19px;
-  background: var(--finder-surface);
-  color: var(--finder-text);
-}
-
-@media (min-width: 769px) {
-  #login-screen.is-home .signin-btn {
-    right: auto;
-    left: 16px;
-  }
-}
-
-#login-screen.is-home .signin-btn:hover {
-  background: var(--finder-hover);
-}
-
-#login-screen.is-home .google-icon {
-  width: 17px;
-  height: 17px;
-  padding: 0;
-  background: none;
-  font-size: 17px;
-}
-
-.is-signed-in .signin-btn,
-.is-home:not(.is-signed-in) .account,
-.is-admin a.signin-link {
+.is-home:not(.is-signed-in) .account {
   display: none;
 }
 
@@ -309,14 +335,15 @@
   grid-template-rows: 1fr;
 }
 
-/* Hidden once closed, so its controls leave the tab order (and no snow or lights settle on it). */
+/* A card as the one above. Hidden once closed, so its controls leave the tab order (and no snow
+   settles on it). */
 .finder-panel-inner {
   min-height: 0;
   overflow: hidden;
   visibility: hidden;
-  border: 1px solid var(--finder-border);
-  border-radius: 20px;
+  border-radius: 16px;
   background: var(--finder-surface);
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
   opacity: 0;
   transition: opacity var(--finder-duration) ease, visibility 0s linear var(--finder-duration);
 }
@@ -583,7 +610,7 @@
   column-gap: 12px;
   margin: 4px -16px -16px;
   border-top: 1px solid var(--finder-border);
-  border-radius: 0 0 19px 19px;
+  border-radius: 0 0 16px 16px;
   overflow: hidden;
 }
 
@@ -776,7 +803,13 @@ html[data-theme="dark"] #login-screen.signin-home {
   --finder-tint: rgba(255, 255, 255, 0.06);
   --finder-accent-text: color-mix(in srgb, var(--primary-color) 45%, #fff);
   --finder-accent-soft: rgba(121, 134, 203, 0.18);
+  --finder-accent-hover: color-mix(in srgb, var(--primary-color) 85%, #fff);
+  --finder-error: #ef9a9a;
   --finder-tile-ring: rgba(255, 255, 255, 0.12);
+}
+
+html[data-theme="dark"] .finder-panel-inner {
+  border: 1px solid var(--finder-border);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -789,30 +822,30 @@ html[data-theme="dark"] #login-screen.signin-home {
     --finder-tint: rgba(255, 255, 255, 0.06);
     --finder-accent-text: color-mix(in srgb, var(--primary-color) 45%, #fff);
     --finder-accent-soft: rgba(121, 134, 203, 0.18);
+    --finder-accent-hover: color-mix(in srgb, var(--primary-color) 85%, #fff);
+    --finder-error: #ef9a9a;
     --finder-tile-ring: rgba(255, 255, 255, 0.12);
+  }
+
+  html:not([data-theme="light"]) .finder-panel-inner {
+    border: 1px solid var(--finder-border);
   }
 }
 
-/* ── Phones: the row across the screen; search, tabs and lists one under the other ── */
+/* ── Phones: the foot's buttons a little tighter; search, tabs and lists one under the other ── */
 @media (max-width: 600px) {
-  #login-screen.signin-home:is(.is-home, .is-admin) {
-    padding-inline: 12px;
+  .signin-row {
+    padding: 14px 12px;
   }
 
-  .is-home .signin-row,
-  .is-admin .signin-row {
-    width: 100%;
-    max-width: 420px;
-  }
-
-  .is-home .signin-row>*,
-  .is-admin .signin-row>* {
-    flex: 1 1 0;
-    width: auto;
+  .signin-row>* {
+    gap: 6px;
     height: 42px;
+    padding: 0 4px;
+    font-size: 0.86em;
   }
 
-  #login-screen.is-home :is(.signin-btn, .account) {
+  #login-screen.is-home .account {
     top: 12px;
     right: 12px;
   }
@@ -867,15 +900,19 @@ html[data-theme="dark"] #login-screen.signin-home {
 /* The narrowest phones. */
 @media (max-width: 350px) {
   .signin-row>* {
-    gap: 6px;
+    gap: 5px;
     padding: 0 2px;
-    font-size: 0.85em;
+    font-size: 0.8em;
+  }
+
+  .signin-row .finder-chevron {
+    display: none;
   }
 }
 
-/* ── Loading placeholder, signed out (index.html #boot-skeleton): the title, the buttons and the
-   courses where they will appear. js/skeleton.js marks the sign-in pages, whether the list starts
-   open, and someone signed in; colours and motion are main.css's. ── */
+/* ── Loading placeholder, signed out (#boot-skeleton of index.html and the timetable's): the card
+   (css/editor.css .skel-signin-card) and the courses where they will appear. js/skeleton.js marks
+   whether the list starts open, and someone signed in; colours and motion are main.css's. ── */
 .skel-home {
   position: relative;
   flex: 1;
@@ -883,11 +920,17 @@ html[data-theme="dark"] #login-screen.signin-home {
   flex-direction: column;
   align-items: center;
   min-height: 0;
-  padding: max(72px, 40dvh - 90px) 16px 0;
+  padding: max(72px, 50dvh - 230px) 16px 0;
 }
 
 html[data-skeleton-finder="open"] .skel-home {
   padding-top: 72px;
+}
+
+/* Without a course list (Syllatest's, the timetable's) the card is in the middle. */
+.skel-home:not(:has(.skel-finder)) {
+  justify-content: center;
+  padding-block: 40px;
 }
 
 /* Each part keeps its size; the list runs off the bottom, as the page scrolls. */
@@ -900,40 +943,70 @@ html[data-skeleton-finder="open"] .skel-home+.skel-footer {
   display: none;
 }
 
-.skel-home-head {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  width: 100%;
-  max-width: 400px;
+.skel-home-photo {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  display: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
 }
 
-.skel-home-title {
-  width: 200px;
-  height: 34px;
-  margin: 6px 0;
-  border-radius: 8px;
+html[data-skeleton-account]:not([data-skeleton-admin]) .skel-home-photo {
+  display: block;
 }
 
-.skel-home-tagline {
-  width: 330px;
-  max-width: 100%;
+.skel-home-kicker {
+  width: 156px;
   height: 13px;
-  margin: 9px 0 5px;
+  margin: 6px 0 11px;
+}
+
+.skel-home-line {
+  width: 300px;
+  max-width: 100%;
+  height: 22px;
+  margin: 5px 0;
+  border-radius: 7px;
+}
+
+.skel-home-line+.skel-home-line {
+  width: 270px;
+}
+
+.skel-home-go {
+  width: 100%;
+  max-width: 300px;
+  height: 54px;
+  margin-top: 24px;
+  padding: 9px;
+  border-radius: 27px;
+  background: var(--skel-fill);
+}
+
+.skel-home-go>span {
+  display: block;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #fff;
 }
 
 .skel-home-row {
   display: flex;
-  justify-content: center;
+  align-self: stretch;
   gap: 2px;
-  margin-top: 25px;
+  margin: 26px -28px -18px;
+  padding: 16px;
+  border-top: 1px solid var(--skel-line);
 }
 
 .skel-home-row>* {
+  flex: 1 1 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 138px;
   height: 40px;
   border-radius: 8px;
 }
@@ -943,7 +1016,7 @@ html[data-skeleton-finder="open"] .skel-home+.skel-footer {
   height: 10px;
 }
 
-.skel-home-row>:nth-child(2) {
+.skel-home-row>:first-child {
   border-radius: 20px 8px 8px 20px;
 }
 
@@ -951,32 +1024,16 @@ html[data-skeleton-finder="open"] .skel-home+.skel-footer {
   border-radius: 8px 20px 20px 8px;
 }
 
-.skel-home-row>.skel-home-signin {
-  position: absolute;
-  top: 16px;
-  right: 16px;
-  width: 103px;
-  height: 38px;
-  border-radius: 19px;
+.skel-signin-card:has(.skel-home-go):not(:has(.skel-home-row)) {
+  padding-bottom: 32px;
 }
 
-.skel-home-signin>.skeleton {
-  width: 56px;
-}
-
-@media (min-width: 769px) {
-  html:not([data-skeleton-account], [data-skeleton-admin]) .skel-home-row>.skel-home-signin {
-    right: auto;
-    left: 16px;
-  }
-}
-
-html[data-skeleton-account]:not([data-skeleton-admin]) .skel-home-signin {
-  width: 38px;
-}
-
-html[data-skeleton-account]:not([data-skeleton-admin]) .skel-home-signin>.skeleton {
+html[data-skeleton-account] .skel-home-go {
   display: none;
+}
+
+html[data-skeleton-account] .skel-home-row {
+  margin-top: 24px;
 }
 
 .skel-finder {
@@ -985,7 +1042,7 @@ html[data-skeleton-account]:not([data-skeleton-admin]) .skel-home-signin>.skelet
   width: 100%;
   max-width: 640px;
   margin-top: 18px;
-  border-radius: 20px;
+  border-radius: 16px;
   overflow: hidden;
 }
 
@@ -1063,70 +1120,32 @@ html[data-skeleton-finder="open"] .skel-finder {
   height: 10px;
 }
 
-/* A sign-in page: Sign in, in the brand colour, then Courses. Without a course list (Syllatest's,
-   the timetable's) Sign in alone, all of it in the middle. */
-.skel-home:not(:has(.skel-finder)) {
-  justify-content: center;
-  padding-block: 40px;
+html[data-theme="dark"] .skel-home .skel-signin-card {
+  border: 1px solid var(--dark-border);
 }
 
-html[data-skeleton-admin] .skel-home-title {
-  width: 170px;
-  height: 27px;
-  margin: 5px 0;
-}
-
-html[data-skeleton-admin] .skel-home-tagline {
-  width: 300px;
-  height: 12px;
-  margin: 9px 0 4px;
-}
-
-html[data-skeleton-admin] .skel-home-row>.skel-home-signin {
-  position: static;
-  width: 138px;
-  height: 40px;
-  border-color: transparent;
-  border-radius: 20px 8px 8px 20px;
-  background: var(--skel-fill);
-}
-
-html[data-skeleton-admin] .skel-home-row>:nth-child(2) {
-  border-radius: 8px 20px 20px 8px;
-}
-
-html[data-skeleton-admin] .skel-home-row>.skel-home-signin:only-child {
-  border-radius: 20px;
-}
-
-html[data-skeleton-admin] .skel-home-row>:nth-child(n+3) {
-  display: none;
-}
-
-html[data-skeleton-admin] .skel-home-signin>.skeleton {
-  background: var(--skel-on-hero);
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme="light"]) .skel-home .skel-signin-card {
+    border: 1px solid var(--dark-border);
+  }
 }
 
 @media (max-width: 600px) {
-  .skel-home {
-    padding-inline: 12px;
+  .skel-home-photo {
+    top: 12px;
+    right: 12px;
   }
 
-  .skel-home:has(.skel-finder) .skel-home-row {
-    width: 100%;
-    max-width: 420px;
+  .skel-home-row {
+    padding: 14px 12px;
   }
 
-  .skel-home:has(.skel-finder) .skel-home-row>*,
-  html[data-skeleton-admin] .skel-home:has(.skel-finder) .skel-home-row>.skel-home-signin {
-    flex: 1 1 0;
+  .skel-home-row>* {
     height: 42px;
   }
 
-  html:not([data-skeleton-admin]) .skel-home .skel-home-row>.skel-home-signin {
-    top: 12px;
-    right: 12px;
-    height: 38px;
+  .skel-home-row .skeleton {
+    width: 60px;
   }
 
   .skel-finder-body {

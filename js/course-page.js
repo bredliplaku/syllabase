@@ -96,14 +96,14 @@ async function askAccount() {
     await Account.look().catch(() => { });
     if (known() !== before) showAccount();
 }
-// Once the page is up. Signed out, Google's prompt offers to sign in.
+// Once the page is up.
 let accountStarted = false;
 function startAccount() {
     if (!window.Account || accountStarted) return;
     accountStarted = true;
     document.getElementById('footer-admin').hidden = Account.role === 'student';
     Account.on(user => { showAccount(); mountUploads(); if (user) askAccount(); });
-    if (Account.user) askAccount(); else Account.prompt();
+    if (Account.user) askAccount();
 }
 
 // The icons (a font, from another website) never hold the page up: their styles are only

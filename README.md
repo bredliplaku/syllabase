@@ -35,16 +35,18 @@ browsers keep each domain's sign-in apart.
 
 **Where it leads.** An account from Settings gets the editor. Anyone else is a student: the
 homepage shows their photo in the corner instead of **Sign in**, and the course list starts on **My
-courses**, those whose [class lists](#students) have their email. On course pages their
+courses**, those whose [class lists](#students) have their email. On no class list, the homepage
+(and the exam page) says "You are not registered in any courses yet." with their email and a
+**Sign out** button. On course pages their
 courses come first, and one of them opens when the address names none. The photo's menu has
 their courses, their exams and **Sign out**.
 
-**Google's prompt** shows on signed-out pages, beside the **Sign in** button. The one Google
-account that has signed in here before goes on by itself; with several, it waits for a choice.
-It always waits for a click after **Sign out**, after a lecturer's hour without use, and on the
-exam page on a computer, where the one account may be the last student's. Lecturers' websites
-show it once they are registered with Google (see [Allow sign-in](#2-allow-sign-in)). The
-**Sign in** button always asks which account to use.
+**Google's prompt** shows only on the homepage and its `?manage`, while signed out; never on course
+pages, exams, uploads, the timetable or lecturers' websites, whatever a page asks for
+(`prompt` in [js/account.js](js/account.js)). The one Google account that has signed in here
+before goes on by itself; with several, it waits for a choice. It always waits for a click
+after **Sign out** and after a lecturer's hour without use. The **Sign in** button always asks
+which account to use.
 
 **An hour without use signs out.** The hour counts across all pages and tabs, including closed
 ones. So a page opened the next day starts signed out, even if the tab stayed open or the
@@ -392,7 +394,7 @@ example, with one of the course's lecturers as the student.
 
 **For students** the card on the course page, always a row of its own, shows when it opens, when it
 is due and the file types. **Submit** opens the uploading right there (**My files** once nothing
-more is taken); **Open full page** in it opens the same on its own page, `/upload/`, which shows all
+more is taken); **Open in new tab** in it opens the same on its own page, `/upload/`, which shows all
 the rules. They sign in with Google, unless they [already are](#signing-in-and-out), and only an email
 on the course's [class list](#students) can go on. A file can also be dropped on the card. It is
 checked before it is sent, shows how far it is, and is listed with **Replace** while re-uploads are
@@ -507,7 +509,7 @@ actually ends up on, and add the `www` version separately if visitors use it.
 | Where | What to add | Needed for |
 |---|---|---|
 | **Supabase** → Authentication → URL Configuration → Redirect URLs | The full manage address, including the folder and `?manage` | Sign-in (required) |
-| **Google Cloud Console** → APIs & Services → Credentials → the existing OAuth client → Authorised JavaScript origins | The origin only, with no folder or path | Google's prompt on that website, the Drive picker and uploads to Drive (optional) |
+| **Google Cloud Console** → APIs & Services → Credentials → the existing OAuth client → Authorised JavaScript origins | The origin only, with no folder or path | The Drive picker and uploads to Drive (optional) |
 
 For the example above, the entries are:
 
@@ -522,11 +524,10 @@ Add exact addresses, without broad wildcards, and keep the project's existing
 **Site URL**. An unapproved return address may send the person to the Site URL instead.
 
 **Without the Google Cloud origin**, the Sign In button and pasted Drive links
-still work, but Google's prompt does not show, so students are not signed in on
-that website, and the Drive picker cannot open. Uploads to Drive also need the
+still work, but the Drive picker cannot open. Uploads to Drive also need the
 **Google Drive API** turned on once in the same Google Cloud project (APIs &
 Services → Library), for all websites. A change here can take a few minutes, up
-to some hours, to count.
+to some hours, to count. `https://syllabase.al` must be there for Google's prompt.
 
 **Google sign-in stays in Supabase.** It uses the existing Google provider and
 its OAuth client, also for Google's prompt; there is no new Google client to create for each lecturer.
@@ -577,16 +578,16 @@ once, as in [Several lecturers on one domain](#several-lecturers-on-one-domain).
 - Each course opens on its lecturer's page, such as `/bplaku/#CE_121`. A row
   shows its lecturers' photos and names; a course with several lecturers links
   each of them, showing up to three names and then "+N more".
-- **The homepage** (`https://syllabase.al/`) has **Courses**, **Timetable** and
-  **Exams** (Syllatest) in one row under its title, with **Sign in** in the top
-  left corner (right on a phone): on a computer the browser shows Google's prompt in
-  the right one. **Courses** opens and folds the list of courses, open on a first
+- **The homepage** (`https://syllabase.al/`) is a sign-in card like Stando's: **Sign in**, and
+  at its foot **Courses**, **Timetable** and **Exams** (Syllatest). **Courses** opens and
+  folds the list of courses under the card, open on a first
   visit. Each browser remembers whether it was left open and the last choice of
   tab, lecturer, programme and term; search text is not kept.
-- **`?manage`**, on the homepage or a lecturer's website, has **Sign in** and
-  **Courses** side by side, the list folded on a first visit and then as it was
-  left. A lecturer's `?manage` starts on that lecturer's courses. Filters chosen on
-  `?manage` are not saved, so the homepage keeps its own.
+- **`?manage`**, on the homepage or a lecturer's website, is the same card, the list
+  folded on a first visit and then as it was left. A lecturer's `?manage` starts on
+  that lecturer's courses. Filters chosen on `?manage` are not saved, so the homepage
+  keeps its own. Syllatest's and the timetable's sign-in for lecturers is the card with
+  **Sign in** alone.
 - Every lecturer of a course is named; a name links to that lecturer's page once
   their folder holds their own file (folders named differently are not found).
   A course opens on one of those pages, so a course none of whose lecturers has a
@@ -1344,7 +1345,7 @@ The folders follow the page URLs: `index.html` at the root is the editor;
 | [css/editor.css](css/editor.css) | Editor layout and controls; also used by the timetable panel and exam page |
 | [css/course-exams.css](css/course-exams.css) | Exams and Students tabs, and uploads |
 | [css/access-settings.css](css/access-settings.css) | Settings layout |
-| [css/home.css](css/home.css) | Homepages: title, buttons and course list |
+| [css/home.css](css/home.css) | Homepages: sign-in card, its buttons and course list |
 
 The scripts are separated by responsibility, so public pages do not load the
 editor and shared helpers do not need duplicate copies. They use browser globals:
@@ -1398,7 +1399,7 @@ so existing uploads continue to work.
 | Sign-in returns to the central website | The exact lecturer manage URL (`…/?manage`) is in Supabase's Redirect URLs, including `www` if used. |
 | Signing in on a local test server ends on `syllabase.al` | Add the local address to Supabase's Redirect URLs, such as `http://localhost:5500/**`. |
 | A lecturer folder's `?manage` still looks old when tested locally | Lecturer files load the app from `https://syllabase.al/`, so they show the published version. Publish the changes, or test the local version at `/` and `/?manage`. |
-| Google's prompt does not appear, or the Drive picker fails | The website's origin is in the Google Cloud Console OAuth client's Authorised JavaScript origins. The prompt also needs someone signed in to Google in that browser, and stays away for a while after it was closed with its ×. |
+| Google's prompt does not appear on the homepage, or the Drive picker fails | The website's origin is in the Google Cloud Console OAuth client's Authorised JavaScript origins. The prompt also needs someone signed in to Google in that browser, and stays away for a while after it was closed with its ×. |
 | Google's prompt appears but waits for a click | It does after **Sign out**, with several Google accounts, the first time on a website, and when it signed in by itself less than 10 minutes ago (Google's rule). |
 | Drive, Upload or Sharing says Google's window was blocked | Allow pop-ups for the website in the browser, then try again. Google asks for Drive access in that window. |
 | Uploading says the Google Drive API is turned off | Turn on the Google Drive API in the Google Cloud project (APIs & Services → Library). |
@@ -1416,7 +1417,7 @@ so existing uploads continue to work.
 | No **Recently deleted** in a course's ⋯ menu | Run [supabase/backup/recently-deleted.sql](supabase/backup/recently-deleted.sql) in Supabase, then reload. It shows for lecturers and admins only. |
 | A student is told they are signed in on another device | They should sign out there. If that computer crashed, they can sign in on another one 2 minutes after it stopped. |
 | A student's upload is refused by a security policy, or Add image fails | Run [supabase/exams/2-functions.sql](supabase/exams/2-functions.sql) again: it creates the images table, the `exam-uploads` bucket and its policies. |
-| A student signs in with Google but sees no courses, on the homepage or in exams | Their Google email must match the email on the course's Students tab. |
+| A student signs in with Google and reads "You are not registered in any courses yet." | Their Google email must match the email on the course's Students tab. |
 | Student ID No. sign-in says "Wrong student ID no. or password" | The student must be on an active course's Students tab with that student ID no., and use the password of a visible **Student ID No.** exam of that course, from an hour before it starts until it closes. |
 | Saving students says another course has a different email or student ID no. | A student keeps one student ID no. and email in every course. Correct the paste, or the student in the other course (archived ones included). |
 | Google sign-in on `/exam/` ends on the course list | Supabase's Redirect URLs must allow `https://syllabase.al/exam/` (for example through `https://syllabase.al/**`). |

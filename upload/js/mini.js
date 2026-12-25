@@ -1,5 +1,5 @@
 // The small uploader inside an assignment's card on the course page: Submit (or My files) opens it
-// there, and "Open full page" in it the upload page (/upload/). Same sign-in, same files, same
+// there, and "Open in new tab" in it the upload page (/upload/). Same sign-in, same files, same
 // rules: js/uploader.js and js/card.js. js/course-page.js loads all of them at the first Submit, or
 // at once for a student already signed in, whose cards then say what is uploaded.
 //

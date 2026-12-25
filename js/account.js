@@ -1,7 +1,7 @@
 // One sign-in for all of Syllabase: the homepage and the course editor, the timetable panel, the
 // course pages, uploads and exams use the Google sign-in kept here, so signing in or out on one of
 // them does it on all. Browsers keep it for each website apart: syllabase.al has one for its pages
-// and the lecturers' folders on it, a lecturer's own domain another, where Google's prompt signs in.
+// and the lecturers' folders on it, a lecturer's own domain another.
 //
 //   Account.user                     { email, name, picture }, or null
 //   Account.role, Account.courses    'teacher', 'student' or '' and the courses whose class lists
@@ -11,7 +11,7 @@
 //   Account.on(changed)              changed(user, expired): signed in or out, here or in another tab
 //   Account.use(client), connect()   the page's own Supabase client, or one made for a page without
 //   Account.signIn(address)          to Google, and back to that address
-//   Account.prompt({ auto, signing}) Google's own prompt, while nobody is signed in; cancel()
+//   Account.prompt({ signing })      Google's own prompt, on the homepage while nobody is signed in; cancel()
 //   Account.signOut()
 //   Account.busy(check)              while check() is true there is unsaved work: nobody is signed out
 //   Account.phone                    a phone, so its owner's alone; computers may be shared
@@ -178,12 +178,15 @@
 
   // Google's prompt, as on Stando: the one Google account that has signed in here before goes on by
   // itself, several wait to be chosen. After a sign-out it waits for a click, or signing out would
-  // sign straight in again; so it does with auto: false. signing(on): on while the choice is checked.
+  // sign straight in again. signing(on): on while the choice is checked.
+  // Only on Syllabase's homepage (and its ?manage), whoever asks: over a course or an exam it is in
+  // the way.
   // The nonce: Google puts its SHA-256 in the token, Supabase checks it against the one sent.
-  // A website's address must be among the Google client's authorised origins; else nothing shows.
+  // The website's address must be among the Google client's authorised origins; else nothing shows.
+  const homepage = location.origin + location.pathname.replace(/index\.html$/, '') === cfg.appBaseUrl;
   let asked = null, nonce = '';
-  async function prompt({ auto = true, signing = () => { } } = {}) {
-    if (stored() || !window.crypto?.subtle) return;
+  async function prompt({ signing = () => { } } = {}) {
+    if (!homepage || stored() || !window.crypto?.subtle) return;
     if (asked) { asked.signing = signing; return; }
     const mine = asked = { signing };
     const google = await googleId();
@@ -195,7 +198,7 @@
     google.initialize({
       client_id: cfg.googleClientId, callback: chosen, context: 'signin',
       nonce: Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join(''),
-      auto_select: auto && !get(ASK), cancel_on_tap_outside: false, itp_support: true, use_fedcm_for_prompt: true,
+      auto_select: !get(ASK), cancel_on_tap_outside: false, itp_support: true, use_fedcm_for_prompt: true,
     });
     google.prompt();
   }

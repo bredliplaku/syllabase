@@ -446,6 +446,27 @@ button.top-bar-back[hidden],
     margin-top: 14px;
 }
 
+/* On no class list, as on the homepage (css/home.css .signin-none). */
+.settings-body.exam-empty .exam-none {
+    max-width: 420px;
+    margin: 0 auto;
+    padding: 12px 16px;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--danger-color) 10%, transparent);
+    color: color-mix(in srgb, var(--danger-color) 72%, var(--exam-text));
+    font-size: 1.03em;
+}
+
+.settings-body .exam-none strong {
+    display: block;
+    font-weight: 600;
+}
+
+.settings-body .exam-none span {
+    font-size: 0.9em;
+    overflow-wrap: anywhere;
+}
+
 /* main.css justifies hints; an empty state is centred. */
 .exam-empty .form-hint {
     text-align: center;

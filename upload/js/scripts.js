@@ -114,6 +114,5 @@
   applyOwnerBranding();
   load().then(() => {
     if (refusal && !back) Notify.show('error', 'Not Signed In', /denied|consent/i.test(refusal) ? 'The sign-in was cancelled.' : refusal.replace(/\+/g, ' '));
-    if (P.box && !Uploader.insideApp) Account.prompt(); // only while signed out
   });
 })();
