@@ -56,6 +56,56 @@ const courseData = { metadata: {}, modules: [] };
 const courseDataCache = {};
 let isProgrammaticScroll = false;
 
+// ── Who is signed in (js/account.js; without it the page works as well) ──
+// A student's own courses, by the class lists, have their tabs first, and one of them opens where
+// the address names none. The photo, with its menu, is at the end of the tabs.
+let redrawTabs = null; // Draws the tabs again at once, when they have been drawn (populateCourseButtons)
+let browsing = !!addressParts().course; // Asked for a course, or using the page: it stays open
+['pointerdown', 'keydown', 'wheel'].forEach(type =>
+    window.addEventListener(type, () => { browsing = true; }, { once: true, passive: true, capture: true }));
+const accountPhoto = window.Account?.corner({
+    links: () => {
+        const app = window.TEACHING_CONFIG.appBaseUrl;
+        return Account.role === 'teacher' ? [
+            { href: document.getElementById('footer-admin').href, icon: 'fa-solid fa-pen-to-square', label: 'Manage courses' },
+            { href: `${app}exam/manage/`, icon: 'fa-solid fa-file-pen', label: 'Manage exams' }
+        ] : [
+            { href: app, icon: 'fa-solid fa-book-open', label: 'My courses' },
+            { href: `${app}exam/`, icon: 'fa-solid fa-file-pen', label: 'Exams' }
+        ];
+    }
+});
+function ownCourses() {
+    if (isArchiveMode || window.Account?.role !== 'student') return [];
+    const own = new Set((Account.courses || []).filter(course => !course.archived).map(course => course.sheet));
+    return availableCourses.filter(sheetName => own.has(sheetName));
+}
+// Signed in or out, or their courses have come.
+function showAccount() {
+    document.getElementById('footer-admin').hidden = window.Account?.role === 'student';
+    redrawTabs?.();
+    const own = ownCourses();
+    if (browsing || !own.length || own.includes(currentCourse)) return;
+    history.replaceState(history.state, '', `${location.pathname}${location.search}#${encodeURIComponent(own[0])}`);
+    selectCourse(own[0]);
+}
+// What the server says about them, asked again after ten minutes.
+async function askAccount() {
+    if (Account.role && Date.now() - Account.lookedAt < 10 * 60 * 1000) return;
+    const known = () => JSON.stringify([Account.role, Account.courses]), before = known();
+    await Account.look().catch(() => { });
+    if (known() !== before) showAccount();
+}
+// Once the page is up. Signed out, Google's prompt offers to sign in.
+let accountStarted = false;
+function startAccount() {
+    if (!window.Account || accountStarted) return;
+    accountStarted = true;
+    document.getElementById('footer-admin').hidden = Account.role === 'student';
+    Account.on(user => { showAccount(); mountUploads(); if (user) askAccount(); });
+    if (Account.user) askAccount(); else Account.prompt();
+}
+
 // The icons (a font, from another website) never hold the page up: their styles are only
 // applied here, once this script runs, and a course waits for them at most a moment.
 const iconsReady = new Promise(resolve => {
@@ -91,7 +141,7 @@ function safeCourseUrl(value, imageOnly = false) {
 const COURSE_ACTIONS = {
     view: ['btn-blue', 'fa-regular fa-eye', 'View'],
     download: ['btn-green', 'fa-regular fa-save', 'Download'],
-    submit: ['btn-purple', 'fa-solid fa-upload', 'Submit'],
+    submit: ['btn-green', 'fa-solid fa-upload', 'Submit'],
     files: ['btn-blue', 'fa-regular fa-folder-open', 'My files']
 };
 function courseActionButton(url, action, iconOnly = false) {
@@ -1104,7 +1154,7 @@ function initBackend() {
     // The message also clears the loading skeleton, which otherwise stays up.
     const fail = () => showSiteMessage('Courses not loaded', 'Could not load. Check your connection.', true);
     tryPublicAccess().then(success => {
-        if (success) showMainContent(); else fail();
+        if (success) { showMainContent(); startAccount(); } else fail();
     }).catch(fail);
 }
 
@@ -1114,14 +1164,15 @@ function selectInitialCourse() {
     const prefix = isArchiveMode ? 'archive_' : 'active_';
     const lastCourse = courseStorage.getItem(prefix + 'lastSelectedCourse');
 
-    // The requested course, one carried over a tryPublicAccess() reload, then the last
-    // course in this mode.
+    // The requested course, one carried over a tryPublicAccess() reload, then the last course in
+    // this mode, which for a signed-in student is one of their own.
+    const own = ownCourses(), choices = own.length ? own : availableCourses;
     const hash = lecturerSite ? matchSiteCourse(requestedCourse()) : requestedCourse();
 
     selectCourse(
         (hash && availableCourses.includes(hash)) ? hash :
             (urlCourse && availableCourses.includes(urlCourse) ? urlCourse :
-                (lastCourse && availableCourses.includes(lastCourse) ? lastCourse : availableCourses[0]))
+                (lastCourse && choices.includes(lastCourse) ? lastCourse : choices[0]))
     );
     courseStorage.removeItem('urlSelectedCourse');
 }
@@ -1547,16 +1598,20 @@ async function populateCourseButtons() {
 
             availableCourses.sort((a, b) => courseOrder(a, b, useCourseMap));
 
-            // Courses of two or more programmes cluster under each programme's code, inline;
-            // a course shared by two degrees has a tab in each.
-            const groups = TeachingSites.groupByProgramme(availableCourses, sheetName => courseProgrammeMap[sheetName], programmeList);
+            // A student's own courses first. The others of two or more programmes cluster under
+            // each programme's code, inline; a course shared by two degrees has a tab in each.
+            const own = ownCourses(), others = availableCourses.filter(sheetName => !own.includes(sheetName)), split = !!own.length && !!others.length;
+            const rest = split ? others : availableCourses;
+            const groups = TeachingSites.groupByProgramme(rest, sheetName => courseProgrammeMap[sheetName], programmeList);
             const tabsWrapper = document.createElement('div');
             tabsWrapper.setAttribute('class', 'course-tabs-wrapper');
-            fillTabs(tabsWrapper, groups ? groups.map(group => programmeCluster(group)) : [{ label: '', items: availableCourses }], useCourseMap);
+            fillTabs(tabsWrapper, [...(split ? [{ label: 'My courses', items: own }] : []),
+                ...(groups ? groups.map(group => programmeCluster(group)) : [{ label: split ? 'Other' : '', title: 'Other courses', items: rest }])], useCourseMap);
 
             if (archiveBtn) archiveBtn.style.marginLeft = '2px';
             container.appendChild(tabsWrapper);
             if (archiveBtn) container.appendChild(archiveBtn);
+            if (accountPhoto) container.appendChild(accountPhoto);
             updateFaderForButtons();
         } else {
             // Archive: one academic year at a time, chosen beside Back (the open course's
@@ -1602,6 +1657,7 @@ async function populateCourseButtons() {
                 navBar.appendChild(pills);
                 updateScrollFaders(pills);
             }
+            if (accountPhoto) navBar.appendChild(accountPhoto);
             const shown = availableCourses.filter(sheetName => !archiveProgramme ||
                 (archiveProgramme === 'none' ? !programmesOf(sheetName).length
                     : programmesOf(sheetName).some(programme => String(programme.id) === archiveProgramme)));
@@ -1655,6 +1711,7 @@ async function populateCourseButtons() {
         programmeList = programmes || [];
         if (sequence !== catalogSequence || archive !== isArchiveMode) return;
         renderButtons(true);
+        redrawTabs = () => { if (sequence === catalogSequence && archive === isArchiveMode) renderButtons(true); };
     } catch (err) {
         renderButtons(false);
     }
@@ -2417,17 +2474,15 @@ function uploadCardHtml(m) {
     if (due) facts.push(dueFact(early && opens.toDateString() === due.toDateString() ? cardDate(due).slice(-5) : cardDate(due), when));
     if (types.length) facts.push(courseHtmlText(types.map(t => t.replace(/^\./, '').toUpperCase()).join(', ')));
     return submissionCardHtml({ className: `upload-card${state}`, icon: m.icon, title: m.title, description: coursePlainHtml(m.description),
-        button: m.box ? uploadButtonHtml(m.box, state === ' is-closed' ? 'files' : 'submit') : '', facts, box: UPLOADS_HERE ? m.box : '' });
+        button: m.box ? uploadButtonHtml(m.box, state === ' is-closed' ? 'files' : 'submit') : '', facts, box: m.box });
 }
 function uploadButtonHtml(box, action) {
     const [color, icon, label] = COURSE_ACTIONS[action];
-    return !UPLOADS_HERE ? courseActionButton(`upload/?b=${encodeURIComponent(box)}`, action)
-        : `<button data-upload-toggle="${courseHtmlText(box)}" data-action="${action}" class="${color}" aria-expanded="false"><span><i class="${icon}"></i> ${label}</span></button>`;
+    return `<button data-upload-toggle="${courseHtmlText(box)}" data-action="${action}" class="${color}" aria-expanded="false"><span><i class="${icon}"></i> ${label}</span></button>`;
 }
 
 // The small uploader and what it needs (upload/js/mini.js), loaded at the first Submit, or at once
-// for a student who is signed in or just back from Google. Only on Syllabase's own address, which
-// the sign-in belongs to: on a lecturer's own website Submit opens the upload page.
+// for a student who is signed in or just back from Google.
 const UPLOADS_HERE = (() => { try { return new URL(window.TEACHING_CONFIG.appBaseUrl).origin === location.origin; } catch { return false; } })();
 let uploadsReady = null;
 function loadUploads() {
@@ -2440,16 +2495,16 @@ function loadUploads() {
     });
     const style = href => new Promise(resolve => document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href, onload: resolve, onerror: resolve })));
     const styles = ['card', 'mini'].map(name => at(`upload/css/${name}.css`));
-    const scripts = [...(window.SessionGuard ? [] : [at('js/session-guard.js')]), ...['file-details', 'uploader', 'card', 'mini'].map(name => at(`upload/js/${name}.js`))];
+    const scripts = [...(window.Account ? [] : [at('js/session-guard.js'), at('js/account.js')]), ...['file-details', 'uploader', 'card', 'mini'].map(name => at(`upload/js/${name}.js`))];
     // Checked with the server first: after an update, never some old and some new.
     const fresh = Promise.all([...styles, ...scripts].map(url => fetch(url, { cache: 'no-cache' }).then(answer => answer.blob()).catch(() => { })));
-    return uploadsReady = Promise.all([
-        window.supabase || add('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js'),
-        fresh.then(() => Promise.all([...styles.map(style), ...scripts.map(add)])),
-    ]).catch(error => { uploadsReady = null; throw error; });
+    window.Account?.connect().catch(() => { }); // meanwhile
+    return uploadsReady = fresh.then(() => Promise.all([...styles.map(style), ...scripts.map(add)])).catch(error => { uploadsReady = null; throw error; });
 }
 async function toggleUpload(button) {
     const box = button.dataset.uploadToggle;
+    // Google's page can't come back to a lecturer's own website: signed out there, the upload page.
+    if (!UPLOADS_HERE && !window.Account?.user) return handleActionClick(button, `upload/?b=${encodeURIComponent(box)}`);
     button.disabled = true;
     try {
         await loadUploads();
@@ -2461,13 +2516,10 @@ async function toggleUpload(button) {
 }
 // After the course is drawn: what was open stays open, and signed-in students see what they uploaded.
 function mountUploads() {
-    if (!UPLOADS_HERE || !document.querySelector('.upload-card[data-upload-box]')) return;
-    let back = null, known = false;
-    try {
-        back = JSON.parse(sessionStorage.getItem('uploadReturn') || 'null');
-        known = !!localStorage.getItem(`sb-${new URL(window.TEACHING_CONFIG.supabaseUrl).hostname.split('.')[0]}-upload-auth-token`);
-    } catch { }
-    if (!back && !known && !window.UploadMini) return;
+    if (!document.querySelector('.upload-card[data-upload-box]')) return;
+    let back = null;
+    try { back = JSON.parse(sessionStorage.getItem('uploadReturn') || 'null'); } catch { }
+    if (!back && !window.Account?.user && !window.UploadMini) return;
     loadUploads().then(() => {
         const card = back && document.querySelector(`.upload-card[data-upload-box="${CSS.escape(back.box)}"]`);
         if (card) {

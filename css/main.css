@@ -2004,6 +2004,10 @@ html[data-theme="dark"] .tt-popover-close {
     color: var(--secondary-text);
 }
 
+.social-links a[hidden] {
+    display: none;
+}
+
 /* Course buttons — grouped connected style */
 .course-buttons-container {
     padding: 5px;
@@ -4521,6 +4525,16 @@ html[data-skeleton="signed-in"] .skeleton-signed-in {
     background: var(--skel-fill);
 }
 
+/* Someone is signed in: their photo's place. */
+html[data-skeleton-account] #skeleton-loader .skel-course-tabs::after {
+    content: '';
+    width: 38px;
+    height: 38px;
+    margin-left: auto;
+    border-radius: 50%;
+    background: var(--skel-line);
+}
+
 .skel-course-header {
     --skel-i: 1;
     padding: 28px 30px;
@@ -5011,6 +5025,216 @@ html[data-theme="dark"] ::-webkit-scrollbar-thumb:hover {
     height: 30px;
     border-radius: 50%;
     transition: opacity 0.3s ease, transform 0.3s ease;
+}
+
+/* --- The one sign-in (js/account.js): the person's photo, and the menu it opens above everything --- */
+.account {
+    position: relative;
+    flex: none;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+/* On the course page, at the end of the tabs; on a phone after Archives, which lies over them. */
+.course-buttons-container .account {
+    margin-left: 8px;
+}
+
+.archive-nav-bar>.account {
+    margin-left: auto;
+}
+
+.archive-programmes+.account {
+    margin-left: 0;
+}
+
+@media (max-width: 768px) {
+    .course-buttons-container .account {
+        margin-left: 4px;
+    }
+
+    .course-buttons-container .account .account-button {
+        width: 34px;
+        height: 34px;
+    }
+
+    .course-buttons-container:has(> .account:not([hidden]))>.archive-course-btn {
+        right: 40px;
+    }
+
+    /* The archive's programmes take the line below. */
+    .archive-nav-bar>.account {
+        margin-left: auto;
+    }
+
+    .archive-nav-bar>.archive-programmes {
+        order: 1;
+    }
+}
+
+.account .account-button {
+    display: block;
+    width: 38px;
+    height: 38px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    box-shadow: none;
+}
+
+.account .account-button:is(:hover, :focus-visible, [aria-expanded="true"]) {
+    outline: none;
+    filter: none;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary-color) 30%, transparent);
+}
+
+.account .account-button:active {
+    transform: none;
+}
+
+.account-photo {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    overflow: hidden;
+    background: var(--primary-color);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.account-photo img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.account-menu {
+    --menu-line: rgba(0, 0, 0, 0.08);
+    --menu-muted: #707070;
+    --menu-hover: rgba(0, 0, 0, 0.05);
+    position: absolute;
+    z-index: 1000;
+    inset: calc(100% + 8px) 0 auto auto;
+    width: max-content;
+    min-width: 210px;
+    max-width: min(320px, calc(100vw - 24px));
+    max-height: min(480px, calc(100dvh - 90px));
+    margin: 0;
+    padding: 6px;
+    border: 1px solid var(--menu-line);
+    border-radius: 14px;
+    background: #fff;
+    color: var(--text-color);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.16);
+    font-size: 14px;
+    line-height: 1.35;
+    text-align: left;
+    overflow-y: auto;
+}
+
+.account-menu .account-who {
+    margin: 0;
+    padding: 8px 12px 6px;
+}
+
+.account-menu .account-who strong,
+.account-menu .account-who span,
+.account-menu small {
+    display: block;
+    overflow-wrap: anywhere;
+}
+
+.account-menu .account-who span,
+.account-menu small {
+    color: var(--menu-muted);
+    font-size: 13px;
+}
+
+.account-menu hr {
+    height: 1px;
+    margin: 6px 0;
+    border: 0;
+    background: var(--menu-line);
+}
+
+.account-menu :is(a, button) {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    width: 100%;
+    min-height: 40px;
+    margin: 0;
+    padding: 7px 12px;
+    border: 0;
+    border-radius: 9px;
+    background: none;
+    color: inherit;
+    box-shadow: none;
+    font: inherit;
+    font-weight: 500;
+    text-align: left;
+    text-decoration: none;
+    transition: background-color 0.15s ease;
+}
+
+.account-menu :is(a, button):is(:hover, :focus-visible) {
+    outline: none;
+    background: var(--menu-hover);
+    box-shadow: none;
+    filter: none;
+}
+
+.account-menu :is(a, button):active {
+    transform: none;
+}
+
+.account-menu :is(a, button) i {
+    flex: none;
+    width: 18px;
+    color: var(--course, var(--menu-muted));
+    text-align: center;
+}
+
+.account-menu small {
+    font-weight: 400;
+}
+
+html[data-theme="dark"] .account-menu {
+    --menu-line: var(--dark-border);
+    --menu-muted: var(--dark-text-muted);
+    --menu-hover: rgba(255, 255, 255, 0.07);
+    background: #1e1f24;
+    color: var(--dark-text);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+}
+
+/* A dark course colour, lifted to a readable lightness. */
+html[data-theme="dark"] .account-menu a[style] i {
+    color: oklch(from var(--course) max(l, 0.72) c h);
+}
+
+@media (prefers-color-scheme: dark) {
+    html:not([data-theme="light"]) .account-menu {
+        --menu-line: var(--dark-border);
+        --menu-muted: var(--dark-text-muted);
+        --menu-hover: rgba(255, 255, 255, 0.07);
+        background: #1e1f24;
+        color: var(--dark-text);
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    }
+
+    html:not([data-theme="light"]) .account-menu a[style] i {
+        color: oklch(from var(--course) max(l, 0.72) c h);
+    }
 }
 
 /* --- Forms --- */

@@ -170,8 +170,8 @@
         // stay: config.js and sites.js may still be loading.
         document.head.replaceChildren(startupTheme, ...document.head.querySelectorAll('script'), ...page.head.childNodes);
         // Chooses the loading skeleton (signed in or out, the course's colour) before the
-        // page appears, as the central page does from its <head>. A lecturer's id keys
-        // their own sign-in.
+        // page appears, as the central page does from its <head>. A lecturer's id keys the
+        // course they had open.
         const skeleton = loadScript(new URL('js/skeleton.js', appBase).href, {
             'data-page': adminMode ? 'admin' : 'course', 'data-embedded': '',
             ...(lecturerId ? { 'data-site': lecturerId } : {})
@@ -234,11 +234,8 @@
         // has already fired, which is the normal case for this asynchronous loader.
         for (const script of scripts) {
             const attributes = script.crossorigin ? { crossorigin: script.crossorigin } : {};
-            const host = new URL(script.src).hostname;
             if (script.async || script.optional) {
                 loadScript(script.src, attributes, !script.async, 0)
-                    // Google's sign-in prompt, if the login screen was already waiting for it.
-                    .then(() => { if (host === 'accounts.google.com') window._gsiOnLoad?.(); })
                     .catch(error => console.warn('Teaching loader:', error.message, script.src));
             } else await loadScript(script.src, attributes);
         }

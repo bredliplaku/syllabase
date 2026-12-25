@@ -4,32 +4,25 @@ const SUPABASE_ANON_KEY = window.TEACHING_CONFIG.supabaseAnonKey;
 const { createClient } = supabase;
 const EMBEDDED_ADMIN_SITE = window.TEACHING_EMBEDDED_ADMIN ? window.TEACHING_SITE : null;
 // Syllatest for lecturers (exam/manage/): this editor with only its Exams, Grading and Students
-// tabs. Signing in goes through the exam page (exam/?manage), whose Google sign-in hands over.
+// tabs.
 const SYLLATEST = !!window.TEACHING_SYLLATEST;
+// The homepage: also the students', so nobody signed in there is taken for a lecturer.
+const HOMEPAGE = !SYLLATEST && !EMBEDDED_ADMIN_SITE && !new URLSearchParams(location.search).has('manage');
 const ADMIN_RETURN_URL = EMBEDDED_ADMIN_SITE ? TeachingSites.manageUrl(EMBEDDED_ADMIN_SITE) :
   window.location.origin + window.location.pathname;
 // The course to reopen: each lecturer website remembers its own (every site on syllabase.al
 // shares this browser's storage, so another lecturer's page would otherwise set it).
 const LAST_COURSE_KEY = EMBEDDED_ADMIN_SITE ? `admin_last_course:${EMBEDDED_ADMIN_SITE.id}` : 'admin_last_course';
-const AUTH_STORAGE_KEY = `sb-${new URL(SUPABASE_URL).hostname.split('.')[0]}${EMBEDDED_ADMIN_SITE ? '-teaching-' + EMBEDDED_ADMIN_SITE.id : ''}-auth-token`;
-// Before createClient, drop only unusable session blobs (corrupt JSON or no refresh_token).
-// An expired access_token is normal: the refresh_token renews it.
-(function () {
-  try {
-    const d = JSON.parse(localStorage.getItem(AUTH_STORAGE_KEY));
-    if (!d?.access_token || !d?.refresh_token) localStorage.removeItem(AUTH_STORAGE_KEY);
-  } catch {
-    try { localStorage.removeItem(AUTH_STORAGE_KEY); } catch { }
-  }
-})();
-// A sign-in unused for an hour is gone before the client can restore it (js/session-guard.js).
-SessionGuard.dropExpired(AUTH_STORAGE_KEY);
-const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+// The page is from before js/account.js, kept by the browser for some minutes: fetched again, once.
+if (!window.Account && performance.getEntriesByType('navigation')[0]?.type !== 'reload') location.reload();
+// The sign-in is every page's (js/account.js); lecturers' websites had one each until 2026-12-25.
+if (EMBEDDED_ADMIN_SITE) Account.adopt(`teaching-${EMBEDDED_ADMIN_SITE.id}`);
+const sb = Account.use(createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: {
-    flowType: EMBEDDED_ADMIN_SITE ? 'pkce' : 'implicit', storageKey: AUTH_STORAGE_KEY,
+    flowType: EMBEDDED_ADMIN_SITE ? 'pkce' : 'implicit', storageKey: Account.KEY,
     detectSessionInUrl: true, persistSession: true
   }
-});
+}));
 
 const S = { course: null, isArchive: false, section: 'info', admin: null, access: null };
 const ROW_STORE = Object.create(null);
@@ -495,18 +488,9 @@ const SECTION_ROW_BASE = { modules: 100000, projects: 200000, announce: 300000, 
 // Auth
 // ─────────────────────────────────────────────────────────────────────────────
 
-// A stored session with both tokens. getSession() can still come back empty while its
-// token refresh is in flight, which must not flash the login screen.
-function hasStoredSession() {
-  try {
-    const d = JSON.parse(localStorage.getItem(AUTH_STORAGE_KEY));
-    return !!(d?.access_token && d?.refresh_token);
-  } catch { }
-  return false;
-}
-
-// How long to wait for that refresh: a few round trips on this connection, or a flat
-// default without the Network Information API (Safari, Firefox).
+// How long to wait for a stored sign-in whose token is being refreshed (getSession() can come
+// back empty meanwhile, which must not flash the sign-in page): a few round trips on this
+// connection, or a flat default without the Network Information API (Safari, Firefox).
 function estimateAuthTimeoutMs() {
   if (navigator.onLine === false) return 0; // no network at all — no point waiting
   const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
@@ -538,9 +522,8 @@ let _authTimeout = null;
     if (error) throw error;
     if (session && !_sessionHandled) {
       _sessionHandled = true;
-      promoteToFullSkeleton();
       await handleSession(session);
-    } else if (!session && !hasStoredSession() && !_sessionHandled && !didTimeout) {
+    } else if (!session && !Account.user && !_sessionHandled && !didTimeout) {
       // Nothing to restore at all — genuinely logged out, safe to show login right away.
       clearTimeout(_authTimeout);
       showScreen('login');
@@ -548,7 +531,7 @@ let _authTimeout = null;
     // Empty despite a stored session: keep the panel's skeleton and let onAuthStateChange
     // decide, with the timeout as the fallback.
   } catch {
-    if (!hasStoredSession() && !_sessionHandled) {
+    if (!Account.user && !_sessionHandled) {
       clearTimeout(_authTimeout);
       showScreen('login');
     }
@@ -556,41 +539,53 @@ let _authTimeout = null;
 })();
 
 sb.auth.onAuthStateChange(async (event, session) => {
-  if (event === 'SIGNED_OUT') { _sessionHandled = false; showScreen('login'); return; }
   if ((event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') && session && !_sessionHandled) {
     _sessionHandled = true;
-    promoteToFullSkeleton();
     await handleSession(session);
   }
 });
 
+// Signed out: here, in another tab, or after an hour without use. Unsaved work (another tab's
+// sign-out) stays behind the sign-in page. Or another account has signed in in another tab.
+Account.busy(hasUnsavedWork);
+Account.on(user => {
+  if (!user) { if (!hasUnsavedWork()) closePanel(); _sessionHandled = false; showScreen('login'); return; }
+  if (!S.admin || user.email === S.email) return;
+  if (!hasUnsavedWork()) location.reload();
+  else Notify.show('warning', 'Another Account', `This browser is now signed in as ${user.email}. Sign in as ${S.email} to save here.`, 0);
+});
+
 async function signIn() {
-  if (SYLLATEST) { location.href = new URL('../?manage', location.href).href; return; }
-  const btn = document.getElementById('signin-btn');
-  const origHTML = btn.innerHTML;
-  btn.disabled = true; btn.innerHTML = '<span class="google-icon signin-spinner" aria-hidden="true"><i class="fa-solid fa-spinner fa-spin"></i></span>Signing in...';
+  signingIn(true);
   try {
-    // Google always asks which account, so each website can use a different one.
-    const { error } = await sb.auth.signInWithOAuth({
-      provider: 'google',
-      options: { redirectTo: ADMIN_RETURN_URL, queryParams: { prompt: 'select_account' } }
-    });
-    if (error) throw error;
+    // Syllatest's comes back through the exam page, whose address Supabase knows and which goes on
+    // to this one (toManage in exam/js/scripts.js).
+    if (SYLLATEST) sessionStorage.setItem('examManage', '1');
+    await Account.signIn(SYLLATEST ? new URL('../', location.href).href : ADMIN_RETURN_URL);
   } catch (error) {
-    toast('Sign-in failed: ' + error.message, 'err'); btn.disabled = false; btn.innerHTML = origHTML;
+    toast('Sign-in failed: ' + error.message, 'err');
+    signingIn(false);
   }
 }
+// The Sign in button, while Google's answer is awaited. Back from Google's page with the
+// browser's Back, it works again.
+let _signInLabel = null;
+function signingIn(on) {
+  const button = document.getElementById('signin-btn');
+  _signInLabel ??= button.innerHTML;
+  button.disabled = on;
+  button.innerHTML = on ? '<i class="fa-solid fa-spinner fa-spin google-icon" aria-hidden="true"></i>Signing in' : _signInLabel;
+}
+window.addEventListener('pageshow', event => { if (event.persisted) signingIn(false); });
 
-async function signOut(force = false) {
-  if (!force && !(await confirmLeaveIfDirty())) return;
-  _sessionHandled = false;
-  // Stop One Tap from silently re-selecting the same Google account the moment the
-  // login screen reappears — without this, signing out becomes an instant re-login loop.
-  try { google.accounts.id.disableAutoSelect(); } catch { }
-  // This website only: the default ('global') would also end the same account's sign-ins on
-  // other websites and devices.
-  await sb.auth.signOut({ scope: 'local' });
-  S.admin = null; S.access = null; S.course = null;
+async function signOut() {
+  if (!(await confirmLeaveIfDirty())) return;
+  await Account.signOut();
+  closePanel();
+}
+// Nothing of the panel stays behind the sign-in page.
+function closePanel() {
+  S.admin = null; S.access = null; S.course = null; S.email = '';
   _sectionDirty = false;
   closeInlineEdit(true);
   clearMain();
@@ -598,92 +593,19 @@ async function signOut(force = false) {
   window.history.replaceState(history.state, '', ADMIN_RETURN_URL);
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Google One Tap: a browser prompt (FedCM) with no redirect; Supabase verifies the ID token.
-// The Sign in button's redirect is the fallback when One Tap can't show.
-// Nonce: Google puts its SHA-256 hash in the token; Supabase gets the raw nonce to check it.
-// ─────────────────────────────────────────────────────────────────────────────
-
-const GOOGLE_CLIENT_ID = window.TEACHING_CONFIG.googleClientId;
-let _oneTapNonce = null;
-let _oneTapInited = false;
-let _oneTapWanted = false; // login screen showed before the GIS script finished loading
-
-window._gsiOnLoad = () => { if (_oneTapWanted) showOneTap(); };
-
-async function initOneTap() {
-  if (EMBEDDED_ADMIN_SITE) return false;
-  if (_oneTapInited) return true;
-  if (!window.google?.accounts?.id || !window.crypto?.subtle) return false;
-
-  const raw = crypto.getRandomValues(new Uint8Array(32));
-  _oneTapNonce = btoa(String.fromCharCode(...raw)).replace(/[+/=]/g, '');
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(_oneTapNonce));
-  const hashedNonce = Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
-
-  google.accounts.id.initialize({
-    client_id: GOOGLE_CLIENT_ID,
-    callback: onOneTapCredential,
-    nonce: hashedNonce,
-    context: 'signin',
-    auto_select: false,         // a click to sign in, so an expired sign-in stays signed out
-    itp_support: true,          // Safari/ITP-friendly UX
-    use_fedcm_for_prompt: true  // browser-native FedCM prompt — the non-popup path Chrome mandates
-  });
-  _oneTapInited = true;
-  return true;
-}
-
-async function showOneTap() {
-  // Lecturer websites use Supabase OAuth and its redirect allowlist. The homepage is
-  // for browsing courses, so the prompt appears only on ?manage.
-  if (EMBEDDED_ADMIN_SITE || !new URLSearchParams(location.search).has('manage')) return;
-  _oneTapWanted = false;
-  if (!(await initOneTap())) { _oneTapWanted = true; return; } // GIS not ready yet; retried from _gsiOnLoad
-  google.accounts.id.prompt();
-}
-
-function cancelOneTap() {
-  // Close any prompt still on screen once we leave the login screen.
-  if (_oneTapInited) { try { google.accounts.id.cancel(); } catch { } }
-}
-
-async function onOneTapCredential(resp) {
-  if (EMBEDDED_ADMIN_SITE) return;
-  const btn = document.getElementById('signin-btn');
-  const origHTML = btn.innerHTML;
-  btn.disabled = true; btn.innerHTML = '<span class="google-icon signin-spinner" aria-hidden="true"><i class="fa-solid fa-spinner fa-spin"></i></span>Signing in...';
-  const { error } = await sb.auth.signInWithIdToken({
-    provider: 'google',
-    token: resp.credential,
-    nonce: _oneTapNonce
-  });
-  if (error) {
-    toast('Sign-in failed: ' + error.message, 'err');
-    btn.disabled = false; btn.innerHTML = origHTML;
-  }
-  // On success onAuthStateChange fires SIGNED_IN → handleSession() routes into the app.
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Sign-out after an hour without use in any of this sign-in's tabs, never with unsaved work
-// (js/session-guard.js). It runs while signed in (see showScreen).
-// ─────────────────────────────────────────────────────────────────────────────
-
-const sessionWatch = SessionGuard.watch({
-  storageKey: AUTH_STORAGE_KEY,
-  hasUnsavedWork,
-  onExpire: async () => {
-    await signOut(true); // nothing unsaved: the watch checked
-  }
-});
+const GOOGLE_CLIENT_ID = window.TEACHING_CONFIG.googleClientId; // the Drive picker's too
 
 async function handleSession(session) {
   clearTimeout(_authTimeout);
+  // Drawn by what the server said last time, while it is asked again: a student's courses, or the
+  // panel's shape. Not known yet, the homepage stays as it is until the answer.
+  const student = Account.role === 'student';
+  if (student && HOMEPAGE) showScreen('login');
+  else if (Account.role || !HOMEPAGE) promoteToFullSkeleton();
   let admin;
   try {
     // Start the sidebar query now, alongside the identity lookup; they're independent.
-    prefetchSidebar();
+    if (!student) prefetchSidebar();
     const result = await Promise.race([
       sb.rpc('teaching_access'),
       new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 20000))
@@ -693,24 +615,22 @@ async function handleSession(session) {
   } catch (error) {
     // A cold start or network issue: the session is still fine, so keep it and offer Try again.
     _sessionHandled = false;
+    if (student && HOMEPAGE) return; // the course list says so itself
     hideLoading();
     showErrorScreen(['PGRST202', '42883'].includes(error.code)
       ? 'Could not load your course access. Please try again later.'
-      : 'Could not load your courses. Check your connection.', { retry: true });
+      : 'Could not load your courses. Check your connection.');
     return;
   }
-  if (!admin) {
-    S.access = null;
-    showErrorScreen(SYLLATEST
-      ? `Managing exams is only for lecturers: ${session.user.email || 'this account'} has no access to it. Students take their exams on Syllatest.`
-      : (session.user.email || 'Your account') + ' has not been granted teaching access.');
-    return;
-  }
+  Account.learn({ role: admin ? 'teacher' : 'student' });
+  if (!admin) { openForStudent(); return; }
   S.admin = admin;
   S.access = admin;
+  S.email = (session.user.email || '').toLowerCase();
   // Use this sign-in's Google profile photo as a fallback.
   const meta = session.user.user_metadata || {};
   S.sessionPhoto = [meta.avatar_url, meta.picture].find(url => /^https:\/\//.test(url || '')) || '';
+  promoteToFullSkeleton();
   renderTopUser();
   renderAccessControls();
   if (EMBEDDED_ADMIN_SITE || window.location.href.includes('#')) window.history.replaceState(history.state, '', ADMIN_RETURN_URL);
@@ -722,6 +642,15 @@ async function handleSession(session) {
   } finally {
     hideLoading();
   }
+}
+
+// No teaching access, so a student: their courses, on the homepage or on this lecturer's course
+// page; from Syllatest, their exams.
+function openForStudent() {
+  S.admin = S.access = null;
+  if (!HOMEPAGE) { location.replace(SYLLATEST ? new URL('../', location.href).href : EMBEDDED_ADMIN_SITE ? TeachingSites.sitePage(EMBEDDED_ADMIN_SITE) : ADMIN_RETURN_URL); return; }
+  if (window.location.href.includes('#')) window.history.replaceState(history.state, '', ADMIN_RETURN_URL);
+  showScreen('login');
 }
 
 // Opens the course that was open last time in this browser, if it still exists here.
@@ -796,15 +725,9 @@ function updateDocTitle(dirty = _titleDirty) {
   document.title = _titleSet;
 }
 
-// Signed in, but the panel can't open: no access (the card's own title), or it could not load.
-function showErrorScreen(message, { retry = false } = {}) {
-  const card = document.querySelector('#error-screen .error-card'), title = card.querySelector('h2');
-  card.dataset.title ??= title.textContent;
-  title.textContent = retry ? 'Could Not Load' : card.dataset.title;
+// Signed in, but the panel could not load.
+function showErrorScreen(message) {
   document.getElementById('error-msg').textContent = message;
-  document.getElementById('error-retry').hidden = !retry;
-  const student = card.querySelector('.error-student-link'); // Syllatest's (js/manage-loader.js)
-  if (student) student.hidden = retry;
   showScreen('error');
 }
 
@@ -817,9 +740,11 @@ function showScreen(w) {
   // The sign-in card carries its own back link, so the footer's would be a duplicate.
   document.getElementById('footer-back').style.display = w === 'login' ? 'none' : '';
   if (w !== 'admin') { hideLoading(); applyCourseTheme(''); } // reset brand colour off any course
-  if (w === 'admin' || w === 'error') sessionWatch.start(); else sessionWatch.stop();
   if (w === 'admin') applyArchiveGroupState();
-  if (w === 'login') { showOneTap(); window.showCourseFinder?.(); } else cancelOneTap();
+  if (w !== 'login') { Account.cancel(); return; }
+  signingIn(false);
+  Account.prompt({ signing: signingIn }); // only while signed out
+  window.showCourseFinder?.();
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

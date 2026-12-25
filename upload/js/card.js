@@ -44,7 +44,7 @@
     });
     const say = ask || askHere;
     const U = Uploader.open({ box, draw, ask: say, progress, settled, back });
-    const { P, load, signIn, signOut, known, taking, uploaded, freeSlots, turnsLeft, busy, offered, take, download } = U;
+    const { P, load, signIn, known, taking, uploaded, freeSlots, turnsLeft, busy, offered, take, download } = U;
 
     function draw() {
       node.removeAttribute('aria-busy');
@@ -83,7 +83,7 @@
       if (!taking() && !rows.length) rows.push(`<li class="up-none">${box.state === 'early' ? 'Not open yet' : 'Nothing uploaded'}</li>`);
       const count = rules.files > 1 && slots.size <= rules.files ? `<span class="up-count">${slots.size} of ${rules.files}</span>` : '';
       const who = box.listed ? `<span class="up-who-name">${x(box.name)}</span><span class="up-no">${x(box.student_no)}</span>` : `<span class="up-who-name">${x(P.user?.name || box.email)}</span><span class="up-pill">Test</span>`;
-      return `<div class="up-who"><span class="up-whose">${who}</span>${count}${mini ? `<span class="up-links">${fullPage}<button type="button" class="up-link" data-act="signout">Sign out</button></span>` : ''}</div>
+      return `<div class="up-who"><span class="up-whose">${who}</span>${count}${mini ? `<span class="up-links">${fullPage}</span>` : ''}</div>
         ${rows.length ? `<ul class="up-files">${rows.join('')}</ul>` : ''}
         ${P.notes.length ? `<div class="up-problems" role="alert">${P.notes.map(text => `<p>${x(text)}</p>`).join('')}</div>` : ''}
         ${question ? questionHtml() : free.length ? dropHtml(free) : ''}
@@ -159,12 +159,11 @@
     }
     async function leave() {
       if (busy() && !(await say('A file is still uploading.', { title: 'Sign Out?', okLabel: 'Sign out', okIcon: 'fa-right-from-bracket' }))) return;
-      signOut();
+      Account.signOut();
     }
     const ACTIONS = {
       signin: signIn,
-      signout: leave,
-      switch: async () => { await signOut(); signIn(); },
+      switch: signIn,
       reload: async (_, button) => { button.disabled = true; await load(); button.disabled = false; },
       choose: () => choose(),
       replace: d => choose(Number(d.slot)),

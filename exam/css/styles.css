@@ -441,6 +441,11 @@ button.top-bar-back[hidden],
     margin: 4px 0;
 }
 
+.settings-body.exam-empty button {
+    gap: 7px;
+    margin-top: 14px;
+}
+
 /* main.css justifies hints; an empty state is centred. */
 .exam-empty .form-hint {
     text-align: center;
@@ -652,6 +657,17 @@ html[data-theme="dark"] input[type=password] {
     visibility: hidden;
 }
 
+/* Home, and at the other end the photo of a lecturer who is signed in. */
+.signin-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+}
+
+.signin-top .account {
+    margin: -14px 0 10px;
+}
+
 /* Google, under the card as on the homepage (css/home.css): a small outlined button with
    its G, there to click but never mistaken for the card's own Sign in. */
 .signin-action {
@@ -675,6 +691,14 @@ html[data-theme="dark"] input[type=password] {
     font-family: inherit;
     font-size: 0.85em;
     font-weight: 600;
+}
+
+.signin-action a.signin-google-btn {
+    text-decoration: none;
+}
+
+.signin-action .signin-google-btn[hidden] {
+    display: none;
 }
 
 .signin-action .signin-google-btn:hover {
@@ -2751,6 +2775,12 @@ html[data-theme="dark"] .cooldown-card .cooldown-note {
     color: var(--exam-heading);
     font-size: 0.9em;
     font-weight: 700;
+}
+
+#modal-overlay.is-ready .modal-body .ready-who {
+    margin-top: 2px;
+    color: var(--exam-text);
+    font-size: 0.9em;
 }
 
 #modal-overlay.is-ready .modal-body .ready-text {

@@ -9,47 +9,34 @@
 //   Uploader.open({ box, draw, ask, progress, … })   one box; draw() is called as its state (.P) changes
 //   Uploader.words                                   sizes, dates, file icons
 //
-// Plain script. Needs supabase-js, js/config.js, notify.js, session-guard.js and file-details.js.
+// Plain script. Needs js/config.js, notify.js, session-guard.js, account.js and file-details.js.
 (function () {
   'use strict';
 
   const MB = 1048576, BUCKET = 'assignment-uploads';
   const cfg = window.TEACHING_CONFIG;
-  const KEY = `sb-${new URL(cfg.supabaseUrl).hostname.split('.')[0]}-upload-auth-token`; // uploading's own sign-in, one for both
   const x = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const many = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
   const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-  // ── The server ──
-  // A request without an answer after this long counts as no connection.
-  async function patiently(input, init = {}) {
-    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 30000);
-    try { return await fetch(input, { ...init, signal: init.signal || stop.signal }); }
-    catch (error) { throw stop.signal.aborted ? new TypeError('Failed to fetch: no answer in time') : error; }
-    finally { clearTimeout(timer); }
-  }
-  // Someone is signed in here, whether or not the server still takes it.
-  const holds = () => { try { return !!JSON.parse(localStorage.getItem(KEY))?.refresh_token; } catch { return false; } };
-  let sb = null, guard = null; // one sign-in, whichever boxes are open
+  // ── The server, and the one sign-in of all pages (../../js/account.js) ──
+  // The page is from before js/account.js, kept by the browser for some minutes: fetched again, once.
+  if (!window.Account && performance.getEntriesByType('navigation')[0]?.type !== 'reload') location.reload();
+  let sb = null;
   const opened = new Set();
-  function connect() {
-    if (sb || !window.supabase) return;
-    SessionGuard.dropExpired(KEY); // unused for an hour: opens signed out
-    sb = supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, {
-      auth: { flowType: 'implicit', storageKey: KEY, persistSession: true,
-        detectSessionInUrl: /\/upload\/(index\.html)?$/.test(location.pathname) }, // elsewhere the address is the course's
-      global: { fetch: patiently },
-    });
-    guard = SessionGuard.watch({ storageKey: KEY, hasUnsavedWork: () => [...opened].some(box => box.busy()), onExpire: async () => {
-      await signOut();
-      Notify.show('info', 'Signed Out', 'The page was not used for an hour.', 0);
-    } });
-  }
+  Account.adopt('upload');
+  Account.busy(() => [...opened].some(box => box.busy()));
+  // Signed in or out, here or in another tab: nothing of the student before stays on screen.
+  Account.on((user, expired) => {
+    opened.forEach(box => { box.empty(); box.load({ quiet: true }); });
+    if (expired) Notify.show('info', 'Signed Out', 'The page was not used for an hour.', 0);
+  });
   const lost = error => !navigator.onLine || /failed to fetch|networkerror|load failed|network request failed|connection/i.test(error?.message || '');
   // Errors carry offline = true when the server was never reached, and the database's own hint.
-  async function call(fn, args) {
+  async function call(fn, args, again = false) {
     const { data, error } = await sb.rpc(fn, args).then(result => result, error => ({ error }));
     if (!error) return data;
+    if (!again && await Account.renew(error)) return call(fn, args, true);
     const offline = lost(error);
     throw Object.assign(new Error(offline ? 'No connection' : error.message || 'Something went wrong'), { offline, code: error.code, hint: error.hint, details: error.details });
   }
@@ -58,18 +45,6 @@
   // Google does not sign anyone in inside another app's own browser (a link opened from a chat).
   const insideApp = /FBAN|FBAV|FB_IAB|Instagram|Line\/|MicroMessenger|Snapchat|TikTok|musical_ly|Bytedance|LinkedInApp|WhatsApp|Viber|Telegram|; wv\)/i.test(navigator.userAgent)
     || (/iPhone|iPad|iPod/.test(navigator.userAgent) && !/Safari\//.test(navigator.userAgent));
-  // This sign-in only, not the account's others. Without a connection it is forgotten here all
-  // the same, so the next person at this computer never finds it.
-  async function forget() {
-    const { error } = await sb.auth.signOut({ scope: 'local' }).catch(error => ({ error }));
-    if (error) { try { localStorage.removeItem(KEY); } catch { } }
-  }
-  async function signOut() {
-    opened.forEach(box => box.empty());
-    guard?.stop();
-    await forget();
-    await Promise.all([...opened].map(box => box.load({ quiet: true })));
-  }
 
   // ── Words ──
   const extOf = name => /\.[a-z0-9]{1,10}$/i.exec(name || '')?.[0].toLowerCase() || '';
@@ -114,24 +89,21 @@
     async function load({ quiet = false } = {}) {
       const mine = ++loading;
       if (!boxId) return fail('missing');
-      connect();
-      if (!sb) return fail('offline');
       try {
-        let { data: { session } } = await sb.auth.getSession(), box;
+        sb = await Account.connect().catch(error => { throw Object.assign(error, { offline: true }); });
+        const { data: { session } } = await sb.auth.getSession();
+        let box;
         if (settled() === false) return; // on its way back to the course page
         try { box = await call('upload_box', { p_box: boxId }); }
         catch (error) {
-          // A sign-in the server no longer takes: the page goes on signed out.
+          // A sign-in the server no longer takes: signed out, and loaded again (Account.on).
           if (!session || !/^PGRST30/.test(error.code || '') && !/jwt/i.test(error.message)) throw error;
-          await forget();
-          session = null;
-          box = await call('upload_box', { p_box: boxId });
+          return Account.signOut({ ask: false });
         }
         if (mine !== loading) return;
-        const meta = session?.user?.user_metadata || {};
-        P.user = session && box.email ? { email: box.email, name: meta.full_name || meta.name || box.email, picture: [meta.avatar_url, meta.picture].find(url => /^https:\/\//.test(url || '')) || '' } : null;
+        P.user = session && box.email ? Account.user : null;
         Object.assign(P, { box, trouble: '', loadedAt: Date.now(), skew: Date.parse(box.now) - Date.now() });
-        if (P.user) guard.start(); else guard.stop();
+        if (P.user && !Account.role) Account.look().catch(() => { }); // how long a student stays signed in depends on it
         clearReplaced();
         schedule();
         draw();
@@ -158,19 +130,18 @@
       if (next) turn = setTimeout(() => load({ quiet: true }), Math.min(next - now() + 1500, 6 * 3600000));
     }
 
-    // Always asks which account: phones and lab computers often have several. A course page's
-    // sign-in also passes through /upload/ (the address Google knows), which goes back to it.
+    // A course page's sign-in passes through /upload/ (the address Google knows), which goes back
+    // to it; on a lecturer's own website it can't, so there the upload page opens.
     async function signIn() {
+      const page = new URL(`upload/?b=${encodeURIComponent(boxId)}`, cfg.appBaseUrl);
+      if (page.origin !== location.origin) { window.open(page, '_blank', 'noopener'); return; }
       try {
         sessionStorage.setItem('uploadBox', boxId);
         if (back) sessionStorage.setItem('uploadBack', back()); else sessionStorage.removeItem('uploadBack');
       } catch { }
-      const page = back ? new URL('upload/', cfg.appBaseUrl).href : `${location.origin}${location.pathname}`;
-      const { error } = await sb.auth.signInWithOAuth({ provider: 'google',
-        options: { redirectTo: `${page}?b=${encodeURIComponent(boxId)}`, queryParams: { prompt: 'select_account' } } }).catch(error => ({ error }));
-      if (error) Notify.show('error', 'Could Not Sign In', lost(error) ? 'Check your connection.' : error.message);
+      try { await Account.signIn(page.href); }
+      catch (error) { Notify.show('error', 'Could Not Sign In', lost(error) ? 'Check your connection.' : error.message); }
     }
-    // Signed out, here or in another box: nothing of the student stays on screen.
     function empty() {
       P.jobs.forEach(job => stop(job));
       Object.assign(P, { jobs: [], notes: [], user: null, fresh: '' });
@@ -383,15 +354,15 @@
       link.remove();
     }
 
-    // Back in this tab: signed in or out elsewhere, another device's upload, the deadline.
+    // Back in this tab: another device's upload, the deadline.
     const seen = () => {
-      if (document.visibilityState === 'visible' && P.box && !P.jobs.length && (holds() !== !!P.user || Date.now() - P.loadedAt > 60000)) load({ quiet: true });
+      if (document.visibilityState === 'visible' && P.box && !P.jobs.length && Date.now() - P.loadedAt > 60000) load({ quiet: true });
     };
     const online = () => { P.jobs.forEach(job => job.wake?.()); if (P.trouble === 'offline') load(); };
     document.addEventListener('visibilitychange', seen);
     window.addEventListener('online', online);
 
-    const U = { P, now, load, signIn, signOut, empty, known, taking, uploaded, freeSlots, turnsLeft, busy, typeNames, offered, take, download,
+    const U = { P, now, load, signIn, empty, known, taking, uploaded, freeSlots, turnsLeft, busy, typeNames, offered, take, download,
       cancel: key => { const job = P.jobs.find(j => j.key === key); if (job) { stop(job); draw(); } },
       retry: key => { const job = P.jobs.find(j => j.key === key); if (job) { set(job, 'waiting'); work(); } } };
     opened.add(U);
@@ -400,5 +371,5 @@
 
   window.addEventListener('beforeunload', event => { if ([...opened].some(box => box.busy())) event.preventDefault(); });
 
-  window.Uploader = { open, insideApp, signedIn: () => { SessionGuard.dropExpired(KEY); return holds(); }, words: { x, many, sizeOf, dateOf, shortDate, lasting, iconOf, extOf, nameHtml, plainHtml } };
+  window.Uploader = { open, insideApp, words: { x, many, sizeOf, dateOf, shortDate, lasting, iconOf, extOf, nameHtml, plainHtml } };
 })();

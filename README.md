@@ -27,20 +27,32 @@ not send an invitation email. See [Profiles](#profiles) for display names and ph
 
 ### Signing in and out
 
-**Each website has its own sign-in.** `syllabase.al/?manage` and the timetable
-panel (`/timetable/?manage`) share one. Each lecturer's `?manage` has another,
-whether it is a folder on syllabase.al (`/bplaku/?manage`) or their own website.
-So different websites can use different Google accounts. **Sign in** always
-asks which Google account to use.
+**One sign-in for all pages.** Signing in with Google on any page of `syllabase.al` signs in
+on all of them: the homepage, the editor, the timetable panel, the course pages (lecturer
+folders such as `/bplaku/` too), [uploads](#uploads) and [exams](#exams). Signing out ends it
+on all of them. A lecturer's website on its own domain has a second one, for its own pages:
+browsers keep each domain's sign-in apart.
 
-**An hour without use signs out.** The hour counts across all tabs of that
-sign-in, including closed ones. So a page opened the next day starts signed out,
-even if the tab stayed open or the computer slept. Unsaved changes keep you
-signed in until you save or discard them, so the timeout never loses work.
+**Where it leads.** An account from Settings gets the editor. Anyone else is a student: the
+homepage shows their photo in the place of **Sign in**, and the course list starts on **My
+courses**, those whose [class lists](#students) have their email. On course pages their
+courses come first, and one of them opens when the address names none. The photo's menu has
+their courses, their exams and **Sign out**.
 
-**Sign out** ends only that website's sign-in, not your other websites or
-devices. It doesn't sign the browser out of Google: on a shared computer, sign
-out of Google too.
+**Google's prompt** shows on signed-out pages, beside the **Sign in** button. The one Google
+account that has signed in here before goes on by itself; with several, it waits for a choice.
+It always waits for a click after **Sign out**, after a lecturer's hour without use, and on the
+exam page on a computer, where the one account may be the last student's. Lecturers' websites
+show it once they are registered with Google (see [Allow sign-in](#2-allow-sign-in)). The
+**Sign in** button always asks which account to use.
+
+**An hour without use signs out.** The hour counts across all pages and tabs, including closed
+ones. So a page opened the next day starts signed out, even if the tab stayed open or the
+computer slept. Unsaved changes, and an exam being taken, keep the person signed in, so the
+timeout never loses work. A student on their own phone stays signed in for 30 days without use.
+
+**Sign out** ends the sign-in in this browser, not on other devices. It doesn't sign the
+browser out of Google: on a shared computer, sign out of Google too.
 
 ### What each role can do
 
@@ -371,11 +383,12 @@ example, with one of the course's lecturers as the student.
 **For students** the card on the course page, always a row of its own, shows when it opens, when it
 is due and the file types. **Submit** opens the uploading right there (**My files** once nothing
 more is taken); **Open full page** in it opens the same on its own page, `/upload/`, which shows all
-the rules. They sign in with Google, and only an email on the course's [class list](#students) can
-go on. A file can also be dropped on the card. It is checked before it is sent, shows how far it is,
-and is listed with **Replace** while re-uploads are left. On a lecturer's own website the button opens
-`/upload/`. You can try it yourself at any time (the row's ⋯ → **Open the upload page**): your
-files are marked **Test**.
+the rules. They sign in with Google, unless they [already are](#signing-in-and-out), and only an email
+on the course's [class list](#students) can go on. A file can also be dropped on the card. It is
+checked before it is sent, shows how far it is, and is listed with **Replace** while re-uploads are
+left. On a lecturer's own website **Submit** opens `/upload/` until they are signed in there. You
+can try it yourself at any time (the row's ⋯ → **Open the upload page**): your files are marked
+**Test**.
 
 **Uploads**, on the box's row, lists the class with everyone's files, to search, sort and
 filter (by group, file type, late, not uploaded, to check). **Download all** makes a ZIP; tick
@@ -484,7 +497,7 @@ actually ends up on, and add the `www` version separately if visitors use it.
 | Where | What to add | Needed for |
 |---|---|---|
 | **Supabase** → Authentication → URL Configuration → Redirect URLs | The full manage address, including the folder and `?manage` | Sign-in (required) |
-| **Google Cloud Console** → APIs & Services → Credentials → the existing OAuth client → Authorised JavaScript origins | The origin only, with no folder or path | The Drive picker and uploads (optional) |
+| **Google Cloud Console** → APIs & Services → Credentials → the existing OAuth client → Authorised JavaScript origins | The origin only, with no folder or path | Google's prompt on that website, the Drive picker and uploads to Drive (optional) |
 
 For the example above, the entries are:
 
@@ -499,20 +512,23 @@ Add exact addresses, without broad wildcards, and keep the project's existing
 **Site URL**. An unapproved return address may send the person to the Site URL instead.
 
 **Without the Google Cloud origin**, the Sign In button and pasted Drive links
-still work, but the Drive picker cannot open. Uploads also need the **Google
-Drive API** turned on once in the same Google Cloud project (APIs & Services →
-Library), for all websites. Lecturer websites never show
-Google's One Tap prompt.
+still work, but Google's prompt does not show, so students are not signed in on
+that website, and the Drive picker cannot open. Uploads to Drive also need the
+**Google Drive API** turned on once in the same Google Cloud project (APIs &
+Services → Library), for all websites. A change here can take a few minutes, up
+to some hours, to count.
 
 **Google sign-in stays in Supabase.** It uses the existing Google provider and
-its OAuth client; there is no new Google client to create for each lecturer.
+its OAuth client, also for Google's prompt; there is no new Google client to create for each lecturer.
 Do not delete that client or change its Supabase callback under **Authorised
 redirect URIs**: Supabase sign-in depends on both. Anyone signing in gets their
 own account's permissions, regardless of whose website they visit.
 
 **Website approval controls sign-in returns.** It cannot prevent copying the
 public file, and removing an approved address does not revoke existing sessions.
-Approve trusted websites; remove account or course access in Settings when needed.
+Register only websites you trust, in both places: their pages sign visitors in to
+Syllabase, each with their own permissions. Remove account or course access in Settings
+when needed.
 
 ### Several lecturers on one domain
 
@@ -532,8 +548,8 @@ new folder; no Supabase or Google Cloud change is needed.
   itself that is the homepage course list. On `?manage`, the footer's **Back**
   arrow returns to the lecturer's course page; it is left out when that page is
   the domain root too (a file at `https://example.com/`), where Home already goes.
-- The pages share one browser origin, but each lecturer's `?manage` keeps its
-  own sign-in (see [Signing in and out](#signing-in-and-out)).
+- The pages share one browser origin, and so one sign-in (see
+  [Signing in and out](#signing-in-and-out)).
 
 ### Lecturer folders on syllabase.al
 
@@ -544,24 +560,22 @@ For their **Sign in** (`/bplaku/?manage`), register `https://syllabase.al/**`
 once, as in [Several lecturers on one domain](#several-lecturers-on-one-domain).
 
 - Courses are listed by term. Visitors can search (by code, name, lecturer, programme, semester or
-  year), switch between **Current**, **Past** and **All**, and pick a lecturer,
-  programme or term.
+  year), switch between **Current**, **Past** and **All** (and **My courses**, once a
+  student is signed in), and pick a lecturer, programme or term.
   <kbd>/</kbd> jumps to the search, and <kbd>Enter</kbd> opens the course when
   the search leaves exactly one.
 - Each course opens on its lecturer's page, such as `/bplaku/#CE_121`. A row
   shows its lecturers' photos and names; a course with several lecturers links
   each of them, showing up to three names and then "+N more".
-- **The homepage** (`https://syllabase.al/`) links to the class timetable and the
-  exams (Syllatest) under its title, with **Sign in** in the top right corner.
-  **Browse courses** opens and folds the list of courses, open on a first visit.
-  Each browser remembers whether it was left open and the last choice of tab,
-  lecturer, programme and term; search text is not kept.
-- **`?manage`**, on the homepage or a lecturer's website, shows a large **Sign
-  in** button with **Browse courses** under it, folded on a first visit and then
-  as it was left. A lecturer's `?manage` starts on that lecturer's courses. Filters chosen on
+- **The homepage** (`https://syllabase.al/`) has **Courses**, **Timetable** and
+  **Exams** (Syllatest) in one row under its title, with **Sign in** in the top
+  right corner. **Courses** opens and folds the list of courses, open on a first
+  visit. Each browser remembers whether it was left open and the last choice of
+  tab, lecturer, programme and term; search text is not kept.
+- **`?manage`**, on the homepage or a lecturer's website, has **Sign in** and
+  **Courses** side by side, the list folded on a first visit and then as it was
+  left. A lecturer's `?manage` starts on that lecturer's courses. Filters chosen on
   `?manage` are not saved, so the homepage keeps its own.
-- Google's One Tap prompt appears only on `https://syllabase.al/?manage`, never
-  on the homepage or on lecturer websites.
 - Every lecturer of a course is named; a name links to that lecturer's page once
   their folder holds their own file (folders named differently are not found).
   A course opens on one of those pages, so a course none of whose lecturers has a
@@ -1135,9 +1149,12 @@ fields, so password managers neither offer to save them nor fill them in, for th
 student at a shared computer either; the student ID no. field doesn't suggest earlier ones.
 The sign-in card has a switch, **Student ID No. | Exam Code**, with the chosen way's form
 under it and one **Sign in** button: Student ID No. at first, then the way last chosen on
-that computer. **Sign in with Google** is a small button under the card, as on the
-homepage, so it is never picked by mistake for the card's own. Exam codes and passwords are
-case-sensitive.
+that computer. **Sign in with Google** is a small button under the card, so it is never
+picked by mistake for the card's own. Exam codes and passwords are case-sensitive.
+
+Someone [signed in already](#signing-in-and-out) on another page finds their exams here at
+once. Lecturers and admins get the sign-in card with **Manage exams** in the place of Google's
+button; signing in with Google here takes them straight there (`exam/manage/`).
 
 | Method | How |
 |---|---|
@@ -1149,7 +1166,9 @@ Google is for the dashboard and grades, any time. To start an exam, a student
 must sign in the way that exam asks for: **Student ID No.** exams need the student ID no.
 and the exam password (so only those in class can start them), **Google account**
 exams need Google. Students without a student ID no. on the list sign in with Google.
-A wrong student ID no. or password just says so.
+A wrong student ID no. or password just says so. A student signed in with Google starts a
+**Student ID No.** exam from their exams: it asks for the exam password, and takes the
+number from the class list.
 
 **One device at a time.** While a student ID no. sign-in or an exam is open, the page
 checks in every 30 seconds, with the answers so far. Another computer can't sign in
@@ -1158,16 +1177,18 @@ sign out on the other device first. This is per student, so students who use one
 lab computer in turn don't block each other. If that computer crashed, another one can take
 over 2 minutes after it went silent, and carries on from the answers it last sent;
 the move is recorded with the submission. Signing out frees the computer at once.
-A student ID no. sign-in ends after 30 minutes without the page checking in, and the
-page signs anyone out after 30 minutes without a click or a key (not during an
-exam). This stops two people using one student ID no. or exam code at once; it can't
-tell where a computer is (see **Network and device** below).
+A student ID no. sign-in ends after 30 minutes without the page checking in, or without
+a click or a key (not during an exam); a Google one, as on the other pages. This stops
+two people using one student ID no. or exam code at once; it can't tell where a computer
+is (see **Network and device** below).
 
 **Shared computers.** Submitting signs the student out, so the next student at the
-computer starts at the sign-in card. An exam whose page has been gone for more than
-2 minutes (the computer off, the browser closed) is not opened again until someone
-signs in: the student signs in again (or enters the exam code and password again) and
-carries on with the answers saved on that computer. A quick reload carries on at once.
+computer starts at the sign-in card; with Google, on all pages, except on the student's own
+phone. Answers still waiting for the connection are handed in for the student who gave them,
+whoever signs in next. An exam whose page has been gone for more than 2 minutes (the computer
+off, the browser closed) is not opened again until someone signs in: the student signs in
+again (or enters the exam code and password again) and carries on with the answers saved on
+that computer. A quick reload carries on at once.
 
 **Grades of anonymous exams.** Once results are published, a student chooses
 **Grade** on the sign-in page (no sign-in needed), picks the course and semester,
@@ -1283,6 +1304,8 @@ The folders follow the page URLs: `index.html` at the root is the editor;
 | [js/course-page.js](js/course-page.js) | Public catalog, course content, navigation and interactions |
 | [js/config.js](js/config.js) | Shared service addresses, public keys, branding and theme |
 | [js/sites.js](js/sites.js) | Lecturer website URLs, public data requests and download HTML |
+| [js/account.js](js/account.js) | `Account`: the one Google sign-in of all pages, Google's prompt, and the person's photo with its menu |
+| [js/session-guard.js](js/session-guard.js) | Ends a sign-in unused for too long, never while there is unsaved work |
 | [js/manage-loader.js](js/manage-loader.js) | Mounts another page at an address: the editor as Syllatest (`exam/manage/`), and the timetable panel (`timetable/manage.html`) at `/timetable/?manage` |
 | [js/not-found.js](js/not-found.js) | The site's 404 page for addresses that are not pages: `?admin`, or `timetable/manage.html` opened on its own |
 | [js/timetable.js](js/timetable.js) | EIS timetable rendering; also used by `/timetable/` and the editor's previews |
@@ -1298,7 +1321,7 @@ The folders follow the page URLs: `index.html` at the root is the editor;
 
 | File | Purpose |
 |---|---|
-| [js/course-editor.js](js/course-editor.js) | Sign-in, course forms, permissions and saving |
+| [js/course-editor.js](js/course-editor.js) | Course forms, permissions and saving |
 | [js/course-finder.js](js/course-finder.js) | Course list on the homepage and `?manage` sign-in page |
 | [js/access-settings.js](js/access-settings.js) | People, roles, assignments and website downloads |
 | [js/suggest.js](js/suggest.js) | Suggestion lists under fields, and the file types the Subtitle suggests |
@@ -1308,7 +1331,7 @@ The folders follow the page URLs: `index.html` at the root is the editor;
 | [css/editor.css](css/editor.css) | Editor layout and controls; also used by the timetable panel and exam page |
 | [css/course-exams.css](css/course-exams.css) | Exams and Students tabs, and uploads |
 | [css/access-settings.css](css/access-settings.css) | Settings layout |
-| [css/home.css](css/home.css) | Signed-out page: title, sign-in button and course list |
+| [css/home.css](css/home.css) | Homepages: title, buttons and course list |
 
 The scripts are separated by responsibility, so public pages do not load the
 editor and shared helpers do not need duplicate copies. They use browser globals:
@@ -1324,7 +1347,7 @@ so existing uploads continue to work.
 |---|---|
 | [exam/index.html](exam/index.html) | Student exam page: sign-in, dashboard, taking an exam, results |
 | [exam/js/common.js](exam/js/common.js) | Theme toggle, footer, notifications and confirm dialog |
-| [exam/js/store.js](exam/js/store.js) | `examStore`: sign-in sessions, every `exam_*` call the page makes, and file uploads |
+| [exam/js/store.js](exam/js/store.js) | `examStore`: the student ID no. sign-in, every `exam_*` call the page makes, and file uploads |
 | [exam/js/integrity.js](exam/js/integrity.js) | While an exam is taken: the name watermark, leaving the page and the countdown |
 | [exam/js/taking.js](exam/js/taking.js) | Taking an exam: questions and their images, file answers, timer, autosave, backup and submission |
 | [exam/js/scripts.js](exam/js/scripts.js) | Dashboard, results, grades by exam code, and previews from the course editor |
@@ -1336,7 +1359,7 @@ so existing uploads continue to work.
 | File | Purpose |
 |---|---|
 | [upload/index.html](upload/index.html) | The upload page |
-| [upload/js/uploader.js](upload/js/uploader.js) | `Uploader`: sign-in, a box's rules, checking and sending files |
+| [upload/js/uploader.js](upload/js/uploader.js) | `Uploader`: a box's rules, checking and sending files |
 | [upload/js/card.js](upload/js/card.js) | `UploadCard`: what a student sees of a box, on the upload page and on the course page |
 | [upload/js/scripts.js](upload/js/scripts.js) | The upload page around the card |
 | [upload/js/mini.js](upload/js/mini.js) | The card opened on the course page, loaded when a course has a box |
@@ -1362,7 +1385,8 @@ so existing uploads continue to work.
 | Sign-in returns to the central website | The exact lecturer manage URL (`…/?manage`) is in Supabase's Redirect URLs, including `www` if used. |
 | Signing in on a local test server ends on `syllabase.al` | Add the local address to Supabase's Redirect URLs, such as `http://localhost:5500/**`. |
 | A lecturer folder's `?manage` still looks old when tested locally | Lecturer files load the app from `https://syllabase.al/`, so they show the published version. Publish the changes, or test the local version at `/` and `/?manage`. |
-| One Tap does not appear, or the Drive picker fails | The website's origin is in the Google Cloud Console OAuth client's Authorised JavaScript origins. |
+| Google's prompt does not appear, or the Drive picker fails | The website's origin is in the Google Cloud Console OAuth client's Authorised JavaScript origins. The prompt also needs someone signed in to Google in that browser, and stays away for a while after it was closed with its ×. |
+| Google's prompt appears but waits for a click | It does after **Sign out**, with several Google accounts, the first time on a website, and when it signed in by itself less than 10 minutes ago (Google's rule). |
 | Drive, Upload or Sharing says Google's window was blocked | Allow pop-ups for the website in the browser, then try again. Google asks for Drive access in that window. |
 | Uploading says the Google Drive API is turned off | Turn on the Google Drive API in the Google Cloud project (APIs & Services → Library). |
 | An upload is not shared | Google Workspace may block "Anyone with the link" sharing. Share the file in Google Drive, or ask the Workspace admin. |
@@ -1370,6 +1394,7 @@ so existing uploads continue to work.
 | A course is missing | Check its assignment and whether it is archived. On `/courses/`, check the main page owner's courses. |
 | Settings lists no Programmes and courses show none | Run [supabase/teaching/programmes.sql](supabase/teaching/programmes.sql) in Supabase. |
 | A lecturer is missing from a course page | Check their assignment, and that they have a name to show (see [Profiles](#profiles)). |
+| A page looks half updated just after publishing | Browsers keep the website's files for up to 10 minutes. Reload with Ctrl+F5 (⌘⇧R on a Mac), or wait. |
 | A renamed script or stylesheet fails to load | Publish the referencing HTML and the renamed file together, then reload. |
 | The Exams tab says the exam database functions are not installed | Run [supabase/exams/2-functions.sql](supabase/exams/2-functions.sql) in Supabase. |
 | No **Upload** among the + buttons | Run [supabase/uploads/student-uploads.sql](supabase/uploads/student-uploads.sql) in Supabase, then reload. |
@@ -1378,7 +1403,7 @@ so existing uploads continue to work.
 | No **Recently deleted** in a course's ⋯ menu | Run [supabase/backup/recently-deleted.sql](supabase/backup/recently-deleted.sql) in Supabase, then reload. It shows for lecturers and admins only. |
 | A student is told they are signed in on another device | They should sign out there. If that computer crashed, they can sign in on another one 2 minutes after it stopped. |
 | A student's upload is refused by a security policy, or Add image fails | Run [supabase/exams/2-functions.sql](supabase/exams/2-functions.sql) again: it creates the images table, the `exam-uploads` bucket and its policies. |
-| A student signs in with Google but sees no courses | Their Google email must match the email on the course's Students tab. |
+| A student signs in with Google but sees no courses, on the homepage or in exams | Their Google email must match the email on the course's Students tab. |
 | Student ID No. sign-in says "Wrong student ID no. or password" | The student must be on an active course's Students tab with that student ID no., and use the password of a visible **Student ID No.** exam of that course, from an hour before it starts until it closes. |
 | Saving students says another course has a different email or student ID no. | A student keeps one student ID no. and email in every course. Correct the paste, or the student in the other course (archived ones included). |
 | Google sign-in on `/exam/` ends on the course list | Supabase's Redirect URLs must allow `https://syllabase.al/exam/` (for example through `https://syllabase.al/**`). |

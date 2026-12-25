@@ -3,27 +3,30 @@
 
    Every read and write goes through the public.exam_* database functions,
    which check the caller themselves:
-   - Google sign-in: a Supabase session, stored apart from the course editor's
-     so signing in here never signs anyone into the editor (or out of it).
-     Class lists are matched by email.
+   - Google sign-in: the one of all Syllabase pages (../js/account.js). Class
+     lists are matched by email.
    - Student ID sign-in: a token from exam_student_sign_in, for the course of
      the exam whose password was used, valid until shortly after that exam ends.
-   - Anonymous exams use a second client that never carries a session, so those
-     requests can't be tied to a signed-in student.
+     While there is one, it counts and not a Google sign-in in this browser.
+   - A second client never carries the Google sign-in. Anonymous exams use it, so
+     those requests can't be tied to a signed-in student; Student ID ones too, so
+     they are only ever the student whose number was given.
    Submissions carry the attempt's submit key, so answers kept on the device
    while the connection was gone are taken once it is back, signed in or not.
 
    Plain (non-module) script: examStore is a window global. Load it after the
-   Supabase library and ../js/config.js, and before js/scripts.js.
+   Supabase library, ../js/config.js and ../js/account.js, and before js/scripts.js.
    ========================================================================== */
 
 const examStore = (() => {
     const cfg = window.TEACHING_CONFIG;
     const projectRef = new URL(cfg.supabaseUrl).hostname.split('.')[0];
-    const STUDENT_KEY = 'examStudentSession'; // localStorage: { token, expires_at, name, student_no }
+    const STUDENT_KEY = 'examStudentSession'; // localStorage: { token, expires_at, name, student_no, own }
+    const forgetStudent = () => { try { localStorage.removeItem(STUDENT_KEY); } catch { } };
     // Back from Google: the sign-in comes in the address's #fragment. Noted now, because the
     // Supabase library takes it and leaves a bare "#" (location.hash = '').
     const returnedFromSignIn = /access_token|error/.test(location.hash);
+    if (/access_token/.test(location.hash)) forgetStudent(); // signed in with Google now
 
     // The server's clock. A student's computer can be set to the wrong time or time zone (one
     // showed thousands of hours left), so exams are timed by the server: the Date header of
@@ -114,10 +117,14 @@ const examStore = (() => {
         return response;
     }
 
-    const sb = supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, {
-        auth: { flowType: 'implicit', storageKey: `sb-${projectRef}-exam-auth-token`, detectSessionInUrl: true, persistSession: true },
+    // The page is from before js/account.js, kept by the browser for some minutes: fetched again, once.
+    if (!window.Account && performance.getEntriesByType('navigation')[0]?.type !== 'reload') location.reload();
+    // This page had a Google sign-in of its own until 2026-12-25, last used at examLastActive.
+    try { Account.adopt('exam', Number(localStorage.getItem('examLastActive')) || 0); } catch { }
+    const sb = Account.use(supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, {
+        auth: { flowType: 'implicit', storageKey: Account.KEY, detectSessionInUrl: true, persistSession: true },
         global: { fetch: clockFetch },
-    });
+    }));
     const anonymous = supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, {
         auth: { storageKey: `sb-${projectRef}-exam-anonymous`, persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
         global: { fetch: clockFetch },
@@ -128,7 +135,7 @@ const examStore = (() => {
             const s = JSON.parse(localStorage.getItem(STUDENT_KEY) || 'null');
             if (s?.token && Date.parse(s.expires_at) > Date.now() + offsetNow()) return s;
         } catch { }
-        try { localStorage.removeItem(STUDENT_KEY); } catch { }
+        forgetStudent();
         return null;
     }
     const token = () => studentSession()?.token || null;
@@ -147,7 +154,7 @@ const examStore = (() => {
     }
 
     // An error carries offline = true when the request never reached the server.
-    async function call(client, fn, args) {
+    async function call(client, fn, args, again = false) {
         let result;
         const sentAt = Date.now(), sentMono = performance.now();
         try {
@@ -157,12 +164,30 @@ const examStore = (() => {
         }
         const { data, error } = result;
         if (data?.server_now) noteServerTime(Date.parse(data.server_now), sentAt, Date.now(), true, sentMono);
+        if (error && client === sb && !again && await Account.renew(error)) return call(client, fn, args, true);
         if (error) {
             const offline = !navigator.onLine || /failed to fetch|networkerror|load failed|network request failed/i.test(error.message || '');
             throw Object.assign(new Error(offline ? 'No connection. Check the internet and try again.' : (error.message || 'Something went wrong. Please try again.')),
                 { offline, code: error.code, hint: error.hint });
         }
         return data;
+    }
+
+    // As whoever is signed in: with a student ID, or with Google.
+    const signedIn = (fn, args) => { const t = token(); return call(t ? anonymous : sb, fn, { ...args, p_token: t }); };
+    // Whether a named exam's student (details: examDetails) is the one signed in. Someone else may
+    // have signed in since, in another tab or at a shared computer.
+    function isTaker(details) {
+        const student = details.Student || {}, s = studentSession();
+        return s ? !!student.student_no && s.student_no === student.student_no
+            : !!student.email && Account.user?.email === student.email.toLowerCase();
+    }
+    // As the one taking the exam: an anonymous one by its own session, a named one by the sign-in,
+    // never someone else's.
+    async function asTaker(details, fn, args) {
+        if (details.Kind === 'anonymous') return call(anonymous, fn, { ...args, p_token: details.Token });
+        if (!isTaker(details)) throw Object.assign(new Error('You were signed out. Reload the page and sign in again'), { signedOut: true });
+        return signedIn(fn, args);
     }
 
     // A file answer, straight to Storage at the path exam_upload_start gave (its policy lets
@@ -205,48 +230,39 @@ const examStore = (() => {
             call(anonymous, 'exam_heartbeat', { p_token: null, p_device: deviceId(), p_exam_id: null, p_draft: null }).then(() => true, () => false),
             new Promise(resolve => setTimeout(resolve, ms, false)),
         ]),
-        // { via: 'google', email, name, picture } | { via: 'student_id', name, student_no } | null
+        // { via: 'student_id', name, student_no, own } | { via: 'google', email, name, picture } | null
         async currentUser() {
-            const { data: { session } } = await sb.auth.getSession();
-            if (session) {
-                const u = session.user, meta = u.user_metadata || {};
-                return { via: 'google', email: (u.email || '').toLowerCase(), name: meta.full_name || meta.name || u.email,
-                    picture: [meta.avatar_url, meta.picture].find(url => /^https:\/\//.test(url || '')) || '' };
-            }
             const s = studentSession();
-            return s ? { via: 'student_id', name: s.name, student_no: s.student_no, email: '' } : null;
+            if (s) return { via: 'student_id', name: s.name, student_no: s.student_no, own: !!s.own, email: '' };
+            if (returnedFromSignIn) await sb.auth.getSession(); // read from the address first
+            return Account.user ? { via: 'google', ...Account.user } : null;
         },
 
-        // Google always asks which account: lab computers often have several signed in.
         async signInWithGoogle() {
-            try { localStorage.removeItem(STUDENT_KEY); } catch { }
-            const { error } = await sb.auth.signInWithOAuth({
-                provider: 'google', options: { redirectTo: window.location.origin + window.location.pathname, queryParams: { prompt: 'select_account' } },
-            });
-            if (error) throw new Error(error.message);
+            await Account.signIn(window.location.origin + window.location.pathname);
         },
 
-        // Sign-outs end this page's Google sign-in only ('local'): the default would also end
-        // the same account's sign-ins elsewhere, such as a lecturer's course editor.
-        async signInWithStudentId(studentNo, password) {
-            await sb.auth.signOut({ scope: 'local' }).catch(() => { });
+        // own: by the student whose Google sign-in this browser has.
+        async signInWithStudentId(studentNo, password, own = false) {
             const data = await call(anonymous, 'exam_student_sign_in', { p_student_no: studentNo, p_password: password, p_device: deviceId() });
-            localStorage.setItem(STUDENT_KEY, JSON.stringify(data));
+            localStorage.setItem(STUDENT_KEY, JSON.stringify({ ...data, own }));
             return data;
         },
 
-        // Its exams in progress stay this device's (only the lecturer lets one move). Without a connection the
-        // Google sign-in is still forgotten here (supabase-js keeps it when it can't reach the
-        // server), so the next student at this computer never finds it.
-        async signOut() {
+        // The Student ID sign-in ends, and with google the Google one too, on all pages. Exams in
+        // progress stay this device's (only the lecturer lets one move). Nobody waits long for the
+        // server's answer: here it is over at once.
+        async signOut({ google = true } = {}) {
             const t = token();
-            try { localStorage.removeItem(STUDENT_KEY); } catch { }
-            await call(anonymous, 'exam_sign_out', { p_token: t, p_device: deviceId() }).catch(() => { });
-            const result = await sb.auth.signOut({ scope: 'local' }).catch(error => ({ error }));
-            if (result?.error) { try { localStorage.removeItem(`sb-${projectRef}-exam-auth-token`); } catch { } }
+            forgetStudent();
+            const told = call(anonymous, 'exam_sign_out', { p_token: t, p_device: deviceId() }).catch(() => { });
+            if (google && Account.user) await Account.signOut();
+            await Promise.race([told, new Promise(resolve => setTimeout(resolve, 3000))]);
         },
+        // An anonymous exam left: no longer open on this device. Whoever is signed in stays.
+        leaveExam: () => { call(anonymous, 'exam_sign_out', { p_token: null, p_device: deviceId() }).catch(() => { }); },
         // The Student ID sign-in is over (the server says so): forget it here.
-        forgetStudentSession() { try { localStorage.removeItem(STUDENT_KEY); } catch { } },
+        forgetStudentSession: forgetStudent,
         // The server keeps the sign-in going for as long as an exam runs (exam_heartbeat).
         extendStudentSession(until) {
             const s = studentSession();
@@ -255,32 +271,42 @@ const examStore = (() => {
         },
         token,
         deviceId,
-
-        // Every 30 seconds while signed in with a student ID or taking an exam: keeps both going,
-        // with the answers so far. examToken: an anonymous exam's session.
-        heartbeat: (examId, examToken, draft) => call(examToken ? anonymous : sb, 'exam_heartbeat', {
-            p_token: examToken || token(), p_device: deviceId(), p_exam_id: examId || null, p_draft: draft || null,
-        }),
+        isTaker,
 
         // --- Signed in ---
-        dashboard: () => call(sb, 'exam_dashboard', { p_token: token() }),
-        startExam: (examId, password) => call(sb, 'exam_start', { p_exam_id: examId, p_token: token(), p_password: password || null, p_device: deviceId() }),
-        submitExam: (examId, submission) => call(sb, 'exam_submit', { p_exam_id: examId, p_token: token(), p_submission: submission }),
-        myResult: examId => call(sb, 'exam_my_result', { p_exam_id: examId, p_token: token() }),
+        async dashboard() {
+            const answer = await signedIn('exam_dashboard', {});
+            if (answer?.signed_in_by === 'google') Account.learn({ lists: answer.courses }); // the homepage's too
+            return answer;
+        },
+        startExam: (examId, password) => signedIn('exam_start', { p_exam_id: examId, p_password: password || null, p_device: deviceId() }),
+        myResult: examId => signedIn('exam_my_result', { p_exam_id: examId }),
 
-        // --- The exam being taken. examToken: an anonymous exam's session (else the sign-in's) ---
+        // --- The exam being taken (details: examDetails) ---
+        // Every 30 seconds, and while signed in with a student ID (without details): keeps both
+        // going, with the answers so far.
+        async heartbeat(details, draft) {
+            const args = { p_device: deviceId(), p_exam_id: details?.ExamId || null, p_draft: draft || null };
+            return details ? asTaker(details, 'exam_heartbeat', args) : signedIn('exam_heartbeat', args);
+        },
         // As it is now (its questions or time may have changed), for the device taking it.
-        current: (examId, examToken) => call(examToken ? anonymous : sb, 'exam_current', {
-            p_exam_id: examId, p_token: examToken || token(), p_device: deviceId(),
-        }),
-        images: (examId, examToken) => (examToken
-            ? call(anonymous, 'exam_images', { p_exam_id: examId, p_token: examToken })
-            : call(sb, 'exam_images', { p_exam_id: examId, p_token: token() })),
+        current: details => asTaker(details, 'exam_current', { p_exam_id: details.ExamId, p_device: deviceId() }),
+        images: details => asTaker(details, 'exam_images', { p_exam_id: details.ExamId }),
         // A file answer: where it may go (question: its position in the exam, from 1), then the file.
-        startUpload: (examId, examToken, question, file) => call(examToken ? anonymous : sb, 'exam_upload_start', {
-            p_exam_id: examId, p_token: examToken || token(), p_question: question, p_name: file.name, p_size: file.size, p_device: deviceId(),
+        startUpload: (details, question, file) => asTaker(details, 'exam_upload_start', {
+            p_exam_id: details.ExamId, p_question: question, p_name: file.name, p_size: file.size, p_device: deviceId(),
         }),
         uploadFile,
+        // The answers, by the attempt's submit key: they are its student's, whoever is signed in by
+        // now. A key that was replaced (the exam opened again) is refused; then by the sign-in.
+        async submitExam(details, submission) {
+            const args = { p_exam_id: details.ExamId, p_submission: submission };
+            if (submission.submit_key) {
+                try { return await call(anonymous, 'exam_submit', { ...args, p_token: null }); }
+                catch (error) { if (error.code !== '42501' || !isTaker(details)) throw error; }
+            }
+            return asTaker(details, 'exam_submit', args);
+        },
         reachable: () => reachable,
         onReachable: listener => reachListeners.push(listener),
         noteReachable,
@@ -291,26 +317,14 @@ const examStore = (() => {
         anonymousStart: (code, password) => call(anonymous, 'exam_anonymous_start', { p_code: code, p_password: password, p_device: deviceId() }),
         anonymousSubmit: (examToken, submission) => call(anonymous, 'exam_anonymous_submit', { p_token: examToken || '', p_submission: submission }),
 
-        // --- Lecturers: whether this Google account teaches (the course editor's own check) ---
-        async teachingAccess() {
-            const { data: { session } } = await sb.auth.getSession();
-            if (!session) return null;
-            // null: no teaching access; false: it could not be checked (offline, say).
-            return call(sb, 'teaching_access', {}).catch(() => false);
-        },
-        // The Google sign-in, handed to the lecturers' Syllatest (exam/manage/), which keeps its
-        // sign-in where the course editor does: moved, not copied, so only one page refreshes
-        // it. The account just chosen replaces one signed in there before.
-        handOverSession() {
-            const editorKey = `sb-${projectRef}-auth-token`, examKey = `sb-${projectRef}-exam-auth-token`;
+        // --- Lecturers: whether this Google account teaches (the course editor's own check). Not
+        // answered (offline, say): as last known ---
+        async teaches() {
             try {
-                const stored = localStorage.getItem(examKey);
-                if (!stored) return false;
-                localStorage.setItem(editorKey, stored);
-                localStorage.setItem(`${editorKey}-last-used`, String(Date.now()));
-                localStorage.removeItem(examKey);
-                return true;
-            } catch { return false; }
+                const teaches = !!(await call(sb, 'teaching_access', {}));
+                Account.learn({ role: teaches ? 'teacher' : 'student' });
+                return teaches;
+            } catch { return Account.role === 'teacher'; }
         },
     };
 })();

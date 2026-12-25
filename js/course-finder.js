@@ -1,6 +1,7 @@
-// Course finder on the signed-out page: every lecturer's courses, each opened on the
-// lecturer's own page (/bplaku/#CE_121).
-// "Browse courses" folds it, and each page stays as it was left:
+// The course list of the homepage and of ?manage's sign-in page: every lecturer's courses, each
+// opened on the lecturer's own page (/bplaku/#CE_121). A student signed in on the homepage has
+// their own first ("My courses", by the class lists).
+// "Courses" folds it, and each page stays as it was left:
 // - Homepage: open at first; its filters are remembered too.
 // - ?manage (also a lecturer website's): folded at first; filters are not saved. A lecturer
 //   website starts on its lecturer.
@@ -12,9 +13,11 @@
   const screen = document.getElementById('login-screen');
   const adminPage = !!window.TEACHING_EMBEDDED_ADMIN || new URLSearchParams(location.search).has('manage');
   const site = window.TEACHING_SITE || null;
-  // Shown before the login screen appears, so loading never moves the sign-in button.
+  // Shown before the login screen appears, so loading never moves the buttons.
   root.hidden = false;
   screen.classList.add(adminPage ? 'is-admin' : 'is-home');
+  // On the homepage Sign in is in the corner, and once signed in the person's photo.
+  if (!adminPage) screen.append(Account.corner());
 
   const OPEN_KEY = adminPage ? 'course_finder_open_admin' : 'course_finder_open';
   const FILTERS_KEY = 'course_finder_filters';
@@ -26,14 +29,14 @@
   };
   const toggle = document.getElementById('finder-toggle');
   const results = document.getElementById('finder-results');
+  const filters = document.getElementById('finder-filters'), filterButton = document.getElementById('finder-filter');
   const termSelect = document.getElementById('finder-term');
   const programmeSelect = document.getElementById('finder-programme');
   const lecturerSelect = document.getElementById('finder-lecturer');
-  // On a phone the lists swipe sideways, fading at an edge with more past it.
-  RowLayout.fade(root.querySelector('.finder-filters'));
-  let courses = [], programmes = [], started = false;
-  // programme: '' for all, a programme id, or 'none' for courses without one.
-  let query = '', filter = 'active', term = '', lecturer = '', programme = '';
+  let courses = [], programmes = [], started = false, loaded = false;
+  // filter: the tab, 'mine', 'active', 'archived' or 'all'. programme: '' for all, a programme id,
+  // or 'none' for courses without one. picking: the three lists are open.
+  let query = '', filter = 'active', term = '', lecturer = '', programme = '', picking = false;
 
   const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
   // Accents are optional when searching: "gjergj" finds "Gjergj", "e" finds "ë".
@@ -69,7 +72,7 @@
     if (open) setTimeout(() => {
       if (toggle.getBoundingClientRect().bottom > window.innerHeight * 0.7) {
         const motion = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
-        root.scrollIntoView({ behavior: motion, block: 'start' });
+        toggle.parentElement.scrollIntoView({ behavior: motion, block: 'start' });
       }
     }, 280);
   });
@@ -99,27 +102,71 @@
         ...people.map(person => person.name), ...offered.map(TeachingSites.programmeLabel)].join(' ');
       return { ...course, icon: course.header_decoration, term: courseTerm(course), lecturers: people, offered, search: fold(text) };
     }).filter(course => course.lecturers.some(person => person.url)).sort(courseOrder);
-    if (!courses.length) { hide(); return; }
+    if (!courses.length && !someone) { hide(); return; }
+    loaded = true;
     chooseFilters();
-    results.removeAttribute('aria-busy');
+    if (someone) filter = 'mine';
     render();
   }
 
   function hide() {
-    root.hidden = true;
+    root.hidden = toggle.hidden = true;
     screen.classList.remove('finder-open');
   }
 
+  // ── A student's own courses ──
+  // Only on the homepage, and only a student is signed in there: the editor opens for anyone who
+  // teaches. Their courses' keys by the class lists, once known (js/account.js); those on no
+  // lecturer's page open on the common course page.
+  const mineTab = root.querySelector('[data-finder-filter="mine"]');
+  const keyOf = (archived, sheet) => `${!!archived}|${sheet}`;
+  let mine = null, mineFailed = false;
+  const isMine = course => !!mine?.has(keyOf(course.is_archive, course.sheet_name));
+  function setMine(list) {
+    mine = list && new Map(list.map(own => [keyOf(own.archived, own.sheet), {
+      sheet_name: own.sheet, is_archive: own.archived, code: own.code, title: own.title, semester: own.semester, year: own.year,
+      term: courseTerm(own), lecturers: [], offered: [], search: fold([own.code, own.title, own.sheet, courseTerm(own)].join(' '))
+    }]));
+  }
+  function ownCourses() {
+    const listed = courses.filter(isMine), known = new Set(listed.map(course => keyOf(course.is_archive, course.sheet_name)));
+    return [...listed, ...[...mine || []].filter(([key]) => !known.has(key)).map(([, course]) => course)].sort(courseOrder);
+  }
+  async function askMine() {
+    mineFailed = false;
+    await Account.lists().catch(() => { mineFailed = !Account.courses; });
+    if (!Account.user) return;
+    setMine(Account.courses);
+    rerender();
+  }
+  // Signed in or out. Just now: the list opens on their courses.
+  let someone = '', signedOutHere = /(^#|&)access_token=/.test(location.hash);
+  function person() {
+    const user = adminPage ? null : Account.user;
+    screen.classList.toggle('is-signed-in', !!user);
+    if ((user?.email || '') === someone) return;
+    someone = user?.email || '';
+    mineTab.hidden = !user;
+    if (user) {
+      filter = 'mine';
+      setMine(Account.courses);
+      if (signedOutHere) setOpen(true);
+      askMine();
+    } else if (courses.length) chooseFilters();
+    signedOutHere = !user;
+    rerender();
+  }
+
   // ── Filtering ──
-  const inTab = course => filter === 'all' || course.is_archive === (filter === 'archived');
+  const inTab = course => (filter === 'mine' ? isMine(course) : filter === 'all' || course.is_archive === (filter === 'archived'));
   const hasLecturer = course => !lecturer || course.lecturers.some(person => person.id === lecturer);
   const inTerm = course => !term || course.term === term;
   const inProgramme = course => !programme ||
     (programme === 'none' ? !course.offered.length : course.offered.some(p => String(p.id) === programme));
   function visibleCourses() {
-    const words = fold(query).trim().split(/\s+/);
-    return courses.filter(course => inTab(course) && inTerm(course) && hasLecturer(course) && inProgramme(course) &&
-      words.every(word => course.search.includes(word)));
+    const words = fold(query).trim().split(/\s+/), found = course => words.every(word => course.search.includes(word));
+    return filter === 'mine' ? ownCourses().filter(found)
+      : courses.filter(course => inTab(course) && inTerm(course) && hasLecturer(course) && inProgramme(course) && found(course));
   }
 
   // A lecturer website's admin starts on its lecturer; the homepage returns to its last
@@ -127,6 +174,7 @@
   // when there are none.
   function chooseFilters() {
     const offered = person => courses.some(course => course.lecturers.some(p => p.id === person));
+    filter = 'active';
     if (site && offered(site.id)) lecturer = site.id;
     else if (!adminPage) {
       let saved = {};
@@ -136,15 +184,16 @@
       if (saved.programme && courses.some(course => inTab(course) && hasLecturer(course) &&
         (saved.programme === 'none' ? !course.offered.length : course.offered.some(p => String(p.id) === saved.programme)))) programme = saved.programme;
       if (saved.term && courses.some(course => inTab(course) && hasLecturer(course) && course.term === saved.term)) term = saved.term;
-      if (courses.some(course => inTab(course) && hasLecturer(course))) return;
+      if (courses.some(course => inTab(course) && hasLecturer(course))) { picking = !!(lecturer || programme || term); return; }
     }
     filter = courses.some(course => !course.is_archive && hasLecturer(course)) ? 'active' : 'archived';
     term = '';
     programme = '';
+    picking = !!lecturer;
   }
 
   function saveFilters() {
-    if (!adminPage) stored.set(FILTERS_KEY, JSON.stringify({ filter, term, lecturer, programme }));
+    if (!adminPage && filter !== 'mine') stored.set(FILTERS_KEY, JSON.stringify({ filter, term, lecturer, programme }));
   }
 
   // The programme list follows the tab, lecturer and term; it appears once there is a
@@ -185,6 +234,18 @@
     lecturerSelect.closest('.finder-pick').hidden = list.length < 2 && !lecturer;
   }
 
+  // The three lists open under the search, by the button beside it, which stays marked while one
+  // of them is set. My courses are few: no lists.
+  function renderFilters() {
+    renderProgrammes();
+    renderTerms();
+    renderLecturers();
+    filterButton.hidden = filter === 'mine' || ![...filters.children].some(pick => !pick.hidden);
+    filterButton.classList.toggle('is-set', !!(lecturer || programme || term));
+    filterButton.setAttribute('aria-expanded', String(picking));
+    filters.hidden = filterButton.hidden || !picking;
+  }
+
   const faces = course => `<span class="finder-faces">${course.lecturers.slice(0, LECTURERS_SHOWN)
     .map(person => userAvatar(stripTitles(person.name), person.photo, 'finder-avatar finder-face')).join('')}</span>`;
   function lecturerNames(course) {
@@ -204,11 +265,11 @@
     // Every lecturer's page shows the same course; prefer the one being filtered by, when
     // they have a page.
     const withPage = course.lecturers.filter(person => person.url);
-    const primary = withPage.find(person => person.id === lecturer) || withPage[0];
+    const page = (withPage.find(person => person.id === lecturer) || withPage[0])?.url || new URL('courses/', location.href).href;
     const colour = courseColour(course);
     return `<div class="finder-row"${colour ? ` style="--course:${colour}"` : ''}>
       <span class="finder-row-icon" aria-hidden="true"><i class="${x(course.icon || 'fa-solid fa-graduation-cap')}"></i></span>
-      <a class="finder-row-code" href="${x(TeachingSites.courseLink(primary.url, course.sheet_name, course.is_archive))}"
+      <a class="finder-row-code" href="${x(TeachingSites.courseLink(page, course.sheet_name, course.is_archive))}"
         aria-label="${x([code, title].filter(Boolean).join(' '))}">${x(code)}</a>
       <span class="finder-row-title">${x(title)}${course.offered.map(p =>
         ` <span class="finder-row-programmes" title="${x(TeachingSites.programmeLabel(p))}">${x(p.code)}</span>`).join('')}</span>
@@ -217,11 +278,10 @@
     </div>`;
   }
 
+  const waiting = results.innerHTML; // its grey shapes
   function render() {
-    renderProgrammes();
-    renderTerms();
-    renderLecturers();
-    const visible = visibleCourses();
+    renderFilters();
+    const own = filter === 'mine', visible = visibleCourses();
     // Grouped under their term, newest first (the courses are already in that order).
     const terms = new Map();
     for (const course of visible) {
@@ -229,17 +289,19 @@
       if (!terms.has(key)) terms.set(key, { term: course.term || 'Other', past: course.is_archive, courses: [] });
       terms.get(key).courses.push(course);
     }
-    results.innerHTML = [...terms.values()].map(group =>
-      `<h3 class="finder-term-row">${x(group.term)}${group.past && filter === 'all' ? ' (past)' : ''}</h3>` +
+    const asking = own && !mine && !mineFailed;
+    results.innerHTML = asking ? waiting : [...terms.values()].map(group =>
+      `<h3 class="finder-term-row">${x(group.term)}${group.past && (own || filter === 'all') ? ' (past)' : ''}</h3>` +
       group.courses.map(row).join('')).join('');
-    results.hidden = !visible.length;
+    results.toggleAttribute('aria-busy', asking);
+    results.hidden = !visible.length && !asking;
 
-    const tabTotal = courses.filter(inTab).length;
-    const empty = document.getElementById('finder-empty');
-    empty.hidden = visible.length > 0;
-    empty.querySelector('span').textContent = tabTotal ? 'No courses match.' :
-      filter === 'archived' ? 'No past courses yet.' : 'No current courses yet.';
-    document.getElementById('finder-reset').hidden = !tabTotal;
+    if (visible.length || asking) say('');
+    else if (own && mineFailed) say('Could not load your courses. Check your connection.', 'Try again', () => { mineFailed = false; render(); askMine(); });
+    else if (own && !mine.size) say(`No courses with ${someone} yet.`, 'Use another account', () => signIn());
+    else if (own) say('No courses match.');
+    else if (courses.some(inTab)) say('No courses match.', 'Clear filters', clearFilters);
+    else say(filter === 'archived' ? 'No past courses yet.' : 'No current courses yet.');
     document.getElementById('finder-status').textContent = plural(visible.length, 'course');
 
     root.querySelectorAll('[data-finder-filter]').forEach(button => {
@@ -248,9 +310,18 @@
     placeThumb();
   }
 
-  // Current, Past and All share one raised thumb that slides to the pressed tab. The tabs
-  // differ in width, so it takes the pressed tab's place and size; it jumps
-  // into place the first time and when the tabs resize, and slides when the tab changes.
+  // In place of the list: what is wrong with it, and what to do.
+  function say(text, label = '', act = null) {
+    const note = document.getElementById('finder-empty'), button = note.querySelector('button');
+    note.hidden = !text;
+    note.querySelector('span').textContent = text;
+    button.hidden = !label;
+    button.textContent = label;
+    button.onclick = act;
+  }
+
+  // The tabs share one raised thumb that slides to the pressed one. They differ in width, so it
+  // takes the pressed one's place and size; the first time, and when they resize, it jumps there.
   const tabs = root.querySelector('.finder-tabs');
   let thumbAt = null;
   function placeThumb() {
@@ -266,7 +337,7 @@
   tabs.addEventListener('transitionend', () => tabs.classList.remove('is-sliding'));
 
   // ── Events ──
-  const rerender = () => { if (courses.length) render(); };
+  function rerender() { if (loaded) render(); }
   // Search text is not remembered; the tab, term and lecturer are (homepage only).
   const refilter = () => { saveFilters(); rerender(); };
   const search = document.getElementById('finder-search');
@@ -289,38 +360,29 @@
   termSelect.addEventListener('change', () => { term = termSelect.value; refilter(); });
   programmeSelect.addEventListener('change', () => { programme = programmeSelect.value; refilter(); });
   lecturerSelect.addEventListener('change', () => { lecturer = lecturerSelect.value; refilter(); });
-  document.getElementById('finder-reset').addEventListener('click', () => {
+  filterButton.addEventListener('click', () => { picking = !picking; renderFilters(); });
+  function clearFilters() {
     query = ''; term = ''; lecturer = ''; programme = '';
     search.value = '';
     refilter();
-  });
+  }
 
-  // Called when the login screen appears, so signed-in visits never load the list.
+  // Called as the login screen appears, so the editor's visits never load the list, and again
+  // when a student signs in or out there.
   window.showCourseFinder = function () {
+    person();
     if (started) return;
     started = true;
     start();
   };
   function start() {
-    load().catch(error => { console.error('Course finder:', error); showFailed(); });
-  }
-
-  // The list could not load: says so where it would be, with Try again.
-  function showFailed() {
-    results.hidden = true;
-    const empty = document.getElementById('finder-empty'), clear = document.getElementById('finder-reset');
-    empty.hidden = false;
-    empty.querySelector('span').textContent = 'Could not load the courses. Check your connection.';
-    clear.hidden = true;
-    const retry = document.createElement('button');
-    retry.type = 'button';
-    retry.textContent = 'Try again';
-    retry.onclick = () => {
-      retry.remove();
-      empty.hidden = true;
-      results.hidden = false; // its skeleton again
-      start();
-    };
-    clear.after(retry);
+    results.innerHTML = waiting;
+    results.hidden = false;
+    results.toggleAttribute('aria-busy', true);
+    load().catch(error => {
+      console.error('Course finder:', error);
+      results.hidden = true;
+      say('Could not load the courses. Check your connection.', 'Try again', () => { say(''); start(); });
+    });
   }
 })();

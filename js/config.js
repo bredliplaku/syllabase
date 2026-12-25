@@ -20,7 +20,7 @@ window.TEACHING_CONFIG = {
     supabaseUrl: 'https://sreqxyznaymvksygradu.supabase.co',
     supabaseAnonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNyZXF4eXpuYXltdmtzeWdyYWR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODAyMDQ5NzksImV4cCI6MjA5NTc4MDk3OX0.-B-vzU8ZRkUnEp697N0nclLvomdP2k-dt9fPcJNV-gY',
 
-    // --- Google Sign-In (admin login only; public page ignores this) ---
+    // --- Google Sign-In (js/account.js, for all pages) ---
     googleClientId: '740588046540-975b4g8i4915hps31p1ioi0e000f4boi.apps.googleusercontent.com',
 
     // --- Google Drive Picker (admin file forms only; optional) ---

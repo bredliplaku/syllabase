@@ -1969,6 +1969,7 @@ function writeOutbox(list) {
 function queueSubmission(details, submission, endsAt = examEndTime) {
     writeOutbox([...readOutbox().filter(e => e.examId !== details.ExamId), { examId: details.ExamId, kind: details.Kind,
         token: details.Token || null, name: details.Name, code: details.Code, examCode: details.ExamCode || null,
+        signIn: details.SignIn || null, student: details.Student || null,
         endsAt: endsAt || examStore.now(), queuedAt: Date.now(), submission }]);
 }
 const dropFromOutbox = examId => writeOutbox(readOutbox().filter(e => e.examId !== examId));
@@ -1988,7 +1989,7 @@ async function flushOutbox() {
             }
             try {
                 if (entry.kind === 'anonymous') await examStore.anonymousSubmit(entry.token, entry.submission);
-                else await examStore.submitExam(entry.examId, entry.submission);
+                else await examStore.submitExam({ ExamId: entry.examId, SignIn: entry.signIn, Student: entry.student }, entry.submission);
                 dropFromOutbox(entry.examId);
                 outboxSettled(entry, 'sent');
             } catch (error) {
@@ -2261,7 +2262,7 @@ async function catchUpWithServer(info = null) {
     catchingUp = true;
     let payload;
     try {
-        payload = await examStore.current(d.ExamId, d.Kind === 'anonymous' ? d.Token : null);
+        payload = await examStore.current(d);
     } catch (error) {
         return; // offline, or the server says no: the exam carries on as it is
     } finally {
@@ -2385,7 +2386,7 @@ async function loadExamImages(preloaded = null) {
     if (!images && needed.every(id => examImageUrls[id])) images = {};
     if (!images) {
         try {
-            images = await examStore.images(details.ExamId, details.Kind === 'anonymous' ? details.Token : null);
+            images = await examStore.images(details);
         } catch (error) {
             console.warn('Could not load the question images.', error);
             images = {};
@@ -2527,7 +2528,7 @@ async function chooseFileAnswer(input) {
     uploadsInProgress.add(answerName);
     renderFileAnswer(box, { progress: 0 });
     try {
-        const target = await examStore.startUpload(details.ExamId, details.Kind === 'anonymous' ? details.Token : null, question, file);
+        const target = await examStore.startUpload(details, question, file);
         await examStore.uploadFile(target, file, p => { if (examDetails === details) renderFileAnswer(box, { progress: p }); });
         if (examDetails !== details) return;
         fileAnswers[answerName] = { upload: target.id, name: file.name, size: file.size };

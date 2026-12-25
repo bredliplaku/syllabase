@@ -10,7 +10,7 @@
    them: the course, the title, the deadline, the rules, the instructions.
 
    Plain (non-module) script. Loads last: after ../js/config.js, dialogs.js, notify.js,
-   session-guard.js, ../exam/js/common.js, js/file-details.js, js/uploader.js and js/card.js.
+   session-guard.js, account.js, ../exam/js/common.js, js/file-details.js, js/uploader.js and js/card.js.
    ========================================================================== */
 (function () {
   'use strict';
@@ -114,5 +114,6 @@
   applyOwnerBranding();
   load().then(() => {
     if (refusal && !back) Notify.show('error', 'Not Signed In', /denied|consent/i.test(refusal) ? 'The sign-in was cancelled.' : refusal.replace(/\+/g, ' '));
+    if (P.box && !Uploader.insideApp) Account.prompt(); // only while signed out
   });
 })();

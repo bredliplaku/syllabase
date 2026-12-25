@@ -127,7 +127,8 @@
 
   <div id="login-screen" class="signin-screen" data-screen="login">
     <div class="signin-wrap">
-      <a class="signin-back" href="/"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i>Home</a>
+      <!-- And a lecturer's photo, when one is signed in (js/scripts.js). -->
+      <div class="signin-top"><a class="signin-back" href="/"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i>Home</a></div>
       <section class="signin-card" aria-labelledby="login-title" data-holiday-decor="roof">
         <h2>Syllabase</h2>
         <h1 id="login-title">Syllatest</h1>
@@ -163,8 +164,8 @@
         </form>
         </div>
       </section>
-      <!-- Google, under the card: courses and grades any time. Lecturers sign
-           in with it too: those with teaching access go on to manage/ (js/scripts.js routeLecturer). -->
+      <!-- Google, under the card: courses and grades any time. Lecturers sign in with it too, and
+           go on to manage/; signed in already, they get the way there (js/scripts.js openAccount). -->
       <div class="signin-action">
         <button type="button" class="signin-google-btn" id="signin-btn">
           <svg class="google-icon" viewBox="0 0 18 18" aria-hidden="true">
@@ -183,6 +184,8 @@
           </svg>
           Sign in with Google
         </button>
+        <a class="signin-google-btn" id="signin-manage" href="manage/" hidden><i class="fa-solid fa-chalkboard-user"
+            aria-hidden="true"></i>Manage exams</a>
       </div>
     </div>
   </div>
@@ -368,6 +371,9 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
   <!-- The same config file as the course and timetable pages. -->
   <script src="../js/config.js"></script>
+  <!-- The one sign-in of all Syllabase pages. -->
+  <script src="../js/session-guard.js"></script>
+  <script src="../js/account.js"></script>
   <script src="../js/dialogs.js"></script>
   <script src="../js/notify.js"></script>
   <script src="../js/pick.js"></script>

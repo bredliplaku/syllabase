@@ -1,21 +1,26 @@
 /* ==========================================================================
    Syllatest — the student exam page (/exam/).
 
-   Sign in with Google; with a student ID and the exam's password, to take that
-   exam; or, for anonymous exams, with an exam code and the exam's password.
-   Signed-in students see their exams: what is open now and coming up, then
-   their courses by academic year (and the archived ones), and read published
-   results question by question. Anonymous exams' grades reach students through
-   EIS and their answers through the lecturer: an exam code is no secret, so it
-   opens nothing here. Lecturers who sign in go on to exam/manage/.
+   Sign in with Google, once for all of Syllabase (../js/account.js); with a student
+   ID and the exam's password, to take that exam; or, for anonymous exams, with an
+   exam code and the exam's password. Signed-in students see their exams: what is
+   open now and coming up, then their courses by academic year (and the archived
+   ones), and read published results question by question. Anonymous exams' grades
+   reach students through EIS and their answers through the lecturer: an exam code
+   is no secret, so it opens nothing here. Lecturers who sign in go on to
+   exam/manage/.
 
-   Load after ../js/config.js, js/common.js, js/store.js and js/taking.js.
+   Load after ../js/config.js, ../js/account.js, js/common.js, js/store.js and js/taking.js.
    ========================================================================== */
 
 // === App State ===
 let currentUser = null;    // examStore.currentUser(): signed-in student, or null
 let dash = null;           // The last exam_dashboard result
-let teaching = null;       // teaching_access for a Google account that also teaches
+let teaching = false;      // Whether this Google account also teaches
+let account = '';          // The Google account the page was last opened for (followAccount)
+// A sign-in begun on exam/manage/, back from Google by this page (js/course-editor.js signIn).
+let toManage = false;
+try { toManage = examStore.returnedFromSignIn && sessionStorage.getItem('examManage') === '1'; sessionStorage.removeItem('examManage'); } catch { }
 // "Preview" in the course editor opens /exam/?preview=<exam id>: that exam, sent by the
 // editor's tab, taken as a student would, with nothing saved or sent.
 const PREVIEW_EXAM = new URLSearchParams(location.search).get('preview');
@@ -80,49 +85,88 @@ async function boot() {
     try { currentUser = await examStore.currentUser(); } catch (e) { console.warn('Could not read the sign-in.', e); }
     // Drop the sign-in's fragment, or the bare "#" the Supabase library leaves of it, so the
     // address is clean and a reload doesn't try to consume it again.
-    if (examStore.returnedFromSignIn) {
-        if (currentUser) noteActive(true); // just signed in with Google
-    }
+    const arrived = examStore.returnedFromSignIn && currentUser?.via === 'google'; // just signed in
     if (examStore.returnedFromSignIn || location.href.endsWith('#') || /access_token|error/.test(location.hash)) {
         history.replaceState(history.state, '', location.pathname + location.search);
     }
+    if (toManage && !currentUser) return location.replace('manage/'); // not signed in after all
     setupIdleSignOut();
     startHeartbeat();
+    followAccount();
 
     // An exam whose page has been gone for more than 2 minutes (the computer off, the browser
     // closed): whoever is at this computer now signs in again before it carries on. It may be
-    // the next student. A reload is quicker, and carries on at once.
-    if (saved && examLeftAlone(saved) && !justSignedIn) {
-        if (currentUser) await examStore.signOut();
-        currentUser = null;
-        showScreen('login');
+    // the next student, who goes on to their own exams if signed in already. A reload is quicker,
+    // and carries on at once.
+    const anonymous = saved?.examDetails.Kind === 'anonymous';
+    if (saved && examLeftAlone(saved) && !arrived) {
+        if (ownsSavedExam(saved)) await endSignIn();
+        await openPage({ ask: true });
+        if (currentUser && !anonymous) return;
         // The switch on the way that exam was taken (one by Google: its button under the card).
-        if (saved.examDetails.Kind === 'anonymous') selectSignIn('exam', false);
+        if (anonymous) selectSignIn('exam', false);
         else if (saved.examDetails.SignIn !== 'google') selectSignIn('student', false);
-        showImprovedNotification('warning', 'Sign In to Continue', saved.examDetails.Kind === 'anonymous'
+        showImprovedNotification('warning', 'Sign In to Continue', anonymous
             ? 'An exam was left open on this computer. To carry on with it, enter your exam code and the exam password.'
             : 'An exam was left open on this computer. To carry on with it, sign in again.', 0);
         return;
     }
 
-    // An anonymous exam needs no sign-in: it carries on straight away.
-    if (saved?.examDetails.Kind === 'anonymous') {
+    // It carries on straight away: an anonymous exam needs no sign-in, a named one its student's.
+    if (saved && (anonymous || ownsSavedExam(saved))) {
         enterApp();
         continueSavedExam(saved);
         return;
     }
-    // Signed in on a shared computer, then gone for 30 minutes: signed out first.
-    if (currentUser && !saved && idleTooLong()) await signOutIdle();
-    if (!currentUser) {
-        showScreen('login');
-        if (saved) showImprovedNotification('warning', 'Sign In to Continue', 'Sign in again to continue your exam.', 0);
-        return;
+    // Signed in with a student ID on a shared computer, then gone for 30 minutes: signed out first.
+    if (currentUser?.via === 'student_id' && idleTooLong()) await endSignIn();
+    await openPage({ arrived, ask: true });
+    if (saved && !currentUser) showImprovedNotification('warning', 'Sign In to Continue', 'Sign in again to continue your exam.', 0);
+}
+
+// The page of whoever is signed in, or the sign-in card. arrived: they signed in here, just now.
+// ask: with Google's prompt beside the card.
+async function openPage({ arrived = false, ask = false } = {}) {
+    if (currentUser) await openAccount(arrived);
+    else showSignIn(ask);
+}
+
+// A student's exams. A lecturer (anyone the course editor lets in) manages exams in exam/manage/:
+// the course editor's Exams, Grading and Students tabs. Signing in here takes them there; signed
+// in already, they get the sign-in card with the way there, as what they came for is the students'
+// page. Someone who also is on a class list (an assistant who studies) sees their exams, with
+// Manage exams in the top bar.
+async function openAccount(arrived) {
+    account = Account.user?.email || '';
+    const asked = examStore.dashboard();
+    asked.catch(() => { }); // loadDashboard says so
+    teaching = currentUser.via === 'google' && await examStore.teaches();
+    if (teaching && (toManage || !(await asked.catch(() => null))?.courses.length)) {
+        if (toManage || arrived) return goManage();
+        currentUser = null;
+        return showSignIn();
     }
-    if (currentUser.via === 'google' && !saved && (await routeLecturer())) return;
     enterApp();
-    if (manageRefused) showImprovedNotification('error', manageRefused[0], manageRefused[1], 0);
-    if (!(await loadDashboard())) return;
-    if (saved && ownsSavedExam(saved)) continueSavedExam(saved);
+    await loadDashboard(asked);
+}
+
+function goManage() {
+    location.replace(new URL('manage/', location.href).href);
+}
+
+// Signed in or out since: here by Google's prompt, or in another tab. An exam being taken goes on
+// (it is handed in with its own key), and so does what a Student ID sign-in shows.
+let leaving = false, signingHere = false; // this page is ending the sign-in, or taking Google's answer
+function followAccount() {
+    Account.busy(() => !!examDetails);
+    Account.on(async () => {
+        const arrived = signingHere;
+        signingHere = false;
+        if (leaving || examDetails || currentUser?.via === 'student_id' || !doneView().hidden || (Account.user?.email || '') === account) return;
+        currentUser = await examStore.currentUser();
+        dash = null;
+        openPage({ arrived });
+    });
 }
 
 // A saved exam (a reload, a reboot, a lost connection): the server says where it stands first.
@@ -134,7 +178,7 @@ async function continueSavedExam(saved) {
     const d = saved.examDetails;
     let status = 'offline', info = null;
     try {
-        info = await examStore.heartbeat(d.ExamId, d.Kind === 'anonymous' ? d.Token : null, null);
+        info = await examStore.heartbeat(d, null);
         status = info.exam;
     } catch (error) {
         if (!error.offline) status = 'unknown';
@@ -155,7 +199,6 @@ async function continueSavedExam(saved) {
     if (status === 'ok' && (info?.paper || 0) !== (d.Paper || 0)) {
         clearSavedExam();
         showImprovedNotification('info', 'A New Paper', `Your lecturer gave you a new paper for ${d.Name}. Start it ${d.Kind === 'anonymous' ? 'with your exam code and the exam password' : 'from your exams'}.`, 0);
-        if (d.Kind === 'anonymous') { showScreen('login'); return; }
         return backToDashboard();
     }
     if (status === 'elsewhere') {
@@ -165,7 +208,7 @@ async function continueSavedExam(saved) {
     }
     if (status === 'signed_out') {
         if (d.Kind === 'anonymous') {
-            showScreen('login');
+            await backToDashboard();
             showImprovedNotification('warning', 'Sign In to Continue', 'Sign in again with your exam code and the exam password to continue your exam.', 0);
         } else {
             await signedOutByServer('Sign in again to continue your exam.');
@@ -184,7 +227,8 @@ function setupEventListeners() {
     document.querySelector('.signin-switch')?.addEventListener('keydown', onSignInSwitchKey);
     setupSignInDrag();
     // Back from Google's page with the browser's Back: the button works again.
-    window.addEventListener('pageshow', e => { if (e.persisted) document.getElementById('signin-btn').disabled = false; });
+    window.addEventListener('pageshow', e => { if (e.persisted) signingIn(false); });
+    document.querySelector('.signin-top').append(Account.corner());
     selectSignIn(rememberedSignIn(), false);
     document.getElementById('student-signin-form').addEventListener('submit', signInWithStudentId);
     document.getElementById('exam-signin-form').addEventListener('submit', e => {
@@ -348,14 +392,37 @@ function onSignInSwitchKey(e) {
     document.querySelector(`[data-signin="${way}"]`)?.focus();
 }
 
-async function signInWithGoogle() {
+// The sign-in card, for nobody signed in; or a lecturer, with Manage exams in the place of Google's
+// button and their photo in the corner. ask: Google's own prompt too. It waits for a click on a
+// computer, as the only account in a lab's browser may be the last student's.
+function showSignIn(ask = false) {
+    teaching = false;
+    account = Account.user?.email || '';
+    const lecturer = !!account && Account.role === 'teacher';
+    document.getElementById('signin-btn').hidden = lecturer;
+    document.getElementById('signin-manage').hidden = !lecturer;
+    signingIn(false);
+    showView('dashboard');
+    showScreen('login');
+    if (ask && !account) Account.prompt({ auto: Account.phone, signing: on => { signingHere = on; signingIn(on); } });
+}
+
+// Google's button, while its answer is awaited.
+let signInLabel = null;
+function signingIn(on) {
     const btn = document.getElementById('signin-btn');
-    btn.disabled = true;
+    signInLabel ??= btn.innerHTML;
+    btn.disabled = on;
+    btn.innerHTML = on ? '<i class="fa-solid fa-spinner fa-spin google-icon" aria-hidden="true"></i>Signing in' : signInLabel;
+}
+
+async function signInWithGoogle() {
+    signingIn(true);
     try {
         await examStore.signInWithGoogle(); // Redirects to Google and back
     } catch (error) {
         showImprovedNotification('error', 'Sign-in Failed', error.message);
-        btn.disabled = false;
+        signingIn(false);
     }
 }
 
@@ -404,7 +471,8 @@ function signInRefusal(error) {
 
 // The app screen, with the top bar showing who is signed in (or that this is anonymous).
 function enterApp() {
-    clearNotifications(); // sign-in errors and the "sign in to continue" warning
+    if (document.getElementById('login-screen').offsetWidth) clearNotifications(); // the card's: errors, "sign in to continue"
+    Account.cancel();
     renderTopBar();
     showScreen('app');
 }
@@ -418,8 +486,8 @@ function renderTopBar() {
         document.getElementById('top-user').innerHTML = '<span class="user-avatar" aria-hidden="true"><i class="fa-solid fa-eye"></i></span><span class="top-user-name">Preview</span>';
         return;
     }
-    // Not signed in: an anonymous exam.
-    const anonymous = !currentUser;
+    // An anonymous exam: no name, whoever is signed in.
+    const anonymous = examDetails ? examDetails.Kind === 'anonymous' : !currentUser;
     document.querySelector('#signout-btn .signout-text').textContent = anonymous ? 'Leave' : 'Sign out';
     if (anonymous) {
         const topUser = document.getElementById('top-user');
@@ -448,45 +516,28 @@ async function handleSignoutClick() {
         hideTimer();
         examDetails = null;
         examEndTime = null;
+        if (anonymous) { // left, by whoever is signed in or nobody
+            examStore.leaveExam();
+            renderTopBar();
+            return backToDashboard();
+        }
     }
-    await examStore.signOut();
-    currentUser = null;
+    await endSignIn();
+    openPage();
+}
+
+// Ends the sign-in, a Google one on all pages. It stays when it is a lecturer's, on whose computer a
+// student signed in with a student ID; and after an exam (exam), which signs out for the next student
+// at the computer, on the student's own phone.
+async function endSignIn({ exam = false } = {}) {
+    const lecturers = currentUser?.via === 'student_id' && !currentUser.own && Account.role === 'teacher';
+    const stays = lecturers || exam && Account.phone;
+    leaving = true;
+    try { await examStore.signOut({ google: !stays }); } finally { leaving = false; }
+    currentUser = await examStore.currentUser();
     dash = null;
-    teaching = null;
-    showView('dashboard');
-    showScreen('login');
-}
-
-
-// === Lecturers ===
-// A lecturer (anyone the course editor lets in) who signs in with Google here manages exams in
-// exam/manage/: the course editor's Exams, Grading and Students tabs. Someone who also is on a
-// class list (an assistant who studies) sees their dashboard, with Manage exams in the top bar.
-// Sent here from exam/manage/ (?manage) without teaching access, a student is told so, on their
-// own dashboard.
-let manageRefused = null;
-async function routeLecturer() {
-    const access = await examStore.teachingAccess();
-    teaching = access || null;
-    const fromManage = new URLSearchParams(location.search).has('manage');
-    if (fromManage) history.replaceState(history.state, '', location.pathname);
-    if (!teaching) {
-        if (fromManage) manageRefused = access === false
-            ? ['Could Not Check Your Access', 'Managing exams needs a connection to check that you teach. Try again in a moment.']
-            : ['No Access', `Managing exams is only for lecturers. ${currentUser?.email || 'This account'} is signed in as a student.`];
-        return false;
-    }
-    if (!fromManage) {
-        try { dash = await examStore.dashboard(); } catch { dash = null; }
-        if (dash?.courses?.length) return false;
-    }
-    goManage();
-    return true;
-}
-
-function goManage() {
-    examStore.handOverSession();
-    location.replace(new URL('manage/', location.href).href);
+    teaching = false;
+    account = Account.user?.email || '';
 }
 
 
@@ -526,9 +577,9 @@ async function heartbeat() {
     const send = draft && !(draftSent.exam === d.ExamId && draftSent.json === json) ? draft : null;
     let result;
     try {
-        result = await examStore.heartbeat(d?.ExamId, d?.Kind === 'anonymous' ? d.Token : null, send);
+        result = await examStore.heartbeat(d, send);
     } catch {
-        return; // no connection: the next one
+        return; // no connection: the next one (or signed out in another tab: the exam goes on)
     }
     if (send && result?.exam === 'ok') draftSent = { exam: d.ExamId, json };
     if (result.session_until) examStore.extendStudentSession(result.session_until);
@@ -550,9 +601,10 @@ function examTakenElsewhere(details) {
     backToDashboard();
 }
 
-// The Student ID sign-in is over (30 minutes without a check-in outside an exam, or another
-// device signed in): back to the sign-in card. An exam in progress stays saved on the device,
-// and only then is there something to say (message): how to carry on.
+// The sign-in is over (a Student ID one: 30 minutes without a check-in outside an exam, or
+// another device signed in): back to the sign-in card, or to the Google sign-in under it. An exam in
+// progress stays saved on the device, and only then is there something to say (message): how to
+// carry on.
 async function signedOutByServer(message = null) {
     if (examDetails) {
         autoSaveAnswers();
@@ -564,16 +616,17 @@ async function signedOutByServer(message = null) {
         examDetails = null;
         examEndTime = null;
     }
-    examStore.forgetStudentSession();
-    currentUser = null;
+    if (currentUser?.via === 'google') await endSignIn();
+    else examStore.forgetStudentSession();
+    currentUser = await examStore.currentUser();
     dash = null;
-    showView('dashboard');
-    showScreen('login');
+    await openPage();
     if (message) showImprovedNotification('warning', 'Sign In to Continue', message, 0);
 }
 
-// On a shared computer: after 30 minutes without a click or a key, the page signs out (not
-// during an exam). The time is kept in the browser, so a page opened again later counts too.
+// Signed in with a student ID, on a shared computer: after 30 minutes without a click or a key, the
+// page signs out (not during an exam). The time is kept in the browser, so a page opened again
+// later counts too. (A Google sign-in ends by the rule of all pages, ../js/account.js.)
 const IDLE_SIGN_OUT_MS = 30 * 60 * 1000;
 const ACTIVE_KEY = 'examLastActive';
 let activeNoted = 0;
@@ -596,40 +649,34 @@ function setupIdleSignOut() {
     ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(type => document.addEventListener(type, noteActive, { passive: true, capture: true }));
     setInterval(() => {
         if (examDetails) noteActive(); // an exam in progress never signs out for idling
-        else if (currentUser && idleTooLong()) signOutIdle();
+        else if (currentUser?.via === 'student_id' && idleTooLong()) endSignIn().then(() => openPage());
     }, 60 * 1000);
-}
-
-async function signOutIdle() {
-    await examStore.signOut();
-    currentUser = null;
-    dash = null;
-    activeNoted = 0;
-    try { localStorage.removeItem(ACTIVE_KEY); } catch { }
-    showView('dashboard');
-    showScreen('login');
 }
 
 
 // === Dashboard ===
-// False when the Student ID sign-in turned out to be over (back at the sign-in card).
-async function loadDashboard() {
+// False when the sign-in turned out to be over (back at the sign-in card). asked: the question, if
+// it is on its way already.
+async function loadDashboard(asked = examStore.dashboard()) {
+    const who = currentUser;
     const courses = document.getElementById('dash-courses');
     courses.setAttribute('aria-busy', 'true');
     showView('dashboard');
     setSyncing(true);
     try {
-        dash = await examStore.dashboard();
+        const answer = await asked;
+        if (currentUser !== who) return false; // someone else by now
+        dash = answer;
     } catch (error) {
         courses.removeAttribute('aria-busy');
         courses.innerHTML = `<p class="exam-empty exam-error">Could not load your courses: ${escapeHtml(error.message)}</p>
             <button type="button" class="btn-sm btn-secondary" data-action="reload"><i class="fa-solid fa-rotate-right" aria-hidden="true"></i> Try again</button>`;
-        return true; // a saved exam can still carry on offline
+        return true;
     } finally {
         setSyncing(false);
     }
     courses.removeAttribute('aria-busy');
-    if (currentUser?.via === 'student_id' && dash.signed_in_by !== 'student_id') {
+    if (dash.signed_in_by !== who.via) {
         await signedOutByServer();
         return false;
     }
@@ -680,6 +727,7 @@ function renderDashboard() {
                 ? `${escapeHtml(dash.email || 'This account')} is not on any course's class list yet.`
                 : 'No courses found for this sign-in.'}</p>
             <p class="form-hint">Your lecturer adds you with the class list. Sign in with the email on it.</p>
+            <button type="button" class="btn-sm btn-secondary" data-action="signout"><i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i> Sign in another way</button>
         </div></div>`;
         return;
     }
@@ -803,13 +851,13 @@ function examRowHtml(exam, course = {}, withCourse = false) {
             <div class="exam-row-title">${title}${type ? `<span class="exam-row-type">${escapeHtml(type)}</span>` : ''}</div>
             ${meta.length ? `<div class="exam-row-meta">${meta.map(m => `<span>${m}</span>`).join('')}</div>` : ''}
         </div>
-        <div class="exam-row-action">${examActionHtml(exam, course.archived)}</div>
+        <div class="exam-row-action">${examActionHtml(exam, course)}</div>
     </div>`;
 }
 
 // What a student can do with an exam now, or where it stands. A past (archived) course's
 // exams can't be started; their grades stay.
-function examActionHtml(exam, archived = false) {
+function examActionHtml(exam, { archived = false, student = null } = {}) {
     const now = examStore.now();
     const starts = exam.starts_at ? Date.parse(exam.starts_at) : null;
     const ends = exam.ends_at ? Date.parse(exam.ends_at) : null;
@@ -826,10 +874,12 @@ function examActionHtml(exam, archived = false) {
     if (archived) return exam.question_count ? '<span class="exam-chip exam-chip-missed">Not taken</span>' : '';
     if (!exam.question_count) return starts && starts > now ? '<span class="exam-chip">Upcoming</span>' : '';
     // Each named exam takes one way of signing in: Google, or the student ID and exam password.
-    if (exam.is_open && dash?.signed_in_by && exam.sign_in !== dash.signed_in_by) {
-        return exam.sign_in === 'google'
-            ? '<span class="exam-chip exam-chip-missed" title="Sign out, then sign in with Google to start it"><i class="fa-brands fa-google" aria-hidden="true"></i>Needs Google sign-in</span>'
-            : '<span class="exam-chip exam-chip-missed" title="Sign out, then sign in with your student ID no. and the exam password to start it"><i class="fa-solid fa-id-card" aria-hidden="true"></i>Needs Student ID No.</span>';
+    // Signed in with Google, the class list has the student ID: Start asks for the password.
+    if (exam.is_open && dash?.signed_in_by === 'student_id' && exam.sign_in === 'google') {
+        return '<span class="exam-chip exam-chip-missed" title="Sign out, then sign in with Google to start it"><i class="fa-brands fa-google" aria-hidden="true"></i>Needs Google sign-in</span>';
+    }
+    if (exam.is_open && dash?.signed_in_by === 'google' && exam.sign_in === 'student_id' && !student?.student_no) {
+        return '<span class="exam-chip exam-chip-missed" title="The class list does not have yours yet: ask your lecturer"><i class="fa-solid fa-id-card" aria-hidden="true"></i>Needs Student ID No.</span>';
     }
     // A Student ID sign-in opens the one exam whose password it was made with.
     if (exam.is_open && dash?.signed_in_by === 'student_id' && dash.signed_in_exam && exam.id !== dash.signed_in_exam) {
@@ -862,6 +912,7 @@ function handleDashboardClick(e) {
     const btn = e.target.closest('[data-action]');
     if (!btn) return;
     if (btn.dataset.action === 'reload') { btn.disabled = true; loadDashboard(); return; }
+    if (btn.dataset.action === 'signout') { handleSignoutClick(); return; }
     const { exam } = findExam(btn.closest('[data-exam-id]').dataset.examId);
     if (!exam) return;
     if (btn.dataset.action === 'start') openStartDialog(exam);
@@ -870,8 +921,8 @@ function handleDashboardClick(e) {
 }
 
 async function backToDashboard() {
-    if (currentUser) await loadDashboard();
-    else showScreen('login');
+    if (currentUser && dash) await loadDashboard();
+    else await openPage();
 }
 
 
@@ -879,9 +930,11 @@ async function backToDashboard() {
 // Named exams: "Are you ready to start?", a short card as the countdown's: the minutes left in a
 // ring, when it ends, what leaving does, and the exam password when it has one (not again when
 // the student signed in with it). Handed back, or begun on another computer: "Are you ready to
-// continue?", where they left off.
+// continue?", where they left off. byId: signed in with Google, an exam by Student ID No.; its
+// password signs them in for it, with the number on the class list.
 function openStartDialog(exam) {
     const { course } = findExam(exam.id);
+    const student = course?.student || {}, byId = exam.sign_in === 'student_id' && dash.signed_in_by === 'google';
     const continuing = !exam.new_paper && !!(exam.returned || exam.started);
     const ends = `<strong>${escapeHtml(formatTime(exam.ends_at))}</strong>`;
     const text = exam.new_paper ? `Your lecturer gave you a new paper: new questions, without your earlier answers. It ends at ${ends}.`
@@ -894,7 +947,8 @@ function openStartDialog(exam) {
         title: continuing ? 'Are you ready to continue?' : 'Are you ready to start?',
         body: readyCardHtml({
             exam, course, title: continuing ? 'Are you ready to continue?' : 'Are you ready to start?', text,
-            fields: exam.has_password && !exam.password_entered ? `<div class="form-group"><label class="form-label" for="modal-password">Exam password</label>
+            who: [student.name || currentUser?.name, student.student_no],
+            fields: byId || exam.has_password && !exam.password_entered ? `<div class="form-group"><label class="form-label" for="modal-password">Exam password</label>
                 <input type="text" id="modal-password" class="secret-field" ${NOT_A_LOGIN} required></div>` : '',
         }),
         cancelLabel: 'Not yet',
@@ -903,8 +957,17 @@ function openStartDialog(exam) {
             const password = document.getElementById('modal-password')?.value || null;
             setSyncing(true);
             try {
+                if (byId) {
+                    await signInForExam(exam, student.student_no, password);
+                    const saved = readExamState(); // begun on this computer: carried on from what it has
+                    if (saved && ownsSavedExam(saved)) return continueSavedExam(saved);
+                }
                 beginExam(await examStore.startExam(exam.id, password), 'named');
             } catch (error) {
+                if (byId) { // still on the dashboard of their Google sign-in
+                    await examStore.signOut({ google: false });
+                    currentUser = await examStore.currentUser();
+                }
                 throw groupTurnError(error);
             } finally {
                 setSyncing(false);
@@ -912,6 +975,19 @@ function openStartDialog(exam) {
         },
     });
     setUpClipboardStep(exam.settings);
+}
+
+// The Student ID sign-in from the dashboard, over the Google one, for one exam.
+async function signInForExam(exam, studentNo, password) {
+    let session;
+    try {
+        session = await examStore.signInWithStudentId(studentNo, password, true);
+    } catch (error) {
+        throw error.code === '28P01' ? new Error('The exam password is incorrect') : new Error(signInRefusal(error)[1]);
+    }
+    if (session.exam_id !== exam.id) throw new Error('This is another exam\'s password');
+    currentUser = await examStore.currentUser();
+    noteActive(true);
 }
 
 // The exam password and the IDs are not an account's: no password field (password managers
@@ -928,10 +1004,10 @@ function leaveRuleShort(settings = {}) {
 }
 
 // The card before an exam (#modal-overlay.is-ready): the minutes left in a ring (to continue as
-// much as to start: the exam ends at its time), the question, the exam, a line or two, the
-// fields, and what is recorded.
+// much as to start: the exam ends at its time), the question, the exam, who takes it (the browser
+// may have someone else signed in), a line or two, the fields, and what is recorded.
 const READY_RING = 2 * Math.PI * 54;
-function readyCardHtml({ exam, course = null, title, text, fields = '' }) {
+function readyCardHtml({ exam, course = null, title, text, who = [], fields = '' }) {
     const end = Date.parse(exam.ends_at), start = Date.parse(exam.starts_at);
     const span = (Number(exam.duration_minutes) || 0) * 60000 || (end - start) || 0;
     const left = Number.isFinite(end) ? Math.max(0, Math.min(end - examStore.now(), span || Infinity)) : NaN;
@@ -946,6 +1022,7 @@ function readyCardHtml({ exam, course = null, title, text, fields = '' }) {
     return `${ring}
         <h2 id="ready-title">${escapeHtml(title)}</h2>
         <p class="ready-exam">${of}</p>
+        ${who[0] ? `<p class="ready-who">${who.filter(Boolean).map(escapeHtml).join(' · ')}</p>` : ''}
         <p class="ready-text">${text}</p>
         <p>${escapeHtml(leaveRuleShort(exam.settings))}</p>
         ${fields}
@@ -1153,12 +1230,8 @@ function startIntegrity(saved = null, movedSince = null) {
         locked: () => leaveMode() === 'locked', settings: d.Settings, preview: d.Kind === 'preview' });
 }
 
-// A saved named exam belongs to whoever is signed in now (by email or student ID).
-function ownsSavedExam(saved) {
-    const student = saved.examDetails.Student || {};
-    return (student.email && student.email === dash?.email) ||
-        (dash?.courses || []).some(c => c.student?.student_no && c.student.student_no === student.student_no);
-}
+// Whether a saved named exam belongs to whoever is signed in now.
+const ownsSavedExam = saved => examStore.isTaker(saved.examDetails);
 
 // The course (code and name) above the exam's name; nothing else. The page in the course's
 // colours meanwhile.
@@ -1174,20 +1247,18 @@ async function sendSubmission(submission) {
     setSyncing(true);
     try {
         if (examDetails.Kind === 'anonymous') await examStore.anonymousSubmit(examDetails.Token, submission);
-        else await examStore.submitExam(examDetails.ExamId, submission);
+        else await examStore.submitExam(examDetails, submission);
     } finally {
         setSyncing(false);
     }
 }
 
-// Ends a sign-in once its exam is over, so the next student at this computer starts afresh.
+// Ends a sign-in once its exam is over, so the next student at this computer starts afresh
+// (endSignIn). True when nobody is signed in any more.
 async function signOutAfterExam() {
     if (!currentUser) return false;
-    await examStore.signOut();
-    currentUser = null;
-    dash = null;
-    teaching = null;
-    return true;
+    await endSignIn({ exam: true });
+    return !currentUser;
 }
 
 // === After Submit: the result, plain to see ===
@@ -1242,8 +1313,8 @@ function doneText(exam, signedOut) {
     const after = signedOut ? ' You have been signed out, so the next student can use this computer.' : '';
     return exam.Kind === 'anonymous'
         ? `${at} Your answers are with your lecturer, and a backup file was saved to your downloads. Your exam code, <strong>${escapeHtml(exam.ExamCode)}</strong>, was never linked to you:
-           your grade reaches you through EIS once your lecturer enters it, and to see your answers, visit your lecturer.`
-        : `${at} Your answers are with your lecturer; a backup is in your downloads. Sign in to see your grade once it is released.${after}`;
+           your grade reaches you through EIS once your lecturer enters it, and to see your answers, visit your lecturer.${after}`
+        : `${at} Your answers are with your lecturer; a backup is in your downloads. ${currentUser ? 'Your grade is here once it is released.' : 'Sign in to see your grade once it is released.'}${after}`;
 }
 
 // Called by taking.js when the answers could not reach the server: they wait in the outbox,
@@ -1291,7 +1362,7 @@ async function retryFailedSubmission(btn) {
     setSyncing(true);
     try {
         if (failed.exam.Kind === 'anonymous') await examStore.anonymousSubmit(failed.exam.Token, failed.submission);
-        else await examStore.submitExam(failed.exam.ExamId, failed.submission);
+        else await examStore.submitExam(failed.exam, failed.submission);
     } catch (error) {
         setSyncing(false);
         if (/already submitted/i.test(error.message)) { clearSavedExam(); return onExamSubmitted(failed.exam); }

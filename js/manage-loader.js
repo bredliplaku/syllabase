@@ -1,8 +1,8 @@
 // Mounts another page of this site at this address, as embed.js does on lecturer websites, so
 // each page's markup lives in one file only. data-page names which:
 // - syllatest (exam/manage/, the default): the course editor's own page (the site's index.html)
-//   in Syllatest mode: only the Exams, Grading and Students tabs (js/course-editor.js),
-//   Syllatest's name, and a sign-in that goes through the exam page.
+//   in Syllatest mode: only the Exams, Grading and Students tabs (js/course-editor.js), and
+//   Syllatest's name.
 // - timetable (/timetable/?manage): the timetable's panel, timetable/manage.html. The public
 //   timetable's index.html runs this, and reads the rest of itself as hidden text.
 // The mounted page's inline scripts are left out; its stylesheets and scripts load in its order.
@@ -16,8 +16,8 @@
     syllatest: {
       src: new URL('index.html', siteRoot),
       name: 'Syllatest',
-      // Not needed here: the homepage's course list, One Tap and the Drive picker (the tabs
-      // that use Drive are not shown).
+      // Not needed here: the homepage's course list and the Drive picker (the tabs that use
+      // Drive are not shown). js/account.js adds Google's sign-in script when it asks for it.
       skip: [/\/js\/course-finder\.js$/, /accounts\.google\.com\/gsi\//, /apis\.google\.com\/js\/api\.js/],
       prepare: page => { makeSyllatest(page); window.TEACHING_SYLLATEST = true; },
       ownTitle: true, // this page's title, not the editor's
@@ -58,11 +58,7 @@
       const script = document.createElement('script');
       Object.entries(attributes).forEach(([key, value]) => script.setAttribute(key, value));
       script.async = !ordered; // in order: run in the page's order, downloaded side by side
-      script.onload = () => {
-        // Google's sign-in prompt, if the login screen was already waiting for it.
-        if (new URL(src).hostname === 'accounts.google.com') window._gsiOnLoad?.();
-        resolve();
-      };
+      script.onload = resolve;
       script.onerror = () => {
         if (new URL(src).origin === siteRoot.origin && !('data-teaching-optional' in attributes)) reject(new Error(`${src} could not load`));
         else { console.warn(`${config.name}: ${src} could not load.`); resolve(); }
@@ -75,8 +71,7 @@
   // What makes the editor's page Syllatest's: its name, and a sign-in card for lecturers in
   // place of the homepage's course list.
   function makeSyllatest(page) {
-    page.getElementById('course-finder')?.remove();
-    page.querySelector('.signin-links')?.remove();
+    page.querySelectorAll('#course-finder, .signin-row > .signin-link, .skel-finder, .skel-home-row > :not(.skel-home-signin)').forEach(node => node.remove());
     const title = page.querySelector('.signin-title');
     if (title) title.textContent = 'Syllatest';
     const tagline = page.querySelector('.signin-tagline');
@@ -91,19 +86,6 @@
     if (topTitle) topTitle.innerHTML = '<i class="fa-solid fa-clipboard-question syllatest-logo" aria-hidden="true"></i><span class="top-bar-title-text">Syllatest</span>';
     const empty = page.querySelector('.no-course p');
     if (empty) empty.textContent = 'Choose a course from the list to manage its exams.';
-    // Signed in without teaching access (a student): "No Access", and the way to their exams.
-    const refused = page.querySelector('#error-screen .error-card');
-    if (refused) {
-      refused.querySelector('h2').textContent = 'No Access';
-      // A button like Sign out beside it (the site's buttons are <button>s).
-      const link = page.createElement('button');
-      link.type = 'button';
-      link.className = 'btn-secondary error-student-link';
-      link.dataset.href = studentPage.href;
-      link.setAttribute('onclick', 'location.href = this.dataset.href');
-      link.innerHTML = '<i class="fa-solid fa-arrow-left" style="margin-right:6px" aria-hidden="true"></i>Syllatest for students';
-      refused.querySelector('button')?.before(link);
-    }
   }
 
   // A script's data-* and crossorigin attributes, as the mounted page gives them.

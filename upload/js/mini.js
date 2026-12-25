@@ -44,7 +44,7 @@
     const [colour, icon, label] = mini.shown ? ['btn-more', 'fa-solid fa-xmark', 'Close'] : COURSE_ACTIONS[action], html = `<span><i class="${icon}" aria-hidden="true"></i> ${label}</span>`;
     if (button.innerHTML === html) return;
     button.innerHTML = html;
-    button.classList.remove('btn-more', 'btn-purple', 'btn-blue');
+    button.classList.remove('btn-more', 'btn-green', 'btn-blue');
     button.classList.add(colour);
   }
   function briefHtml(U) {
@@ -86,7 +86,7 @@
   function mount() {
     minis.forEach(mini => place(mini));
     seen?.disconnect();
-    if (Uploader.signedIn()) document.querySelectorAll('.upload-card[data-upload-box]').forEach(card => seen?.observe(card));
+    if (Account.user) document.querySelectorAll('.upload-card[data-upload-box]').forEach(card => seen?.observe(card));
   }
 
   // Back from Google: the same card, open.

@@ -1,7 +1,9 @@
-/* The signed-out pages, all one column in the middle of the window: the homepage (.is-home: the
-   students' links and "Browse courses", js/course-finder.js, with Sign in in the corner), and the
-   sign-in pages: ?manage (.is-admin, also a lecturer website's: Sign in, then "Browse courses"),
-   Syllatest's and the timetable's (Sign in only). */
+/* The signed-out pages, one column in the middle of the window: a title, one row of buttons all
+   alike and, under it, the course list as a card (js/course-finder.js).
+   - The homepage (.is-home): Courses, Timetable, Exams; in the corner Sign in, or the photo of the
+     student who is signed in.
+   - ?manage (.is-admin, also a lecturer website's): Sign in, Courses.
+   - Syllatest's and the timetable's: Sign in alone. */
 
 #login-screen.signin-home {
   --finder-surface: var(--card-background);
@@ -18,18 +20,16 @@
   --finder-duration: 0.25s;
   position: relative;
   flex-direction: column;
-  gap: 10px;
 }
 
 /* With a course list the column glides up as the list opens, so it has the window's height. */
 #login-screen.signin-home:is(.is-home, .is-admin) {
   justify-content: flex-start;
-  padding: max(72px, 46dvh - 190px) 16px 72px;
-  transition: padding-top var(--finder-duration) ease, gap var(--finder-duration) ease;
+  padding: max(72px, 40dvh - 90px) 16px 72px;
+  transition: padding-top var(--finder-duration) ease;
 }
 
 #login-screen.signin-home.finder-open:is(.is-home, .is-admin) {
-  gap: 18px;
   padding-top: 72px;
 }
 
@@ -39,7 +39,7 @@
   }
 }
 
-/* ── Title and sign-in button ── */
+/* ── Title ── */
 .signin-head {
   display: flex;
   flex-direction: column;
@@ -78,71 +78,6 @@
   border-radius: 18px;
 }
 
-.signin-action {
-  width: 100%;
-  max-width: 320px;
-  margin-top: 22px;
-}
-
-.signin-action .signin-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  width: 100%;
-  min-height: 50px;
-  margin: 0;
-  padding: 7px;
-  border: 0;
-  border-radius: 25px;
-  background: var(--primary-color);
-  color: #fff;
-  font-family: inherit;
-  font-size: 0.95em;
-  font-weight: 600;
-  box-shadow: none;
-}
-
-.signin-action .signin-btn:hover {
-  background: var(--primary-dark);
-  box-shadow: none;
-  filter: none;
-}
-
-.signin-action .signin-btn:focus-visible {
-  outline: 2px solid var(--finder-accent);
-  outline-offset: 3px;
-}
-
-/* Google's colours need a white ground; on the blue they'd clash. */
-.signin-action .google-icon {
-  flex-shrink: 0;
-  width: 36px;
-  height: 36px;
-  margin-right: auto;
-  padding: 8px;
-  border-radius: 50%;
-  background: #fff;
-}
-
-/* While signing in, the spinner takes the icon's place so the label stays put. */
-.signin-action .signin-spinner {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--primary-text);
-  font-size: 18px;
-}
-
-/* Balances the icon disc so the label stays centred in the button. */
-.signin-action .signin-btn::after {
-  content: "";
-  flex-shrink: 0;
-  width: 36px;
-  margin-left: auto;
-}
-
-/* The homepage is the students': Sign in, for lecturers, is small in the corner. */
 .is-home .signin-title {
   font-size: 2.5em !important;
 }
@@ -151,25 +86,147 @@
   font-size: 1em;
 }
 
-.is-home .signin-action {
+/* ── The row: its ends are round, and each button rounds fully under the pointer, as the course
+   page's do ── */
+.signin-row {
+  display: flex;
+  justify-content: center;
+  gap: 2px;
+  margin-top: 24px;
+}
+
+.signin-row>* {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 138px;
+  height: 40px;
+  margin: 0;
+  padding: 0 6px;
+  border: 1px solid var(--finder-border);
+  border-radius: 8px;
+  background: var(--finder-surface);
+  color: var(--finder-text);
+  font-family: inherit;
+  font-size: 0.9em;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+  box-shadow: none;
+  transition: border-radius 0.25s cubic-bezier(.4, 0, .2, 1), border-color 0.25s ease, background-color 0.25s ease, color 0.25s ease;
+}
+
+.is-home .finder-toggle,
+.is-admin .signin-btn {
+  border-radius: 20px 8px 8px 20px;
+}
+
+.is-home .signin-link:last-child,
+.is-admin .finder-toggle {
+  border-radius: 8px 20px 20px 8px;
+}
+
+/* No courses to list: the row starts with Timetable. */
+.signin-row>[hidden] {
+  display: none;
+}
+
+.signin-row>.finder-toggle[hidden]+.signin-link {
+  border-radius: 20px 8px 8px 20px;
+}
+
+.signin-home .signin-row>:is(:hover, :focus-visible, :only-child, [aria-expanded="true"]) {
+  border-radius: 20px;
+}
+
+.signin-row>:hover {
+  border-color: color-mix(in srgb, var(--finder-accent-text) 55%, transparent);
+  box-shadow: none;
+  filter: none;
+}
+
+.signin-row>:active {
+  transform: none;
+  filter: none;
+}
+
+.signin-row>:focus-visible {
+  outline: 2px solid var(--finder-accent);
+  outline-offset: 2px;
+}
+
+.signin-row i {
+  color: var(--finder-accent-text);
+}
+
+.signin-row .finder-chevron {
+  font-size: 0.7em;
+  color: inherit;
+  opacity: 0.65;
+  transition: transform var(--finder-duration) ease;
+}
+
+/* The list is open. */
+.finder-toggle[aria-expanded="true"] {
+  border-color: transparent;
+  background: var(--finder-accent);
+  color: #fff;
+}
+
+.finder-toggle[aria-expanded="true"] i {
+  color: inherit;
+}
+
+.finder-toggle[aria-expanded="true"] .finder-chevron {
+  transform: rotate(180deg);
+}
+
+.is-admin .finder-toggle[aria-expanded="true"] {
+  background: var(--finder-accent-soft);
+  color: var(--finder-accent-text);
+}
+
+/* Sign in: what a sign-in page is for. */
+.signin-row>.signin-btn {
+  border-color: transparent;
+  background: var(--finder-accent);
+  color: #fff;
+}
+
+.signin-row>.signin-btn:hover {
+  background: var(--primary-dark);
+}
+
+/* Google's colours need a white ground; on the blue they'd clash. */
+.signin-row .google-icon {
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  padding: 4px;
+  border-radius: 50%;
+  background: #fff;
+  font-size: 14px;
+  line-height: 1;
+  color: var(--primary-color);
+}
+
+/* On the homepage it is small and in the corner, where the person's photo comes once signed in. */
+#login-screen.is-home :is(.signin-btn, .account) {
   position: absolute;
   top: 16px;
   right: 16px;
-  width: auto;
-  margin: 0;
 }
 
 #login-screen.is-home .signin-btn {
   width: auto;
-  min-height: 40px;
-  gap: 8px;
-  padding: 0 17px 0 13px;
-  border: 1px solid var(--finder-border);
-  border-radius: 20px;
+  height: 38px;
+  padding: 0 16px 0 13px;
+  border-color: var(--finder-border);
+  border-radius: 19px;
   background: var(--finder-surface);
   color: var(--finder-text);
-  font-size: 0.88em;
-  white-space: nowrap;
 }
 
 #login-screen.is-home .signin-btn:hover {
@@ -177,102 +234,25 @@
 }
 
 #login-screen.is-home .google-icon {
-  width: 18px;
-  height: 18px;
-  margin: 0;
+  width: 17px;
+  height: 17px;
   padding: 0;
   background: none;
+  font-size: 17px;
 }
 
-#login-screen.is-home .signin-btn::after {
-  content: none;
-}
-
-/* The class timetable and the exams, on the homepage only: one group as wide as "Browse courses"
-   under it, with round ends, each rounding fully under the pointer, as the course page's
-   buttons. */
-.signin-links {
-  display: flex;
-  gap: 2px;
-}
-
-.signin-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 38px;
-  padding: 0 16px 0 14px;
-  border: 1px solid var(--finder-border);
-  border-radius: 8px;
-  background: var(--finder-surface);
-  color: var(--finder-text);
-  font-size: 0.85em;
-  font-weight: 600;
-  text-decoration: none;
-  transition: border-radius 0.25s cubic-bezier(.4, 0, .2, 1), border-color 0.25s ease;
-}
-
-.signin-link:first-child {
-  border-radius: 20px 8px 8px 20px;
-}
-
-.signin-link:last-child {
-  border-radius: 8px 20px 20px 8px;
-}
-
-.signin-link:is(:hover, :focus-visible) {
-  border-radius: 20px;
-}
-
-.signin-link:hover {
-  border-color: color-mix(in srgb, var(--finder-accent-text) 55%, transparent);
-}
-
-.signin-link:focus-visible {
-  outline: 2px solid var(--finder-accent);
-  outline-offset: 2px;
-}
-
-.signin-link>i,
-.signin-link>svg {
-  color: var(--finder-accent-text);
-}
-
-.is-home .signin-links {
-  width: 100%;
-  margin-top: 24px;
-}
-
-.is-home .signin-link {
-  flex: 1;
-  justify-content: center;
-  min-height: 48px;
-  padding-inline: 12px;
-  font-size: 0.95em;
-}
-
-#login-screen:not(.is-home) .signin-links {
+.is-signed-in .signin-btn,
+.is-home:not(.is-signed-in) .account,
+.is-admin a.signin-link {
   display: none;
 }
 
 /* ── Course finder ── */
 .course-finder {
   width: 100%;
-  max-width: 320px;
-  background: var(--finder-surface);
-  color: var(--finder-text);
-  border: 1px solid var(--finder-border);
-  border-radius: 25px;
-  transition: max-width var(--finder-duration) ease, border-radius var(--finder-duration) ease;
-}
-
-.course-finder.is-open {
   max-width: 640px;
-  border-radius: 20px;
-}
-
-.is-home .course-finder:not(.is-open) {
-  max-width: 400px;
+  margin-top: 18px;
+  color: var(--finder-text);
 }
 
 .course-finder [hidden] {
@@ -310,60 +290,6 @@
   border: 0;
 }
 
-/* ── "Browse courses": as the buttons above it ── */
-.course-finder .finder-toggle {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  min-height: 48px;
-  margin: 0;
-  padding: 0 18px;
-  border: 0;
-  border-radius: 24px;
-  background: transparent;
-  color: inherit;
-  box-shadow: none;
-  font-family: inherit;
-  font-size: 0.95em;
-  font-weight: 600;
-}
-
-.course-finder .finder-toggle:hover {
-  background: var(--finder-tint);
-  box-shadow: none;
-  filter: none;
-}
-
-.course-finder .finder-toggle:focus-visible {
-  outline: 2px solid var(--finder-accent);
-  outline-offset: -2px;
-}
-
-.course-finder.is-open .finder-toggle {
-  border-radius: 19px 19px 0 0;
-}
-
-.finder-toggle-icon {
-  width: 18px;
-  color: var(--finder-accent-text);
-}
-
-.finder-toggle-title {
-  flex: 1;
-}
-
-.finder-chevron {
-  flex-shrink: 0;
-  width: 18px;
-  color: var(--finder-muted);
-  transition: transform var(--finder-duration) ease;
-}
-
-.course-finder.is-open .finder-chevron {
-  transform: rotate(180deg);
-}
-
 /* ── Panel: grid rows animate 0fr → 1fr, so it opens to its natural height. ── */
 .finder-panel {
   display: grid;
@@ -375,16 +301,21 @@
   grid-template-rows: 1fr;
 }
 
-/* Hidden once closed, so its controls leave the tab order. */
+/* Hidden once closed, so its controls leave the tab order (and no snow or lights settle on it). */
 .finder-panel-inner {
   min-height: 0;
   overflow: hidden;
   visibility: hidden;
-  transition: visibility 0s linear var(--finder-duration);
+  border: 1px solid var(--finder-border);
+  border-radius: 20px;
+  background: var(--finder-surface);
+  opacity: 0;
+  transition: opacity var(--finder-duration) ease, visibility 0s linear var(--finder-duration);
 }
 
 .course-finder.is-open .finder-panel-inner {
   visibility: visible;
+  opacity: 1;
   transition-delay: 0s;
 }
 
@@ -392,15 +323,14 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 14px 16px 16px;
-  border-top: 1px solid var(--finder-border);
+  padding: 16px;
 }
 
-/* ── Search, and Current / Past / All beside it ── */
+/* ── Search, the filter button, and the tabs beside it ── */
 .finder-top {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .finder-search {
@@ -413,7 +343,7 @@
 .finder-search>svg {
   position: absolute;
   top: 50%;
-  left: 17px;
+  left: 15px;
   transform: translateY(-50%);
   color: var(--finder-muted);
   font-size: 0.9em;
@@ -423,15 +353,15 @@
 /* 16px: iOS zooms into smaller inputs when they are focused. */
 .course-finder input[type="search"] {
   width: 100%;
-  height: 44px;
+  height: 40px;
   margin: 0;
-  padding: 0 16px 0 44px;
+  padding: 0 14px 0 40px;
   font-family: inherit;
   font-size: 16px;
   color: inherit;
   background: var(--finder-tint);
   border: 1px solid transparent;
-  border-radius: 22px;
+  border-radius: 20px;
   box-shadow: none;
   outline: none;
   appearance: none;
@@ -448,13 +378,50 @@
   border-color: var(--finder-accent);
 }
 
+.course-finder .finder-filter {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: var(--finder-tint);
+  color: var(--finder-muted);
+  box-shadow: none;
+  font-size: 0.85em;
+}
+
+.course-finder .finder-filter:hover {
+  color: var(--finder-text);
+  box-shadow: none;
+  filter: none;
+}
+
+.course-finder .finder-filter[aria-expanded="true"] {
+  color: var(--finder-accent-text);
+}
+
+/* One of its lists is set. */
+.course-finder .finder-filter.is-set {
+  background: var(--finder-accent-soft);
+  color: var(--finder-accent-text);
+}
+
+.course-finder :is(.finder-filter, .finder-tabs button, .finder-empty button):focus-visible {
+  outline: 2px solid var(--finder-accent);
+  outline-offset: 2px;
+}
+
 .finder-tabs {
   position: relative;
   display: inline-flex;
   flex-shrink: 0;
   gap: 2px;
   padding: 3px;
-  border-radius: 999px;
+  border-radius: 20px;
   background: var(--finder-tint);
   isolation: isolate;
 }
@@ -497,9 +464,9 @@
 
 .course-finder .finder-tabs button {
   transition: color 280ms ease;
-  min-height: 38px;
+  min-height: 34px;
   margin: 0;
-  padding: 6px 14px;
+  padding: 4px 13px;
   border: 0;
   border-radius: 999px;
   background: transparent;
@@ -537,21 +504,16 @@
   color: var(--finder-muted);
 }
 
-/* ── Lecturer, programme, term: each as wide as what it shows, together the whole row ── */
+/* ── Lecturer, programme, term: as wide as each other, wider only for a long name ── */
 .finder-filters {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
 
-.finder-filters:not(:has(> :not([hidden]))) {
-  display: none;
-}
-
 .finder-pick {
   display: flex;
-  flex: 1 1 auto;
-  min-width: 0;
+  flex: 1 1 0;
 }
 
 .course-finder .finder-pick select {
@@ -560,15 +522,15 @@
   width: auto;
   min-width: 0;
   max-width: 100%;
-  height: 40px;
+  height: 38px;
   margin: 0;
-  padding: 0 34px 0 14px;
+  padding: 0 30px 0 14px;
   font-family: inherit;
   font-size: 0.85em;
   color: inherit;
   background: var(--finder-surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23888' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 13px center / 11px;
   border: 1px solid var(--finder-border);
-  border-radius: 20px;
+  border-radius: 19px;
   box-shadow: none;
   appearance: none;
   -webkit-appearance: none;
@@ -823,52 +785,55 @@ html[data-theme="dark"] #login-screen.signin-home {
   }
 }
 
-/* ── Phones: search, tabs and lists one under the other, thumb-sized ── */
+/* ── Phones: the row across the screen; search, tabs and lists one under the other ── */
 @media (max-width: 600px) {
   #login-screen.signin-home:is(.is-home, .is-admin) {
     padding-inline: 12px;
   }
 
+  .is-home .signin-row,
+  .is-admin .signin-row {
+    width: 100%;
+    max-width: 420px;
+  }
+
+  .is-home .signin-row>*,
+  .is-admin .signin-row>* {
+    flex: 1 1 0;
+    width: auto;
+    height: 42px;
+  }
+
+  #login-screen.is-home :is(.signin-btn, .account) {
+    top: 12px;
+    right: 12px;
+  }
+
   .finder-body {
-    gap: 8px;
     padding: 12px;
   }
 
   .finder-top {
     flex-wrap: wrap;
-    gap: 8px;
   }
 
-  .finder-search,
   .finder-tabs {
     flex: 1 1 100%;
   }
 
   .course-finder .finder-tabs button {
-    flex: 1;
-    padding: 6px 8px;
+    flex: 1 1 auto;
+    padding: 4px 6px;
   }
 
-  /* One row, swiped sideways, fading at an edge with more past it (js/rows.js fade). */
-  .finder-filters {
-    flex-wrap: nowrap;
-    margin: 0 -12px;
-    padding: 0 12px;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  .finder-filters::-webkit-scrollbar {
-    display: none;
-  }
-
-  .finder-pick {
-    flex: 1 0 auto;
+  /* The lecturer on a line of their own. 16px: iOS zooms into smaller lists too. */
+  .finder-pick:not(:only-child):first-child {
+    flex-basis: 100%;
   }
 
   .course-finder .finder-pick select {
-    height: 44px;
-    border-radius: 22px;
+    height: 40px;
+    border-radius: 20px;
     font-size: 16px;
   }
 
@@ -891,22 +856,29 @@ html[data-theme="dark"] #login-screen.signin-home {
   }
 }
 
+/* The narrowest phones. */
+@media (max-width: 350px) {
+  .signin-row>* {
+    gap: 6px;
+    padding: 0 2px;
+    font-size: 0.85em;
+  }
+}
+
 /* ── Loading placeholder, signed out (index.html #boot-skeleton): the title, the buttons and the
-   courses where they will appear. js/skeleton.js marks the sign-in pages and whether the list
-   starts open; colours and motion are main.css's. ── */
+   courses where they will appear. js/skeleton.js marks the sign-in pages, whether the list starts
+   open, and someone signed in; colours and motion are main.css's. ── */
 .skel-home {
   position: relative;
   flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
   min-height: 0;
-  padding: max(72px, 46dvh - 190px) 16px 0;
+  padding: max(72px, 40dvh - 90px) 16px 0;
 }
 
 html[data-skeleton-finder="open"] .skel-home {
-  gap: 18px;
   padding-top: 72px;
 }
 
@@ -942,110 +914,90 @@ html[data-skeleton-finder="open"] .skel-home+.skel-footer {
   margin: 9px 0 5px;
 }
 
-.skel-home-signin {
-  position: absolute;
-  top: 16px;
-  right: 16px;
+.skel-home-row {
   display: flex;
-  align-items: center;
   justify-content: center;
-  width: 104px;
-  height: 40px;
-  border-radius: 20px;
-}
-
-.skel-home-signin>.skeleton {
-  width: 58px;
-  height: 10px;
-}
-
-.skel-home-links {
-  display: flex;
   gap: 2px;
-  width: 100%;
   margin-top: 25px;
 }
 
-.skel-home-links>* {
+.skel-home-row>* {
   display: flex;
-  flex: 1;
   align-items: center;
   justify-content: center;
-  height: 48px;
-  border-radius: 20px 8px 8px 20px;
+  width: 138px;
+  height: 40px;
+  border-radius: 8px;
 }
 
-.skel-home-links>:last-child {
-  border-radius: 8px 20px 20px 8px;
-}
-
-.skel-home-links .skeleton {
-  width: 92px;
+.skel-home-row .skeleton {
+  width: 74px;
   height: 10px;
 }
 
+.skel-home-row>:nth-child(2) {
+  border-radius: 20px 8px 8px 20px;
+}
+
+.skel-home-row>:last-child {
+  border-radius: 8px 20px 20px 8px;
+}
+
+.skel-home-row>.skel-home-signin {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  width: 103px;
+  height: 38px;
+  border-radius: 19px;
+}
+
+.skel-home-signin>.skeleton {
+  width: 56px;
+}
+
+html[data-skeleton-account]:not([data-skeleton-admin]) .skel-home-signin {
+  width: 38px;
+}
+
+html[data-skeleton-account]:not([data-skeleton-admin]) .skel-home-signin>.skeleton {
+  display: none;
+}
 
 .skel-finder {
   --skel-i: 1;
+  display: none;
   width: 100%;
-  max-width: 400px;
-  border-radius: 25px;
+  max-width: 640px;
+  margin-top: 18px;
+  border-radius: 20px;
   overflow: hidden;
 }
 
 html[data-skeleton-finder="open"] .skel-finder {
-  max-width: 640px;
-  border-radius: 20px;
-}
-
-.skel-finder-toggle {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 48px;
-}
-
-.skel-finder-toggle>.skeleton {
-  width: 112px;
-  height: 11px;
+  display: block;
 }
 
 .skel-finder-body {
-  display: none;
+  display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 14px 16px 0;
-  border-top: 1px solid var(--skel-line);
+  padding: 16px 16px 0;
 }
 
-html[data-skeleton-finder="open"] .skel-finder-body {
+.skel-finder-top {
   display: flex;
-}
-
-.skel-finder-top,
-.skel-finder-picks {
-  display: flex;
-  gap: 10px;
-}
-
-.skel-finder-picks {
   gap: 8px;
 }
 
 .skel-finder-search {
   flex: 1;
-  height: 44px;
-  border-radius: 22px;
+  height: 40px;
+  border-radius: 20px;
 }
 
 .skel-finder-tabs {
-  width: 196px;
-  height: 44px;
-  border-radius: 22px;
-}
-
-.skel-finder-picks>* {
-  flex: 1;
+  width: 236px;
   height: 40px;
   border-radius: 20px;
 }
@@ -1096,15 +1048,11 @@ html[data-skeleton-finder="open"] .skel-finder-body {
   height: 10px;
 }
 
-/* A sign-in page: the brand-coloured button under the title, narrower. Without a course list
-   (the timetable's) it is all in the middle. */
+/* A sign-in page: Sign in, in the brand colour, then Courses. Without a course list (Syllatest's,
+   the timetable's) Sign in alone, all of it in the middle. */
 .skel-home:not(:has(.skel-finder)) {
   justify-content: center;
   padding-block: 40px;
-}
-
-html[data-skeleton-admin] .skel-home-links {
-  display: none;
 }
 
 html[data-skeleton-admin] .skel-home-title {
@@ -1119,38 +1067,29 @@ html[data-skeleton-admin] .skel-home-tagline {
   margin: 9px 0 4px;
 }
 
-html[data-skeleton-admin] .skel-home-signin {
-  --skel-i: 1;
+html[data-skeleton-admin] .skel-home-row>.skel-home-signin {
   position: static;
-  justify-content: space-between;
-  width: 100%;
-  max-width: 320px;
-  height: 50px;
-  margin-top: 22px;
-  padding: 7px;
-  border: 0;
-  border-radius: 25px;
+  width: 138px;
+  height: 40px;
+  border-color: transparent;
+  border-radius: 20px 8px 8px 20px;
   background: var(--skel-fill);
 }
 
-html[data-skeleton-admin] .skel-home-signin::before,
-html[data-skeleton-admin] .skel-home-signin::after {
-  content: "";
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
+html[data-skeleton-admin] .skel-home-row>:nth-child(2) {
+  border-radius: 8px 20px 20px 8px;
 }
 
-html[data-skeleton-admin] .skel-home-signin::before {
-  background: rgba(255, 255, 255, 0.6);
+html[data-skeleton-admin] .skel-home-row>.skel-home-signin:only-child {
+  border-radius: 20px;
+}
+
+html[data-skeleton-admin] .skel-home-row>:nth-child(n+3) {
+  display: none;
 }
 
 html[data-skeleton-admin] .skel-home-signin>.skeleton {
   background: var(--skel-on-hero);
-}
-
-html[data-skeleton-admin]:not([data-skeleton-finder="open"]) .skel-finder {
-  max-width: 320px;
 }
 
 @media (max-width: 600px) {
@@ -1158,24 +1097,34 @@ html[data-skeleton-admin]:not([data-skeleton-finder="open"]) .skel-finder {
     padding-inline: 12px;
   }
 
+  .skel-home:has(.skel-finder) .skel-home-row {
+    width: 100%;
+    max-width: 420px;
+  }
+
+  .skel-home:has(.skel-finder) .skel-home-row>*,
+  html[data-skeleton-admin] .skel-home:has(.skel-finder) .skel-home-row>.skel-home-signin {
+    flex: 1 1 0;
+    height: 42px;
+  }
+
+  html:not([data-skeleton-admin]) .skel-home .skel-home-row>.skel-home-signin {
+    top: 12px;
+    right: 12px;
+    height: 38px;
+  }
+
   .skel-finder-body {
-    gap: 8px;
     padding: 12px 12px 0;
   }
 
   .skel-finder-top {
     flex-wrap: wrap;
-    gap: 8px;
   }
 
   .skel-finder-search,
   .skel-finder-tabs {
     flex: 1 1 100%;
-  }
-
-  .skel-finder-picks>* {
-    height: 44px;
-    border-radius: 22px;
   }
 
   .skel-finder-rows {
@@ -1184,14 +1133,5 @@ html[data-skeleton-admin]:not([data-skeleton-finder="open"]) .skel-finder {
 
   .skel-finder-row {
     padding: 0 12px;
-  }
-}
-
-/* The narrowest phones: each button as wide as its words. */
-@media (max-width: 350px) {
-  .is-home .signin-link {
-    flex: 1 1 auto;
-    padding-inline: 10px;
-    white-space: nowrap;
   }
 }

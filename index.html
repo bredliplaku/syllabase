@@ -174,14 +174,11 @@
       <div class="skel-home-head">
         <div class="skeleton skel-home-title"></div>
         <div class="skeleton skel-home-tagline"></div>
-        <div class="skel-outline skel-home-signin"><div class="skeleton"></div></div>
-        <div class="skel-home-links"><div class="skel-outline"><div class="skeleton"></div></div><div class="skel-outline"><div class="skeleton"></div></div></div>
       </div>
+      <div class="skel-home-row"><div class="skel-outline skel-home-signin"><div class="skeleton"></div></div><div class="skel-outline"><div class="skeleton"></div></div><div class="skel-outline"><div class="skeleton"></div></div><div class="skel-outline"><div class="skeleton"></div></div></div>
       <div class="skel-outline skel-finder">
-        <div class="skel-finder-toggle"><div class="skeleton"></div></div>
         <div class="skel-finder-body">
           <div class="skel-finder-top"><div class="skeleton skel-finder-search"></div><div class="skeleton skel-finder-tabs"></div></div>
-          <div class="skel-finder-picks"><div class="skel-outline"></div><div class="skel-outline"></div><div class="skel-outline"></div></div>
           <div class="skel-finder-rows">
             <div class="skel-finder-row"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div>
             <div class="skel-finder-row"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div>
@@ -196,8 +193,8 @@
     <div class="skel-footer"><div class="skeleton"></div><div class="skeleton"></div></div>
   </div>
 
-  <!-- The homepage (the students' links and "Browse courses", with Sign in in the corner) and
-       ?manage (Sign in, then "Browse courses"); js/course-finder.js marks which. -->
+  <!-- The homepage (Courses, Timetable and Exams; Sign in, or who is signed in, in the corner)
+       and ?manage (Sign in and Courses); js/course-finder.js marks which. -->
   <div id="login-screen" class="signin-screen signin-home">
     <!-- Back links exist only on a lecturer website's ?manage, where embed.js points
          them at that website's course page and unhides them. -->
@@ -206,58 +203,54 @@
     <header class="signin-head">
       <h1 class="signin-title">Syllabase</h1>
       <p class="signin-tagline">Course materials, syllabi and teaching resources</p>
-      <div class="signin-action" id="signin-action">
-        <button class="btn-google signin-btn" id="signin-btn" type="button" onclick="signIn()"
-          title="For lecturers and admins">
-          <svg class="google-icon" viewBox="0 0 18 18" aria-hidden="true">
-            <path
-              d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844c-.209 1.125-.843 2.078-1.796 2.717v2.258h2.908c1.702-1.567 2.684-3.874 2.684-6.615z"
-              fill="#4285F4" />
-            <path
-              d="M9 18c2.43 0 4.467-.806 5.956-2.18l-2.908-2.259c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 0 0 9 18z"
-              fill="#34A853" />
-            <path
-              d="M3.964 10.71A5.41 5.41 0 0 1 3.682 9c0-.593.102-1.17.282-1.71V4.958H.957A8.996 8.996 0 0 0 0 9c0 1.452.348 2.827.957 4.042l3.007-2.332z"
-              fill="#FBBC05" />
-            <path
-              d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 0 0 .957 4.958L3.964 7.29C4.672 5.163 6.656 3.58 9 3.58z"
-              fill="#EA4335" />
-          </svg>
-          Sign in
-        </button>
-      </div>
-      <!-- Homepage only (css/home.css hides it on ?manage and lecturer websites). -->
-      <nav class="signin-links" aria-label="For students">
-        <a class="signin-link" href="timetable/"><i class="fa-solid fa-calendar-week" aria-hidden="true"></i>Class
-          timetable</a>
-        <a class="signin-link" href="exam/"><i class="fa-solid fa-file-pen" aria-hidden="true"></i>Exams</a>
-      </nav>
     </header>
-    <!-- Every lecturer's courses, opened on that lecturer's page. Filled and shown by
-         js/course-finder.js. -->
-    <section id="course-finder" class="course-finder" aria-label="Courses" data-holiday-decor="roof" hidden>
-      <button type="button" class="finder-toggle" id="finder-toggle" aria-expanded="false" aria-controls="finder-panel">
-        <i class="fa-solid fa-book-open finder-toggle-icon" aria-hidden="true"></i>
-        <span class="finder-toggle-title">Browse courses</span>
-        <i class="fa-solid fa-chevron-down finder-chevron" aria-hidden="true"></i>
+    <!-- One row, its buttons all alike (css/home.css). -->
+    <div class="signin-row">
+      <button class="signin-btn" id="signin-btn" type="button" onclick="signIn()">
+        <svg class="google-icon" viewBox="0 0 18 18" aria-hidden="true">
+          <path
+            d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844c-.209 1.125-.843 2.078-1.796 2.717v2.258h2.908c1.702-1.567 2.684-3.874 2.684-6.615z"
+            fill="#4285F4" />
+          <path
+            d="M9 18c2.43 0 4.467-.806 5.956-2.18l-2.908-2.259c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 0 0 9 18z"
+            fill="#34A853" />
+          <path
+            d="M3.964 10.71A5.41 5.41 0 0 1 3.682 9c0-.593.102-1.17.282-1.71V4.958H.957A8.996 8.996 0 0 0 0 9c0 1.452.348 2.827.957 4.042l3.007-2.332z"
+            fill="#FBBC05" />
+          <path
+            d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 0 0 .957 4.958L3.964 7.29C4.672 5.163 6.656 3.58 9 3.58z"
+            fill="#EA4335" />
+        </svg>
+        Sign in
       </button>
-      <div class="finder-panel" id="finder-panel">
-        <div class="finder-panel-inner">
+      <button type="button" class="signin-link finder-toggle" id="finder-toggle" aria-expanded="false" aria-controls="course-finder"><i
+          class="fa-solid fa-book-open" aria-hidden="true"></i>Courses<i class="fa-solid fa-chevron-down finder-chevron" aria-hidden="true"></i></button>
+      <a class="signin-link" href="timetable/" title="Class timetable"><i class="fa-solid fa-calendar-week" aria-hidden="true"></i>Timetable</a>
+      <a class="signin-link" href="exam/"><i class="fa-solid fa-file-pen" aria-hidden="true"></i>Exams</a>
+    </div>
+    <!-- Every lecturer's courses, opened on that lecturer's page; a signed-in student's own
+         first. Filled and folded by js/course-finder.js. -->
+    <section id="course-finder" class="course-finder" aria-label="Courses" hidden>
+      <div class="finder-panel">
+        <div class="finder-panel-inner" data-holiday-decor="roof">
           <div class="finder-body">
             <div class="finder-top">
               <div class="finder-search">
                 <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-                <input type="search" id="finder-search" placeholder="Search by course, code or lecturer"
+                <input type="search" id="finder-search" placeholder="Search courses"
                   aria-label="Search courses by code, name, lecturer, semester or year" autocomplete="off" enterkeyhint="search">
               </div>
+              <button type="button" class="finder-filter" id="finder-filter" aria-expanded="false" aria-controls="finder-filters"
+                aria-label="Filter" title="Filter" hidden><i class="fa-solid fa-filter" aria-hidden="true"></i></button>
               <div class="finder-tabs" role="group" aria-label="Courses shown">
+                <button type="button" data-finder-filter="mine" aria-pressed="false" hidden>My courses</button>
                 <button type="button" data-finder-filter="active" aria-pressed="true">Current</button>
                 <button type="button" data-finder-filter="archived" aria-pressed="false">Past</button>
                 <button type="button" data-finder-filter="all" aria-pressed="false">All</button>
               </div>
             </div>
             <!-- Each list appears once it has a choice to offer. -->
-            <div class="finder-filters">
+            <div class="finder-filters" id="finder-filters" hidden>
               <label class="finder-pick" hidden><span class="finder-sr">Lecturer</span>
                 <select id="finder-lecturer"></select></label>
               <label class="finder-pick" hidden><span class="finder-sr">Programme</span>
@@ -271,8 +264,7 @@
               <div class="skeleton finder-skeleton"></div>
               <div class="skeleton finder-skeleton"></div>
             </div>
-            <p class="finder-empty" id="finder-empty" hidden><span>No courses match.</span>
-              <button type="button" id="finder-reset">Clear filters</button></p>
+            <p class="finder-empty" id="finder-empty" hidden><span></span> <button type="button"></button></p>
           </div>
         </div>
       </div>
@@ -281,9 +273,9 @@
 
   <div id="error-screen">
     <div class="error-card">
-      <h2>Access Denied</h2>
-      <p id="error-msg">You do not have access here.</p>
-      <button id="error-retry" onclick="location.reload()" hidden><i class="fa-solid fa-rotate-right"
+      <h2>Could Not Load</h2>
+      <p id="error-msg"></p>
+      <button onclick="location.reload()"><i class="fa-solid fa-rotate-right"
           style="margin-right:6px"></i>Try again</button>
       <button class="btn-secondary" onclick="signOut()"><i class="fa-solid fa-right-from-bracket"
           style="margin-right:6px"></i>Sign out</button>
@@ -405,10 +397,8 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-  <!-- Google Identity Services — used only for One Tap sign-in (ID token → Supabase).
-       The onload hook re-triggers One Tap if the login screen appeared before this loaded. -->
-  <script src="https://accounts.google.com/gsi/client" async defer
-    onload="window._gsiOnLoad && window._gsiOnLoad()"></script>
+  <!-- Google's sign-in: its own prompt (js/account.js), and leave to use Drive. -->
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
   <!-- Google API loader — provides gapi.load('picker') for the "pick from Drive" button
        on file forms. Loaded lazily-used: the Picker library itself is only pulled in the
        first time an admin actually opens the picker. -->
@@ -426,9 +416,11 @@
   <script src="js/rows.js"></script>
   <script src="js/pick.js"></script>
   <script src="js/access-settings.js"></script>
+  <!-- The one sign-in of all pages. -->
+  <script src="js/session-guard.js"></script>
+  <script src="js/account.js"></script>
   <script src="js/course-finder.js"></script>
   <script src="js/suggest.js"></script>
-  <script src="js/session-guard.js"></script>
   <script src="js/course-editor.js"></script>
   <script src="js/format-text.js"></script>
   <!-- data-teaching-optional: the panel opens without waiting for these. What needs
