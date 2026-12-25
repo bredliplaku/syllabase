@@ -34,7 +34,7 @@ on all of them. A lecturer's website on its own domain has a second one, for its
 browsers keep each domain's sign-in apart.
 
 **Where it leads.** An account from Settings gets the editor. Anyone else is a student: the
-homepage shows their photo in the place of **Sign in**, and the course list starts on **My
+homepage shows their photo in the corner instead of **Sign in**, and the course list starts on **My
 courses**, those whose [class lists](#students) have their email. On course pages their
 courses come first, and one of them opens when the address names none. The photo's menu has
 their courses, their exams and **Sign out**.
@@ -187,6 +187,7 @@ When none of these shows the course, Preview stays dimmed.
 
 - **Coming up:** under the announcements, the course's listed exams and the hand-ins due in the
   next two weeks (uploads and PigeonFiles), by date. A hand-in's row leads to it.
+- **An assignment's weight** (20%) is beside its title, when it has one.
 - **Links to a module:** each module and assignment has its own address, such as
   `/courses/#CHM_103/lab-1-titration`, which opens it. It comes from the title, so a new title
   makes a new address; the old one then opens the course at its top. Copy it from the module's
@@ -234,7 +235,15 @@ its foot add to it, the ones used less behind the **⋯** beside them:
 | An assignment | File, Upload, Description, Group | PigeonFiles |
 | A group | File | |
 
-A new row, or a row's pencil, opens a form in the row's place:
+The pencil on a header edits it in place: the icon, the title and the subtitle. An assignment
+has two more settings, under its header, the same as an [exam's](#create-and-grade-an-exam):
+
+- **Assessment:** what it counts as, an entry of the **Weights** in Info, or **Custom**. It fills in
+  the weight, and the title and icon of a new assignment.
+- **Weight (%):** shown on its header and on the course page. Left as the assessment's, it follows
+  the Weights when they change; another number stays.
+
+A new row, or a row's pencil, opens a form in the row's place. For every form:
 
 - **Enter** or **Save** saves the whole tab. **Escape** or **Cancel** closes the form and asks
   first if something was typed.
@@ -303,7 +312,8 @@ copy its content into an active course:
 - **Modules:** a module's ⋯ menu → **Copy to…** copies it with its materials and
   fun facts.
 - **Projects:** the same menu in the Assignments tab copies a project with its
-  description and files. Groups are not copied: they list one offering's students.
+  description and files. Groups are not copied: they list one offering's students. Its
+  assessment is kept, and has the other course's weight for it.
 - **Info, Weights, Links, Announcements:** the ⋯ menu at the right of the tab's
   toolbar → **Copy to…**. A table shows each item beside the target's: **Same**,
   the value the copy replaces, or — when the target has none.
@@ -569,7 +579,8 @@ once, as in [Several lecturers on one domain](#several-lecturers-on-one-domain).
   each of them, showing up to three names and then "+N more".
 - **The homepage** (`https://syllabase.al/`) has **Courses**, **Timetable** and
   **Exams** (Syllatest) in one row under its title, with **Sign in** in the top
-  right corner. **Courses** opens and folds the list of courses, open on a first
+  left corner (right on a phone): on a computer the browser shows Google's prompt in
+  the right one. **Courses** opens and folds the list of courses, open on a first
   visit. Each browser remembers whether it was left open and the last choice of
   tab, lecturer, programme and term; search text is not kept.
 - **`?manage`**, on the homepage or a lecturer's website, has **Sign in** and
@@ -705,16 +716,18 @@ it does not sign them in or link their results. These changes save at once.
 
 ### Create and grade an exam
 
-**New exam** (and an exam's Edit) is one compact form. The **Assessment** is an entry
-of the **Weights** in Info (Quiz 1, Midterm 1, Final…), which fills in the label, type and
-weight, or **Custom** to fill them in yourself; then the base (100 by default), hall,
-date, time and duration (with when it ends under it). **Sign-in** is **Student ID No.** by
+**New exam** and an exam's settings (**⋯ → Settings** in the list, or the gear beside its name)
+are a page of the tab, edited as an assignment is: the title in the header, the rest under it.
+The **Assessment** is an entry of the **Weights** in Info (Quiz 1, Midterm 1, Final…), which
+fills in the title, type and weight, or **Custom** to fill them in yourself; then the base (100 by
+default), date, time, duration (with when it ends under it) and hall. **Sign-in** is **Student ID No.** by
 default; midterm, final, resit and additional exams default to **Exam Code (anonymous)**.
 Both sign in with the exam password, so they need one once the exam has questions (a
 card without one says so, with a link to set it); with **Google account** it is
-optional. Four switches close it: **Shuffle questions**, **Lock on leaving** (below),
-**Published** and **Grades released**. **Add exam** then opens the exam's questions. An
-exam without questions (held on paper) is only listed.
+optional. Five switches close it: **Shuffle questions**, **Lock on leaving** (below),
+**Clipboard check**, **Published** and **Grades released**. **Save** opens a new exam's questions,
+and from an exam's settings goes back to where they were opened. An exam without questions (held on
+paper) is only listed.
 
 | Switch | Off | On |
 |---|---|---|
@@ -724,8 +737,8 @@ exam without questions (held on paper) is only listed.
 With an assessment chosen, turning on **Grades released** marks that
 entry **Done** in the Weights and locks it there (its Done and remove
 controls): set the exam's Assessment to **Custom** to change it. When the Weights
-renumber entries (removing Quiz 1 makes Quiz 2 the new Quiz 1), exams follow
-their entry; an exam whose entry was removed becomes Custom.
+renumber entries (removing Quiz 1 makes Quiz 2 the new Quiz 1), exams and assignments
+follow their entry; one whose entry was removed becomes Custom.
 
 While students take it, the exam page always shows their name and student ID no. (the exam
 code on anonymous exams) large and faint down the left side of the screen, over the
@@ -1166,9 +1179,9 @@ Google is for the dashboard and grades, any time. To start an exam, a student
 must sign in the way that exam asks for: **Student ID No.** exams need the student ID no.
 and the exam password (so only those in class can start them), **Google account**
 exams need Google. Students without a student ID no. on the list sign in with Google.
-A wrong student ID no. or password just says so. A student signed in with Google starts a
-**Student ID No.** exam from their exams: it asks for the exam password, and takes the
-number from the class list.
+A wrong student ID no. or password just says so. A student signed in with Google has
+**Sign out to start** on a **Student ID No.** exam: it signs them out, and opens the form for the
+student ID no. and the exam password.
 
 **One device at a time.** While a student ID no. sign-in or an exam is open, the page
 checks in every 30 seconds, with the answers so far. Another computer can't sign in

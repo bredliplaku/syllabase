@@ -631,6 +631,17 @@ h2 {
     gap: 12px;
 }
 
+/* What an assignment counts for in the grade. */
+.module-weight {
+    flex: none;
+    padding: 2px 9px;
+    border-radius: 8px;
+    background: rgba(0, 0, 0, .2);
+    font-size: .74em;
+    font-weight: 600;
+    line-height: 1.5;
+}
+
 /* Absolutely positioned (not a flex sibling of .module-title) so it always stays
    pinned top-right, regardless of the title wrapping or .module-header switching
    to flex-direction:column on narrow screens. */

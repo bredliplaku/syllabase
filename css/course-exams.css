@@ -753,7 +753,7 @@ table.data-table {
 
 /* editor.css styles text, number and date fields; times and the password get the same look. */
 .exam-overlay input[type="datetime-local"],
-.exam-overlay input[type="time"],
+:is(.exam-overlay, .exam-form) input[type="time"],
 .exam-overlay input[type="password"] {
     width: 100%;
     padding: 10px 16px;
@@ -770,7 +770,7 @@ table.data-table {
     transition: border-color 0.2s, box-shadow 0.2s;
 }
 
-.exam-overlay input[type="time"]:focus,
+:is(.exam-overlay, .exam-form) input[type="time"]:focus,
 .exam-overlay input[type="password"]:focus {
     border-color: var(--primary-color);
     box-shadow: 0 0 0 3px rgba(57, 73, 171, 0.12);
@@ -829,19 +829,6 @@ table.data-table {
 
 /* The password: a switch in place of the field's label, the field (hidden until the eye shows
    it), Generate and Copy. */
-.exam-overlay label.exam-switch-label {
-    margin: 0 0 7px;
-    font-size: 0.8em;
-}
-
-.exam-switch-label .exam-switch-title {
-    color: var(--exam-label);
-    font-size: 0.95em;
-    font-weight: 700;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-}
-
 .exam-password-field {
     position: relative;
     display: flex;
@@ -854,7 +841,7 @@ table.data-table {
     padding-right: 42px;
 }
 
-.exam-overlay button.exam-password-peek {
+.exam-form button.exam-password-peek {
     position: absolute;
     top: 50%;
     right: 6px;
@@ -871,7 +858,7 @@ table.data-table {
     transform: translateY(-50%);
 }
 
-.exam-overlay button.exam-password-peek:hover {
+.exam-form button.exam-password-peek:hover {
     background: var(--exam-row-hover);
     color: var(--exam-heading);
     filter: none;
@@ -881,15 +868,6 @@ table.data-table {
 .exam-password .form-hint[hidden],
 .exam-switch-hint[hidden] {
     display: none;
-}
-
-/* Lock on leaving: its seconds in the sentence. */
-.exam-overlay input.exam-inline-number {
-    width: 62px;
-    margin: 0 3px;
-    padding: 2px 8px;
-    border-radius: 8px;
-    text-align: center;
 }
 
 /* Hints and switch notes are justified like every dialog's text (editor.css .modal-body p). */
@@ -3295,7 +3273,7 @@ label.exam-inline-check.paste-out {
 
 /* ── Dark mode: what the tokens don't cover ── */
 html[data-theme="dark"] .exam-overlay input[type="datetime-local"],
-html[data-theme="dark"] .exam-overlay input[type="time"],
+html[data-theme="dark"] :is(.exam-overlay, .exam-form) input[type="time"],
 html[data-theme="dark"] .exam-overlay input[type="password"],
 html[data-theme="dark"] input[type=search].classlist-search {
     background: var(--dark-surface);
@@ -3330,7 +3308,7 @@ html[data-theme="dark"] .qe-topbar .qe-sel-points input {
 
 @media (prefers-color-scheme: dark) {
     html:not([data-theme="light"]) .exam-overlay input[type="datetime-local"],
-    html:not([data-theme="light"]) .exam-overlay input[type="time"],
+    html:not([data-theme="light"]) :is(.exam-overlay, .exam-form) input[type="time"],
     html:not([data-theme="light"]) .exam-overlay input[type="password"],
     html:not([data-theme="light"]) input[type=search].classlist-search {
         background: var(--dark-surface);
@@ -6445,40 +6423,36 @@ html[data-theme="dark"] .pool-link-head {
 }
 
 
-/* ── The exam dialog: one grid of four columns, close together (js/course-exams.js examFormHtml) ── */
-.exam-form {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 10px 14px;
-    align-items: start;
+/* ── An exam's settings: the form of the editor's blocks (css/editor.css .iep-grid), a line
+   between its parts (js/course-exams.js examFormHtml) ── */
+.exam-form > * + * {
+    margin-top: 18px;
+    padding-top: 18px;
+    border-top: 1px solid var(--item-line);
 }
 
-.exam-form .form-group {
+.exam-form [hidden] {
+    display: none !important;
+}
+
+/* The password: its switch is the field's label; then the field, Generate, Copy and what it is for. */
+.exam-form label.exam-switch-label {
+    width: fit-content;
+    height: 21px;
+    margin: 0 0 6px;
+    font-size: 1em;
+}
+
+.exam-form .exam-switch-label .form-label {
     margin: 0;
 }
 
-.exam-form .form-group .form-hint {
-    margin: 4px 2px 0;
-}
-
-.exam-form .ef-span-2 {
-    grid-column: span 2;
-}
-
-.exam-form .ef-span-4 {
-    grid-column: 1 / -1;
-}
-
-/* The password: its switch, then the field, Generate, Copy and what it is for, on one line. */
-.exam-form .exam-password {
-    margin-top: 2px;
-}
-
 .exam-form .exam-password-row {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
     gap: 8px;
+}
+
+.exam-form .exam-password-row > .btn-sm {
+    height: 42px;
 }
 
 .exam-form .exam-password-field {
@@ -6489,19 +6463,35 @@ html[data-theme="dark"] .pool-link-head {
     margin: 0 0 0 4px;
 }
 
-.exam-form .ef-signin-hint {
-    margin: -4px 2px 0;
+.exam-form #exam-f-signin-hint {
+    margin-top: -6px;
 }
 
-/* The four switches in a row, a hairline above them. */
+/* Beside Taken by, in line with its field. */
+.exam-form #exam-f-groups-switch,
+.exam-form #exam-f-only-hint {
+    align-content: center;
+    min-height: 42px;
+    margin: 27px 0 0;
+}
+
+@media (max-width: 768px) {
+    .exam-form #exam-f-groups-switch,
+    .exam-form #exam-f-only-hint {
+        min-height: 0;
+        margin: 0;
+    }
+
+    .ef-move-add select#exam-f-move-who {
+        flex-basis: 100%;
+    }
+}
+
 .ef-switches {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 10px 26px;
-    margin-top: 4px;
-    padding-top: 12px;
-    border-top: 1px solid var(--exam-border-soft);
+    gap: 12px 28px;
 }
 
 .ef-switches label.exam-switch {
@@ -6509,7 +6499,7 @@ html[data-theme="dark"] .pool-link-head {
     white-space: nowrap;
 }
 
-.ef-switches .exam-switch-title {
+.exam-form .exam-switch-title {
     display: inline;
     font-weight: 600;
 }
@@ -6519,28 +6509,14 @@ html[data-theme="dark"] .pool-link-head {
     font-size: 0.92em;
 }
 
-.ef-lock-seconds[hidden] {
-    display: none;
-}
-
-.ef-lock-seconds .exam-inline-number {
+.exam-form input.exam-inline-number {
+    background: var(--card-background, #fff);
     width: 56px;
+    height: 30px;
     margin: 0 2px 0 0;
-}
-
-@media (max-width: 720px) {
-    .exam-form {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    .exam-form .ef-span-2 {
-        grid-column: 1 / -1;
-    }
-}
-
-.exam-form .exam-password-row[hidden],
-.exam-form .exam-password-row .form-hint[hidden] {
-    display: none;
+    padding: 2px 8px;
+    border-radius: 8px;
+    text-align: center;
 }
 
 
@@ -9393,22 +9369,46 @@ button.group-clear {
 
 /* ── An exam's groups at different times (its settings) ── */
 .ef-groups {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
+    display: contents;
 }
 
-.ef-groups[hidden],
-.ef-sittings[hidden],
-.exam-form .form-group[hidden] {
-    display: none;
+.ef-groups > .form-group {
+    grid-column: 1 / -1;
+    min-width: 0;
+    margin: 0;
+}
+
+@media (min-width: 769px) {
+    .ef-groups > .w-3 {
+        grid-column: span 3;
+    }
+
+    .ef-groups > .w-9 {
+        grid-column: span 9;
+    }
+}
+
+/* Two to a line where four would be cut. */
+@container (min-width: 481px) and (max-width: 780px) {
+    :is(.iep-grid, .ef-groups) > .w-3 {
+        grid-column: span 6;
+    }
+
+    :is(.iep-grid, .ef-groups) > .w-9 {
+        grid-column: 1 / -1;
+    }
+
+    .ef-groups > #exam-f-only-hint {
+        grid-column: span 6;
+    }
 }
 
 .ef-sittings-table th[scope="row"] {
     font-weight: 700;
 }
 
-.ef-sittings-table input {
+.exam-form .ef-sittings-table input {
+    height: 34px;
     min-width: 0;
     padding: 6px 10px;
     border-radius: 10px;
@@ -9670,33 +9670,6 @@ textarea.group-paste-text {
 
 /* ══ Groups, 13 Nov 2026 (2): one group's exam, a copy for each group ══ */
 
-/* Taken by: all students, or one group only. */
-.ef-taken-by {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px 10px;
-    margin-bottom: 10px;
-}
-
-.ef-taken-by .form-label {
-    margin: 0;
-}
-
-.ef-taken-by select {
-    width: auto;
-    min-width: 220px;
-}
-
-.ef-taken-by .form-hint {
-    flex-basis: 100%;
-    margin: 0;
-}
-
-#exam-f-groups-switch[hidden] {
-    display: none;
-}
-
 /* A copy for each group: a line per group, with the paper it gets. */
 .per-group-list {
     display: flex;
@@ -9812,6 +9785,16 @@ textarea.group-paste-text {
 
 .exam-nav .exam-views[data-view="questions"]::before {
     transform: none;
+}
+
+/* On its settings none of the three is open; the gear is. */
+.exam-nav .exam-views[data-view="settings"]::before {
+    opacity: 0;
+}
+
+.exam-nav > .exam-nav-gear[aria-pressed="true"] {
+    background: var(--primary-color);
+    color: #fff;
 }
 
 .exam-nav .exam-views[data-view="grades"]::before {

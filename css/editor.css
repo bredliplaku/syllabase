@@ -2304,7 +2304,7 @@
     }
 
     /* Hidden from students: a grey header, and what is inside faded until it is pointed at. */
-    .item-block > .block-head.is-hidden {
+    :is(.item-block, .inline-edit-panel) > .block-head.is-hidden {
       background: linear-gradient(135deg, #616161, #8a8a8a);
     }
 
@@ -2821,6 +2821,7 @@
 
     /* Fields, and the buttons beside them, are all as high as each other. */
     :is(.inline-edit-panel, .link-row, .tt-row) :is(input[type="text"], input[type="number"], input[type="datetime-local"], select, .icon-pick),
+    .exam-form .form-group > :is(input:not([type="checkbox"]), select),
     :is(.ch-course ~ .section-body, .nc-form) .sg-grid > .form-group > :is(input, select),
     .file-pick > .btn-sm {
       box-sizing: border-box;
@@ -2828,7 +2829,7 @@
     }
 
     /* An arrow tells the choices from the fields to type in. */
-    .upload-form .form-group select,
+    .inline-edit-panel .form-group select,
     :is(.ch-course ~ .section-body, .nc-form) .sg-grid > .form-group > select {
       padding-right: 36px;
       background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5' fill='none' stroke='%23888e99' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
@@ -2929,29 +2930,182 @@
       font-weight: 400;
     }
 
-    /* A module's or an assignment's header: title, subtitle and the buttons on one line. */
+    /* A module's, an assignment's or an exam's header while it is edited (headEditHtml): the same
+       bar, as high and with everything where it was, its title and subtitle now fields. */
     .inline-edit-panel.is-head {
-      display: flex;
-      align-items: flex-end;
-      gap: 16px;
-      border-bottom: 1px solid var(--item-line);
+      position: relative;
+      padding: 0;
+      box-shadow: none;
     }
 
-    .item-block.is-folded > .inline-edit-panel.is-head {
+    .block-head.is-edit {
+      align-items: flex-start;
+      cursor: default;
+    }
+
+    /* On the fields' line, whatever comes under them. */
+    .block-head.is-edit > :is(.drag-handle, .block-fold, .block-icon) {
+      display: grid;
+      place-items: center;
+      min-height: 38px;
+    }
+
+    .block-head.is-edit > :is(.drag-handle, .block-fold) {
+      opacity: 0.4;
+      pointer-events: none;
+    }
+
+    .item-block.is-folded .block-head.is-edit > .block-fold > :is(i, svg) {
+      transform: rotate(-90deg);
+    }
+
+    .block-head.is-edit .icon-pick {
+      width: 38px;
+      height: 38px;
+      margin: 0 -6px;
+      border-color: rgba(255, 255, 255, 0.34);
+      background: rgba(255, 255, 255, 0.16);
+      box-shadow: none;
+      color: #fff;
+      font-size: 1em;
+    }
+
+    .block-head.is-edit .icon-pick:is(:hover, [aria-expanded="true"]) {
+      border-color: #fff;
+      background: rgba(255, 255, 255, 0.26);
+    }
+
+    .block-head.is-edit > .block-names {
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .block-head.is-edit .form-group {
+      flex: 1 1 180px;
+      min-width: 0;
+      margin: 0;
+    }
+
+    .block-head.is-edit .form-group:first-child {
+      flex: 1.7 1 240px;
+    }
+
+    .inline-edit-panel .block-head.is-edit input[type="text"] {
+      height: 38px;
+      padding: 0 14px;
+      border: 1px solid rgba(255, 255, 255, 0.34);
+      border-radius: 19px;
+      background: rgba(255, 255, 255, 0.16);
+      box-shadow: none;
+      color: #fff;
+      font-size: 0.92em;
+    }
+
+    .inline-edit-panel .block-head.is-edit .form-group:first-child > input {
+      font-size: 1.06em;
+      font-weight: 600;
+    }
+
+    .inline-edit-panel .block-head.is-edit input[type="text"]:focus {
+      border-color: #fff;
+      background: rgba(255, 255, 255, 0.24);
+    }
+
+    .block-head.is-edit input::placeholder {
+      color: rgba(255, 255, 255, 0.75);
+      font-weight: 400;
+      opacity: 1;
+    }
+
+    .inline-edit-panel .block-head.is-edit .field-note {
+      width: fit-content;
+      margin: 6px 0 0 4px;
+      padding: 2px 9px;
+      border-radius: 8px;
+      background: #c62828;
+      color: #fff;
+    }
+
+    /* The rest of its form unfolds under it, and folds back. */
+    .iep-fold {
+      display: grid;
+      grid-template-rows: 1fr;
+      border-bottom: 1px solid var(--item-line);
+      animation: iep-unfold 0.2s ease;
+    }
+
+    .iep-fold > div {
+      container-type: inline-size;
+      min-height: 0;
+      padding-inline: 20px;
+      animation: iep-clip 0.2s;
+    }
+
+    .iep-fold > div > * {
+      margin-block: 18px;
+    }
+
+    .iep-fold.is-closing {
+      grid-template-rows: 0fr;
+      animation-name: iep-fold;
+    }
+
+    .iep-fold.is-closing > div {
+      overflow: hidden;
+      animation: none;
+    }
+
+    .item-block.is-folded .iep-fold,
+    .is-exam > .iep-fold {
       border-bottom: 0;
     }
 
-    .inline-edit-panel.is-head > .iep-grid {
-      flex: 1;
+    @keyframes iep-unfold {
+      from {
+        grid-template-rows: 0fr;
+      }
     }
 
-    .inline-edit-panel.is-head > .iep-foot {
-      flex-wrap: nowrap;
-      margin: 0 0 3px;
+    @keyframes iep-fold {
+      from {
+        grid-template-rows: 1fr;
+      }
     }
 
-    .inline-edit-panel.is-head:has(.field-note) {
-      align-items: center;
+    @keyframes iep-clip {
+      from,
+      to {
+        overflow: hidden;
+      }
+    }
+
+    @media (min-width: 769px) {
+      .block-head.is-edit {
+        padding-right: 214px;
+      }
+
+      .inline-edit-panel.is-head > .iep-foot {
+        position: absolute;
+        top: 12px;
+        right: 14px;
+        margin: 0;
+      }
+
+      .inline-edit-panel.is-head > .iep-foot > .btn-sm {
+        height: 38px;
+        padding-block: 0;
+      }
+
+      .inline-edit-panel.is-head > .iep-foot > .btn-secondary {
+        border-color: rgba(255, 255, 255, 0.34);
+        background: rgba(255, 255, 255, 0.16);
+        box-shadow: none;
+        color: #fff;
+      }
+
+      .inline-edit-panel.is-head > .iep-foot > .btn-secondary:hover {
+        background: rgba(255, 255, 255, 0.28);
+      }
     }
 
     /* The icon's button, before the title. */
@@ -3313,6 +3467,11 @@
       .iep-more-btn > :is(i, svg) {
         transition: none;
       }
+
+      .iep-fold,
+      .iep-fold > div {
+        animation: none;
+      }
     }
 
     @media (max-width: 768px) {
@@ -3371,11 +3530,34 @@
       }
 
       .inline-edit-panel.is-head {
-        display: block;
+        padding: 0;
+      }
+
+      .block-head.is-edit .form-group,
+      .block-head.is-edit .form-group:first-child {
+        flex: 1 1 100%;
+      }
+
+      .iep-fold > div {
+        padding-inline: 14px;
+      }
+
+      .iep-fold > div > * {
+        margin-block: 16px;
       }
 
       .inline-edit-panel.is-head > .iep-foot {
-        margin-top: 16px;
+        margin: 0;
+        padding: 12px 14px;
+        border-bottom: 1px solid var(--item-line);
+      }
+
+      .inline-edit-panel.is-head > .iep-fold {
+        border-bottom: 0;
+      }
+
+      .inline-edit-panel.is-head > .iep-fold + .iep-foot {
+        padding-top: 0;
       }
 
       /* Drive and Upload share a line, the link under them. */
@@ -3473,7 +3655,7 @@
       background: linear-gradient(135deg, #343a52, #2a2f42);
     }
 
-    html[data-theme="dark"] .item-block > .block-head.is-hidden {
+    html[data-theme="dark"] :is(.item-block, .inline-edit-panel) > .block-head.is-hidden {
       background: linear-gradient(135deg, #37393c, #2b2d30);
     }
 
@@ -3506,7 +3688,7 @@
       background: rgba(255, 255, 255, 0.14);
     }
 
-    html[data-theme="dark"] .icon-pick:not(.has-colour, .tp-header *) {
+    html[data-theme="dark"] .icon-pick:not(.has-colour, .tp-header *, .is-edit *) {
       border-color: var(--dark-border);
       background: var(--dark-surface-light);
     }
@@ -3538,7 +3720,7 @@
         background: linear-gradient(135deg, #343a52, #2a2f42);
       }
 
-      html:not([data-theme="light"]) .item-block > .block-head.is-hidden {
+      html:not([data-theme="light"]) :is(.item-block, .inline-edit-panel) > .block-head.is-hidden {
         background: linear-gradient(135deg, #37393c, #2b2d30);
       }
 
@@ -3571,7 +3753,7 @@
         background: rgba(255, 255, 255, 0.14);
       }
 
-      html:not([data-theme="light"]) .icon-pick:not(.has-colour, .tp-header *) {
+      html:not([data-theme="light"]) .icon-pick:not(.has-colour, .tp-header *, .is-edit *) {
         border-color: var(--dark-border);
         background: var(--dark-surface-light);
       }

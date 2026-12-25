@@ -530,7 +530,7 @@ async function handleSignoutClick() {
 // student signed in with a student ID; and after an exam (exam), which signs out for the next student
 // at the computer, on the student's own phone.
 async function endSignIn({ exam = false } = {}) {
-    const lecturers = currentUser?.via === 'student_id' && !currentUser.own && Account.role === 'teacher';
+    const lecturers = currentUser?.via === 'student_id' && Account.role === 'teacher';
     const stays = lecturers || exam && Account.phone;
     leaving = true;
     try { await examStore.signOut({ google: !stays }); } finally { leaving = false; }
@@ -874,12 +874,16 @@ function examActionHtml(exam, { archived = false, student = null } = {}) {
     if (archived) return exam.question_count ? '<span class="exam-chip exam-chip-missed">Not taken</span>' : '';
     if (!exam.question_count) return starts && starts > now ? '<span class="exam-chip">Upcoming</span>' : '';
     // Each named exam takes one way of signing in: Google, or the student ID and exam password.
-    // Signed in with Google, the class list has the student ID: Start asks for the password.
+    // Signed in the other way, students sign out and in again.
     if (exam.is_open && dash?.signed_in_by === 'student_id' && exam.sign_in === 'google') {
         return '<span class="exam-chip exam-chip-missed" title="Sign out, then sign in with Google to start it"><i class="fa-brands fa-google" aria-hidden="true"></i>Needs Google sign-in</span>';
     }
     if (exam.is_open && dash?.signed_in_by === 'google' && exam.sign_in === 'student_id' && !student?.student_no) {
         return '<span class="exam-chip exam-chip-missed" title="The class list does not have yours yet: ask your lecturer"><i class="fa-solid fa-id-card" aria-hidden="true"></i>Needs Student ID No.</span>';
+    }
+    if (exam.is_open && dash?.signed_in_by === 'google' && exam.sign_in === 'student_id') {
+        const again = !exam.new_paper && (exam.returned || exam.started);
+        return `<button type="button" class="btn-sm btn-secondary" data-action="signout" title="Then sign in with your student ID no. and the exam password"><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i> Sign out to ${again ? 'continue' : 'start'}</button>`;
     }
     // A Student ID sign-in opens the one exam whose password it was made with.
     if (exam.is_open && dash?.signed_in_by === 'student_id' && dash.signed_in_exam && exam.id !== dash.signed_in_exam) {
@@ -912,7 +916,12 @@ function handleDashboardClick(e) {
     const btn = e.target.closest('[data-action]');
     if (!btn) return;
     if (btn.dataset.action === 'reload') { btn.disabled = true; loadDashboard(); return; }
-    if (btn.dataset.action === 'signout') { handleSignoutClick(); return; }
+    if (btn.dataset.action === 'signout') {
+        const byStudentId = !!btn.closest('[data-exam-id]'); // for that exam: the card on the way it asks for
+        btn.disabled = true;
+        handleSignoutClick().then(() => { if (byStudentId) selectSignIn('student', true); });
+        return;
+    }
     const { exam } = findExam(btn.closest('[data-exam-id]').dataset.examId);
     if (!exam) return;
     if (btn.dataset.action === 'start') openStartDialog(exam);
@@ -930,11 +939,10 @@ async function backToDashboard() {
 // Named exams: "Are you ready to start?", a short card as the countdown's: the minutes left in a
 // ring, when it ends, what leaving does, and the exam password when it has one (not again when
 // the student signed in with it). Handed back, or begun on another computer: "Are you ready to
-// continue?", where they left off. byId: signed in with Google, an exam by Student ID No.; its
-// password signs them in for it, with the number on the class list.
+// continue?", where they left off.
 function openStartDialog(exam) {
     const { course } = findExam(exam.id);
-    const student = course?.student || {}, byId = exam.sign_in === 'student_id' && dash.signed_in_by === 'google';
+    const student = course?.student || {};
     const continuing = !exam.new_paper && !!(exam.returned || exam.started);
     const ends = `<strong>${escapeHtml(formatTime(exam.ends_at))}</strong>`;
     const text = exam.new_paper ? `Your lecturer gave you a new paper: new questions, without your earlier answers. It ends at ${ends}.`
@@ -948,7 +956,7 @@ function openStartDialog(exam) {
         body: readyCardHtml({
             exam, course, title: continuing ? 'Are you ready to continue?' : 'Are you ready to start?', text,
             who: [student.name || currentUser?.name, student.student_no],
-            fields: byId || exam.has_password && !exam.password_entered ? `<div class="form-group"><label class="form-label" for="modal-password">Exam password</label>
+            fields: exam.has_password && !exam.password_entered ? `<div class="form-group"><label class="form-label" for="modal-password">Exam password</label>
                 <input type="text" id="modal-password" class="secret-field" ${NOT_A_LOGIN} required></div>` : '',
         }),
         cancelLabel: 'Not yet',
@@ -957,17 +965,8 @@ function openStartDialog(exam) {
             const password = document.getElementById('modal-password')?.value || null;
             setSyncing(true);
             try {
-                if (byId) {
-                    await signInForExam(exam, student.student_no, password);
-                    const saved = readExamState(); // begun on this computer: carried on from what it has
-                    if (saved && ownsSavedExam(saved)) return continueSavedExam(saved);
-                }
                 beginExam(await examStore.startExam(exam.id, password), 'named');
             } catch (error) {
-                if (byId) { // still on the dashboard of their Google sign-in
-                    await examStore.signOut({ google: false });
-                    currentUser = await examStore.currentUser();
-                }
                 throw groupTurnError(error);
             } finally {
                 setSyncing(false);
@@ -975,19 +974,6 @@ function openStartDialog(exam) {
         },
     });
     setUpClipboardStep(exam.settings);
-}
-
-// The Student ID sign-in from the dashboard, over the Google one, for one exam.
-async function signInForExam(exam, studentNo, password) {
-    let session;
-    try {
-        session = await examStore.signInWithStudentId(studentNo, password, true);
-    } catch (error) {
-        throw error.code === '28P01' ? new Error('The exam password is incorrect') : new Error(signInRefusal(error)[1]);
-    }
-    if (session.exam_id !== exam.id) throw new Error('This is another exam\'s password');
-    currentUser = await examStore.currentUser();
-    noteActive(true);
 }
 
 // The exam password and the IDs are not an account's: no password field (password managers

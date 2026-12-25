@@ -230,10 +230,10 @@ const examStore = (() => {
             call(anonymous, 'exam_heartbeat', { p_token: null, p_device: deviceId(), p_exam_id: null, p_draft: null }).then(() => true, () => false),
             new Promise(resolve => setTimeout(resolve, ms, false)),
         ]),
-        // { via: 'student_id', name, student_no, own } | { via: 'google', email, name, picture } | null
+        // { via: 'student_id', name, student_no } | { via: 'google', email, name, picture } | null
         async currentUser() {
             const s = studentSession();
-            if (s) return { via: 'student_id', name: s.name, student_no: s.student_no, own: !!s.own, email: '' };
+            if (s) return { via: 'student_id', name: s.name, student_no: s.student_no, email: '' };
             if (returnedFromSignIn) await sb.auth.getSession(); // read from the address first
             return Account.user ? { via: 'google', ...Account.user } : null;
         },
@@ -242,10 +242,9 @@ const examStore = (() => {
             await Account.signIn(window.location.origin + window.location.pathname);
         },
 
-        // own: by the student whose Google sign-in this browser has.
-        async signInWithStudentId(studentNo, password, own = false) {
+        async signInWithStudentId(studentNo, password) {
             const data = await call(anonymous, 'exam_student_sign_in', { p_student_no: studentNo, p_password: password, p_device: deviceId() });
-            localStorage.setItem(STUDENT_KEY, JSON.stringify({ ...data, own }));
+            localStorage.setItem(STUDENT_KEY, JSON.stringify(data));
             return data;
         },
 

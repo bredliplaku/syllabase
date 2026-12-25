@@ -72,7 +72,7 @@ function sectionSnapshot() {
   const body = document.getElementById('section-body');
   if (!body || !S.course) return null;
   const fields = [...body.querySelectorAll('input, select, textarea')]
-    .filter(el => !el.closest('.inline-edit-panel, [data-no-dirty]'))
+    .filter(el => !el.closest('.inline-edit-panel:not(.is-exam), [data-no-dirty]')) // an exam's settings are the tab's own
     .map(el => [el.id, el.name, el.dataset.metakey || el.dataset.key || el.dataset.donekey || '',
     el.type === 'checkbox' || el.type === 'radio' ? el.checked : el.value]);
   const rows = [...body.querySelectorAll('[data-uid]')]
@@ -122,8 +122,8 @@ function trackSave(save) {
   _savePromise = promise;
   return promise;
 }
-// Anything not saved yet: the tab, its inline editor, Settings, or a dialog (an exam's,
-// or one with fields typed in).
+// Anything not saved yet: the tab, its inline editor, Settings, grades, or a dialog with fields
+// typed in.
 function hasUnsavedWork() {
   return hasSectionChanges() || inlinePanelDirty() ||
     (typeof accessSettingsDirty === 'function' && accessSettingsDirty()) ||
@@ -273,6 +273,24 @@ function gradingEntriesFor(cat, metaMap) {
   return entries;
 }
 
+// The weights an exam or an assignment can count as, e.g. { key: 'midterm1_percentage', label:
+// 'Midterm 1', cat: 'midterm', weight: 40 }, in the course's order. Not attendance.
+function gradingEntries(metaRows) {
+  const metaMap = {};
+  for (const r of metaRows || []) metaMap[r.b] = r;
+  const entries = [];
+  for (const cat of orderedGradingCategories(metaMap[GRADING_ORDER_KEY]?.c)) {
+    if (cat.id === 'attendance') continue;
+    const items = cat.multi ? gradingEntriesFor(cat, metaMap).map(e => ({ key: e.key, label: `${cat.label} ${e.n}` }))
+      : [{ key: cat.key, label: cat.label }];
+    for (const item of items) {
+      const weight = parseFloat(metaMap[item.key]?.c);
+      if (Number.isFinite(weight) && weight > 0) entries.push({ ...item, cat: cat.id, weight });
+    }
+  }
+  return entries;
+}
+
 const STATIC_META_KEYS = new Set([
   'code', 'title', 'year', 'semester', 'level', 'type', 'credits', 'programmes',
   'startdate', 'enddate', 'holidayweeks', 'holiday_startdate',
@@ -407,6 +425,7 @@ const fileFields = ({ newIcon = '', buttons = true } = {}) => [
   // The file's own buttons, each a label, link and colour (customButtonsOf).
   ...(buttons ? [{ col: 'g', label: 'More buttons', buttons: true, more: true }] : []),
 ];
+// (A module's and an assignment's first two are typed in the header itself, itemFormHtml.)
 const FIELDS = {
   announcement: [
     { col: 'e', label: 'Title', w: 8, icon: 'b', colour: 'c' },
@@ -415,12 +434,15 @@ const FIELDS = {
     { col: 'g', label: 'Links', links: 'h' },
   ],
   module: [
-    { col: 'c', label: 'Title', w: 7, icon: 'd' },
-    { col: 'e', label: 'Subtitle', w: 5 },
+    { col: 'c', label: 'Title', icon: 'd' },
+    { col: 'e', label: 'Subtitle' },
   ],
   project: [
-    { col: 'c', label: 'Title', w: 7, icon: 'd' },
-    { col: 'e', label: 'Subtitle or deadline', w: 5 },
+    { col: 'c', label: 'Title', icon: 'd' },
+    { col: 'e', label: 'Subtitle or deadline' },
+    // What it counts for in the grade (assignmentWeight), as an exam's settings ask it.
+    { col: 'g', label: 'Assessment', w: 3, assessment: true },
+    { col: 'h', label: 'Weight (%)', w: 3, percent: true },
   ],
   material: fileFields({ newIcon: 'fa-regular fa-file-powerpoint' }),
   project_file: fileFields(),
@@ -1290,7 +1312,7 @@ async function saveCurrentSection() {
   if (S.section === 'info') return await trackSave(saveInfoSection);
   if (S.section === 'grading') return await trackSave(saveGradingSettings);
   if (S.section === 'students') return await trackSave(saveStudentsSection);
-  if (S.section === 'exams') return await trackSave(saveExamsSection); // the questions editor; dialogs save themselves
+  if (S.section === 'exams') return await trackSave(saveExamsSection); // its page of the tab; dialogs save themselves
   if (!_savePromise && !itemsReady()) return false;
   return await trackSave(() => saveSectionChanges(S.section));
 }
@@ -1788,8 +1810,9 @@ async function openSection(id) {
   if (sec.proj) forgetClassList(); // group suggestions reread the Students tab
   // Modules and projects share one Order. The Modules view loads project header rows to show
   // them as draggable refs alongside modules (their content stays in the Projects tab), and
-  // the Projects tab loads module rows so a new project can go above everything.
-  const fetchTypes = sec.hier ? [...sec.types, 'project'] : sec.proj ? [...sec.types, 'module'] : sec.types;
+  // the Projects tab loads module rows so a new project can go above everything, and the
+  // course's own for its weights.
+  const fetchTypes = sec.hier ? [...sec.types, 'project'] : sec.proj ? [...sec.types, 'module', 'metadata'] : sec.types;
   const { data, error } = await sb.from('course_rows').select('*')
     .eq('sheet_name', course).eq('is_archive', isArchive)
     .in('type', fetchTypes).order('row_index');
@@ -1797,6 +1820,7 @@ async function openSection(id) {
   if (!body || S.course !== course || S.isArchive !== isArchive || S.section !== id) return;
   if (error) { showLoadError(body, error); return; }
   for (const r of (data || [])) ROW_STORE[r.row_uid] = r;
+  if (sec.proj) _assessments = gradingEntries((data || []).filter(r => r.type === 'metadata'));
   body.innerHTML = sec.hier ? renderHier(data || []) : sec.proj ? renderProjects(data || []) : renderAnnouncements(data || []);
   finishSectionLoad(body);
   initDnD(sec);
@@ -2032,6 +2056,14 @@ async function saveGradingSettings({ quiet = false } = {}) {
     // Entries removed (or emptied): exams that counted as them become Custom.
     for (const k of Object.keys(existMap)) if ((re.test(k) || k === cat.legacyKey) && !kept.has(k)) keyMap[k] = '';
     toUpsert.push(...newGradeRows);
+  }
+
+  // Assignments follow the entry they count as; one whose entry is gone is Custom.
+  if (Object.keys(keyMap).length) {
+    const { data: assignments, error: readError } = await sb.from('course_rows').select('*')
+      .eq('sheet_name', S.course).eq('is_archive', S.isArchive).eq('type', 'project').in('g', Object.keys(keyMap));
+    if (readError) { toast('Save failed: ' + readError.message, 'err'); resetBtn(); return false; }
+    toUpsert.push(...assignments.map(row => ({ ...row, g: keyMap[row.g] })));
   }
 
   const { error } = await saveCourseRows(toUpsert, toDelete);
@@ -3260,6 +3292,18 @@ function blockHeaderHtml(p, { fallbackTitle, fallbackIcon = '', badge = '', isRe
   </div>`;
 }
 
+// The header of a module, an assignment or an exam (js/course-exams.js) while it is edited: the same
+// bar, what it says now fields where it stands. fields: [id, label, value]. What else there is to set
+// unfolds under it (.iep-fold), then Cancel and Save, on the bar where there is room (css/editor.css).
+function headEditHtml({ state = '', icon, fields, movable = false }) {
+  return `<div class="block-head is-edit${state}">
+    ${movable ? `${DRAG_HANDLE}<span class="block-fold" aria-hidden="true"><i class="fa-solid fa-chevron-down"></i></span>` : ''}
+    <span class="block-icon">${icon}</span>
+    <div class="block-names">${fields.map(([id, label, value]) => `<div class="form-group"><input type="text" id="${id}" value="${x(value)}" placeholder="${label}" aria-label="${label}" autocomplete="off"></div>`).join('')}</div>
+  </div>`;
+}
+const isHeadRow = row => row.type === 'module' || row.type === 'project';
+
 // A saved block that students see has an address of its own.
 const blockMenuItems = (p, sectionId) => [
   ...(p.row_index !== 0 && rowState(p).val ? [{ label: 'Copy link', icon: 'fa-solid fa-link', title: 'Opens the course page here', action: 'copyBlockLink(this)' }] : []),
@@ -3499,10 +3543,35 @@ function showItem(uid) {
 // Projects are dragged here too: they swap the Order numbers they hold, so their places
 // among the modules stay where they were (saveSectionChanges).
 function projectHeaderHtml(p) {
+  const { entry, weight } = assignmentWeight(p);
   return blockHeaderHtml(p, {
     fallbackTitle: 'Untitled Assignment', fallbackIcon: 'fa-solid fa-diagram-project',
+    badge: weight > 0 ? `<span class="item-badge" title="${entry ? `Counts as ${x(entry.label)}` : 'Weight'}">${weight}%</span>` : '',
     actions: `${rowEditBtn(p.row_uid, 'Edit assignment')}${rowMenuHtml(blockMenuItems(p, 'projects'), { label: 'More assignment actions' })}`,
   });
+}
+
+// What an assignment counts for: `entry`, the assessment it is among the weights (column g; none
+// is Custom), and its weight: the one typed for it (h), else the assessment's, as Info has it now.
+let _assessments = []; // the open course's (gradingEntries)
+const assessmentOf = key => _assessments.find(entry => entry.key === key) || null;
+function assignmentWeight(row) {
+  const entry = assessmentOf(row.g), own = parseFloat(row.h);
+  return { entry, weight: Number.isFinite(own) ? own : entry?.weight ?? null };
+}
+const wrongWeight = row => row.type === 'project' && !!row.h && !(Number(row.h) >= 0 && Number(row.h) <= 100);
+
+// An assessment chosen in the form fills in its weight, and the title and icon unless they were
+// typed or picked by hand.
+function fillFromAssessment(select) {
+  const entry = assessmentOf(select.value), field = id => document.getElementById(id);
+  if (!entry) return;
+  const { icon } = GRADING_CATEGORIES.find(cat => cat.id === entry.cat);
+  for (const [input, value] of [[field('mf_h'), entry.weight], [field('mf_c'), entry.label], [field('mf_d'), entry.cat === 'other' ? '' : icon]]) {
+    if (!value || (input.id !== 'mf_h' && input.value.trim() && input.value !== input.dataset.filled)) continue;
+    input.value = input.dataset.filled = value;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }
 }
 
 // The description is one per project, so its button only shows while there is none.
@@ -3985,9 +4054,25 @@ function openInlineEdit(uid) {
   // A new file starts with its link, which fills in the rest; everything else with its title or
   // first field. On a phone a file's link waits for a tap: the keyboard would cover the Drive buttons.
   const link = _fresh.has(uid) && panel.querySelector('[data-file-link]');
-  if (!link) (panel.querySelector('.icon-field > input[type=text]') || panel.querySelector('input:not([type=hidden]), textarea'))?.focus({ preventScroll: true });
+  if (!link) {
+    const first = panel.querySelector('.icon-field > input[type=text]') || panel.querySelector('input:not([type=hidden]), textarea');
+    first?.focus({ preventScroll: true });
+    if (isHeadRow(row)) first.setSelectionRange(first.value.length, first.value.length);
+  }
   else if (!matchMedia('(pointer: coarse)').matches) link.focus({ preventScroll: true });
   bringIntoView(panel);
+  panel.querySelector('.iep-fold')?.addEventListener('animationend', () => bringIntoView(panel), { once: true });
+}
+// What unfolded under a header folds back as its form closes.
+function foldAway(uid, fold) {
+  const head = getEditAnchor(uid, ROW_STORE[uid]);
+  if (!fold || !head?.matches('.block-head') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  fold.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
+  fold.classList.add('is-closing');
+  const rest = Object.assign(document.createElement('div'), { className: 'inline-edit-panel is-head', inert: true });
+  rest.append(fold);
+  head.after(rest);
+  fold.addEventListener('animationend', () => rest.remove(), { once: true });
 }
 // What the form is called for a screen reader.
 const itemKind = row => (isPigeon(row) ? 'PigeonFiles submission' : isUpload(row) ? 'upload' : {
@@ -4005,10 +4090,11 @@ function closeInlineEdit(discard = false, keep = '') {
   if (row && kept) Object.assign(row, readItemForm(row));
   _inlineEditUid = _inlineEditSnapshot = null;
   setDnDDisabled(false);
-  document.getElementById('inline-edit-panel')?.remove();
+  const panel = document.getElementById('inline-edit-panel'), fold = panel?.querySelector('.iep-fold');
+  panel?.remove();
   if (kept) _fresh.delete(uid);
   if (row && fresh && !kept) { _fresh.delete(uid); removeItem(itemEl(uid)); delete ROW_STORE[uid]; }
-  else if (row) rerenderAnchor(uid);
+  else if (row) { rerenderAnchor(uid); foldAway(uid, fold); }
   refreshSaveState();
 }
 
@@ -4042,7 +4128,7 @@ function fieldNote(field, text) {
   field.setAttribute('aria-invalid', 'true');
   group.insertAdjacentHTML('beforeend', `<p class="form-hint field-note" role="alert">${x(text)}</p>`);
 }
-document.addEventListener('input', event => { if (event.target.matches?.(':is(#inline-edit-panel, .link-row) [aria-invalid]')) fieldNote(event.target, ''); });
+document.addEventListener('input', event => { if (event.target.matches?.(':is(.inline-edit-panel, .link-row) [aria-invalid]')) fieldNote(event.target, ''); });
 
 // Before a tab is saved: true when everything new in it has what it needs. If not, that item's
 // form is open, with a note under what is missing.
@@ -4058,9 +4144,11 @@ function itemsReady() {
   let missing = open && isIncomplete(open, readItemForm(open)) && (open.row_index === 0 || !isIncomplete(open)) ? open : null;
   missing ||= [...document.querySelectorAll('#section-body [data-uid]')].map(el => ROW_STORE[el.dataset.uid])
     .find(row => row && row !== open && row.row_index === 0 && isIncomplete(row));
-  if (!missing) return true;
-  if (missing !== open) openInlineEdit(missing.row_uid);
-  const [cols, note] = neededBy(missing), field = document.getElementById(`mf_${cols[0]}`);
+  const wrongOne = missing ? null : open && wrongWeight({ ...open, ...readItemForm(open) }) ? open
+    : [...document.querySelectorAll('#section-body > [data-uid]')].map(el => ROW_STORE[el.dataset.uid]).find(row => row && row !== open && wrongWeight(row));
+  if (!missing && !wrongOne) return true;
+  if ((missing || wrongOne) !== open) openInlineEdit((missing || wrongOne).row_uid);
+  const [cols, note] = missing ? neededBy(missing) : ['h', 'From 0 to 100.'], field = document.getElementById(`mf_${cols[0]}`);
   fieldNote(field, note);
   field?.focus();
   return false;
@@ -4236,10 +4324,13 @@ const fallbackIcon = row => ({ module: 'fa-solid fa-folder', project: 'fa-solid 
 // the left, and Cancel and Save.
 function itemFormHtml(row) {
   const schema = fieldsFor(row), more = Array.isArray(schema) ? schema.filter(f => f.more) : [];
-  const fields = schema === 'people' ? groupFormHtml(row) : schema.filter(f => !f.more).map(f => fieldHtml(row, f)).join('');
+  const onHead = isHeadRow(row) ? schema.slice(0, 2) : [];
+  const fields = schema === 'people' ? groupFormHtml(row) : schema.filter(f => !f.more && !onHead.includes(f)).map(f => fieldHtml(row, f)).join('');
   let open = false;
   try { open = more.length && localStorage.getItem(linksOpenKey(row)) === '1'; } catch { }
-  return `<div class="iep-grid">${fields}</div>
+  const head = onHead.length && headEditHtml({ state: stateClass(row), movable: true,
+    icon: iconPickHtml(`mf_${onHead[0].icon}`, row[onHead[0].icon] || '', { fallback: fallbackIcon(row) }), fields: onHead.map(f => [`mf_${f.col}`, f.label, row[f.col] || '']) });
+  return `${head ? `${head}${fields ? `<div class="iep-fold"><div><div class="iep-grid">${fields}</div></div></div>` : ''}` : `<div class="iep-grid">${fields}</div>`}
     ${more.length ? `<div class="iep-grid" id="iep-more"${open ? '' : ' hidden'}>${more.map(f => fieldHtml(row, f)).join('')}</div>` : ''}
     <div class="iep-foot">
       ${more.length ? `<button type="button" class="iep-more-btn" aria-expanded="${open}" aria-controls="iep-more" onclick="toggleMoreFields(this)"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i>${
@@ -4282,6 +4373,12 @@ function fieldHtml(row, f) {
     return group(`<div class="cb-list" id="${id}">${customButtonsOf(value).map(customButtonRowHtml).join('')}</div>
       <button type="button" class="block-add-btn" onclick="addCustomButton(this)"><i class="fa-solid fa-plus" aria-hidden="true"></i>Button</button>`, { head: `<div class="form-label">${x(f.label)}</div>` });
   }
+  if (f.assessment) {
+    return group(`<select id="${id}" onchange="fillFromAssessment(this)">${[{ key: '', label: 'Custom' }, ..._assessments].map(({ key, label }) =>
+      `<option value="${x(key)}"${key && key === value ? ' selected' : ''}>${x(label)}</option>`).join('')}</select>`,
+      { hint: _assessments.length ? '' : `Add weights in ${WEIGHTS_PLACE} to choose one here.` });
+  }
+  if (f.percent) return group(`<input type="number" id="${id}" min="0" max="100" step="any" value="${x(assignmentWeight(row).weight ?? '')}" autocomplete="off">`);
   const input = `<input type="text" id="${id}" value="${x(value)}" autocomplete="off"${f.fileType ? ' data-suggest="file-type"' : ''}>`;
   if (!f.icon) return group(input);
   return group(`<div class="icon-field">${iconPickHtml(`mf_${f.icon}`, row[f.icon] || (row.row_index === 0 && f.newIcon) || '',
@@ -4373,6 +4470,8 @@ function readItemForm(row) {
     if (f.buttons) out[f.col] = customButtonsValue(readCustomButtons(el));
     else if (f.links) [out[f.col], out[f.links]] = readLinkItems(el);
     else if (f.dt) out[f.col] = el.value ? fromIsoDatetime(el.value) : el.dataset.keep || '';
+    // The assessment's own weight is not kept: it follows the weights (assignmentWeight).
+    else if (f.percent) out[f.col] = Number(el.value) === assessmentOf(out.g)?.weight ? '' : el.value.trim();
     else out[f.col] = el.value || '';
     if (f.icon) out[f.icon] = faIconClass(at(f.icon).value);
     if (f.colour) out[f.colour] = at(f.colour).value;
@@ -6030,6 +6129,7 @@ document.addEventListener('keydown', e => {
     if (Dialogs.top() || e.defaultPrevented) return;
     // Taken here, or the question it may open would be closed by this same key.
     if (_inlineEditUid) { e.preventDefault(); requestCloseInlineEdit(); return; }
+    if (document.getElementById('exam-settings')) { e.preventDefault(); examLeaveSettings(); return; }
     const sidebar = document.getElementById('sidebar');
     if (sidebar && sidebar.classList.contains('mobile-open')) toggleSidebar();
     return;

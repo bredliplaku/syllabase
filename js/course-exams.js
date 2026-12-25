@@ -4,7 +4,7 @@
 // EIS and the anonymous exam codes. Everything goes through the
 // exam_* database functions, which check permissions themselves. Load after
 // js/course-editor.js, whose helpers (sb, S, x, toast, confirmDialog, finishSectionLoad,
-// GRADING_CATEGORIES, gradingEntriesFor…) this uses.
+// GRADING_CATEGORIES, gradingEntries…) this uses.
 (function () {
   'use strict';
 
@@ -37,7 +37,7 @@
       const n = EX.data?.codes.length || 0;
       return `Anonymous, with an exam code from the Students tab (${n || 'none yet'}).`;
     }
-    return 'With the exam password, from an hour before the start until the end; not once a student has submitted. It opens this exam only.';
+    return 'From an hour before the start until the end, for this exam only.';
   }
   // Student ID and exam code sign-ins use the exam password; with Google it is optional.
   const needsPassword = signIn => signIn === 'student_id' || signIn === 'anonymous';
@@ -259,23 +259,6 @@
     return data;
   }
   const isStale = (course, isArchive, section) => S.course !== course || S.isArchive !== isArchive || S.section !== section;
-
-  // The course's Weights tab entries with a weight, e.g. "Midterm 1 — 40%". Attendance is no exam.
-  function gradingEntries(metaRows) {
-    const metaMap = {};
-    for (const r of metaRows || []) metaMap[r.b] = r;
-    const entries = [];
-    for (const cat of orderedGradingCategories(metaMap[GRADING_ORDER_KEY]?.c)) {
-      if (cat.id === 'attendance') continue;
-      const items = cat.multi ? gradingEntriesFor(cat, metaMap).map(e => ({ key: e.key, label: `${cat.label} ${e.n}` }))
-        : [{ key: cat.key, label: cat.label }];
-      for (const item of items) {
-        const weight = parseFloat(metaMap[item.key]?.c);
-        if (Number.isFinite(weight) && weight > 0) entries.push({ ...item, cat: cat.id, weight });
-      }
-    }
-    return entries;
-  }
 
   async function loadCourse(course, isArchive) {
     await retryPendingFollowUps();
@@ -530,6 +513,7 @@
     if (isStale(course, isArchive, 'exams')) return;
     // Left the grading page another way (Settings, then back): its grades list.
     if (EX.view === 'grading') { _grading = null; EX.view = 'submissions'; }
+    if (EX.view === 'settings') EX.view = _settings.from;
     if (EX.view === 'pool' && EX.pool && canManage()) return showPool(body);
     if (EX.view === 'questions' && examById(EX.examId) && canManage()) return showQuestions(EX.examId, body);
     if (EX.view === 'submissions' && examById(EX.examId)) await showSubmissions(EX.examId, body);
@@ -712,9 +696,9 @@
     if (btn.dataset.subAction || btn.dataset.rosterFilter || btn.dataset.bulk || 'rosterSort' in btn.dataset) return onSubmissionsAction(btn);
     const exam = examById(btn.closest('[data-exam-id]')?.dataset.examId);
     switch (btn.dataset.examAction) {
-      case 'new': return openExamEditor(null);
-      case 'edit': return openExamEditor(exam);
-      case 'duplicate': return openExamEditor(exam, true);
+      case 'new': return showExamSettings(null);
+      case 'edit': return showExamSettings(exam);
+      case 'duplicate': return showExamSettings(exam, { duplicate: true });
       case 'per-group': return openPerGroupCopies(exam);
       case 'delete': return deleteExam(exam);
       case 'submissions': return showSubmissions(exam.id);
@@ -725,7 +709,7 @@
       case 'back': return reloadExams();
       case 'stats': return showStats(exam.id);
       case 'set-password':
-        openExamEditor(exam);
+        showExamSettings(exam);
         return setTimeout(() => {
           const toggle = document.getElementById('exam-f-password-on');
           if (toggle && !toggle.checked) { toggle.checked = true; toggle.dispatchEvent(new Event('change')); }
@@ -817,6 +801,7 @@
   const viewOf = view => (view === 'submissions' ? 'grades' : view);
   const viewTarget = view => (view === 'grades' ? 'submissions' : view);
 
+  const ALL_EXAMS = '<button type="button" class="btn-sm btn-secondary exam-nav-back" data-exam-nav="list" title="All exams"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span class="exam-nav-label">All exams</span></button>';
   function examNavHtml(exam, view) {
     const manage = canManage();
     const shown = viewOf(view);
@@ -829,9 +814,9 @@
     const views = manage ? `<div class="exam-views" role="tablist" aria-label="${x(examTitle(exam))}" data-view="${shown}">${EXAM_VIEWS.map(([id, label]) =>
       `<button type="button" role="tab" aria-selected="${shown === id}" ${shown === id ? 'tabindex="-1"' : `data-exam-nav="${viewTarget(id)}"`}>${label}${counts[id] ? `<span class="exam-views-count">${counts[id]}</span>` : ''}</button>`).join('')}</div>` : '';
     return `<div class="exam-nav" role="navigation" aria-label="Exams">
-        <button type="button" class="btn-sm btn-secondary exam-nav-back" data-exam-nav="list" title="All exams"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i><span class="exam-nav-label">All exams</span></button>
+        ${ALL_EXAMS}
         ${picker}
-        ${manage ? '<button type="button" class="btn-sm btn-secondary exam-nav-gear" data-exam-nav="settings" title="Exam settings" aria-label="Exam settings"><i class="fa-solid fa-gear" aria-hidden="true"></i></button>' : ''}
+        ${manage ? `<button type="button" class="btn-sm btn-secondary exam-nav-gear" data-exam-nav="${shown === 'settings' ? 'leave' : 'settings'}" aria-pressed="${shown === 'settings'}" title="Exam settings" aria-label="Exam settings"><i class="fa-solid fa-gear" aria-hidden="true"></i></button>` : ''}
         ${views}
       </div>`;
   }
@@ -864,10 +849,11 @@
     const target = btn.dataset.examNav;
     const examId = btn.dataset.navExam || EX.examId;
     if (typeof closeRowMenus === 'function') closeRowMenus();
-    if (inQuestionEditor() && !(await confirmLeaveIfDirty())) return;
+    if (target === 'leave') return leaveExamSettings();
+    if ((inQuestionEditor() || EX.view === 'settings') && !(await confirmLeaveIfDirty())) return;
     if (target === 'settings') {
       const exam = examById(examId);
-      return exam && openExamEditor(exam, false, EX.view);
+      return exam && showExamSettings(exam, { from: EX.view === 'settings' ? _settings.from : EX.view });
     }
     const body = document.getElementById('section-body');
     if (target === 'list') {
@@ -940,33 +926,44 @@
     };
   }
 
-  // Ctrl/Cmd+S saves the top exam dialog (exam or grades), not the tab.
+  // Ctrl/Cmd+S in one of these dialogs never saves the tab behind it.
   document.addEventListener('keydown', e => {
-    if (document.getElementById('confirm-overlay')?.classList.contains('open')) return;
-    const top = [...document.querySelectorAll('.exam-overlay.open')].pop();
-    if (!top) return;
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      const save = { 'exam-edit': 'exam-edit-save' }[top.id];
-      if (save) document.getElementById(save)?.click();
-    }
+    if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 's' || document.getElementById('confirm-overlay')?.classList.contains('open')
+      || !document.querySelector('.exam-overlay.open')) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
   }, true);
 
 
-  // ── Exam editor ──
-  let _editorSnapshot = null;
-
-  // returnTo: the exam's view it was opened from (questions, submissions, stats), which reopens
-  // after a save; else the list.
-  function openExamEditor(exam, duplicate = false, returnTo = null) {
+  // ── Exam settings ──
+  // A page of the Exams tab, as an exam's questions and grades are, and in it the exam as a block
+  // whose header is being edited, as a module's or an assignment's (js/course-editor.js headEditHtml).
+  // Its changes count as the tab's (hasSectionChanges), so leaving asks the same everywhere.
+  let _settings = null; // { original: the exam (null: a new one), source, from }
+  // from: the view it was opened from (questions, submissions, stats), where Cancel and Save lead
+  // back to; else the list.
+  function showExamSettings(exam, { duplicate = false, from = 'list' } = {}) {
     if (!canManage()) return;
-    const isNew = !exam || duplicate;
+    const isNew = !exam || duplicate, body = document.getElementById('section-body');
     const source = exam || { type: 'quiz', base: 100, sign_in: 'student_id', shuffle_questions: true, visible: false, questions: [] };
-    const ov = overlay('exam-edit', { onClose: confirmDiscardEditor });
-    ov.title(duplicate ? `Duplicate ${examTitle(exam)}` : exam ? `Edit ${examTitle(exam)}` : 'New Exam');
-    ov.body.innerHTML = examFormHtml(source, { isNew, duplicate });
-    ov.foot.innerHTML = `<button class="btn-sm btn-green" type="button" id="exam-edit-save"><i class="fa-solid fa-floppy-disk" style="margin-right:5px"></i>Save</button>`;
+    _settings = { original: isNew ? null : exam, source, from: isNew ? 'list' : from };
+    EX.view = 'settings';
+    EX.examId = isNew ? null : exam.id;
+    lockHeight(body);
+    body.onclick = onExamsClick;
+    body.onchange = body.oninput = body.onkeydown = body.onpaste = body.ondragover = body.ondragleave = body.ondrop = null;
+    body.innerHTML = `<div class="section-topbar">${isNew ? `<div class="exam-nav" role="navigation" aria-label="Exams">${ALL_EXAMS}</div>` : examNavHtml(exam, 'settings')}</div>
+      <div class="item-block" id="exam-settings">
+        <div class="inline-edit-panel is-head is-exam" role="group" aria-label="${x(duplicate ? `Duplicate ${examTitle(exam)}` : exam ? `${examTitle(exam)} settings` : 'New exam')}">
+          ${headEditHtml({ icon: `<i class="${typeIcon(source.type)}" id="exam-f-icon" aria-hidden="true"></i>`,
+            fields: [['exam-f-label', 'Title', duplicate ? `${source.label || typeLabel(source.type)} (copy)` : source.label || '']] })}
+          <div class="iep-fold"><div>${examFormHtml(source, { isNew, duplicate })}</div></div>
+          <div class="iep-foot">
+            <button type="button" class="btn-secondary btn-sm" onclick="examLeaveSettings()">Cancel</button>
+            <button type="button" class="btn-sm btn-save-section" onclick="saveCurrentSection()"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>Save</button>
+          </div>
+        </div>
+      </div>`;
     document.getElementById('exam-f-type').onchange = onTypeChange;
     document.getElementById('exam-f-grading').onchange = onGradingChange;
     document.getElementById('exam-f-signin').onchange = e => { e.target.dataset.touched = '1'; onSignInChange(); };
@@ -977,27 +974,26 @@
     wireGroupFields();
     // Who would have another exam then: asked again as the times change.
     _clashExamId = isNew ? null : exam.id;
-    const form = ov.body.querySelector('.exam-form');
+    const form = body.querySelector('.exam-form');
     form.addEventListener('input', e => { if (e.target.matches('#exam-f-date, #exam-f-time, #exam-f-duration, .ef-s-date, .ef-s-time')) checkClashesSoon(); });
     form.addEventListener('change', e => { if (e.target.matches('#exam-f-groups-on, #exam-f-others, #exam-f-only')) checkClashesSoon(); });
     checkClashes();
-    document.getElementById('exam-edit-save').onclick = () => saveExam(isNew ? null : exam, source, isNew ? null : returnTo);
     onLeaveChange();
     showExamEnd();
-    ov.el.dataset.examId = isNew ? '' : exam.id;
-    _editorSnapshot = editorSnapshot();
-    ov.open();
-    setTimeout(() => document.getElementById(isNew && !duplicate ? 'exam-f-grading' : 'exam-f-label')?.focus(), 60);
+    finishSectionLoad(body);
+    const title = document.getElementById('exam-f-label');
+    title.focus({ preventScroll: true });
+    if (duplicate) title.select(); else title.setSelectionRange(title.value.length, title.value.length);
+    bringIntoView(document.getElementById('exam-settings'));
   }
+  const typeIcon = type => EXAM_TYPES[type]?.icon || 'fa-solid fa-file-pen';
 
-  function editorSnapshot() {
-    return JSON.stringify([...document.querySelectorAll('#exam-edit-body input, #exam-edit-body select, #exam-edit-body textarea')]
-      .map(el => el.type === 'checkbox' ? el.checked : el.value));
-  }
-
-  async function confirmDiscardEditor() {
-    if (_editorSnapshot === null || editorSnapshot() === _editorSnapshot) return true;
-    return saveOrDiscard('This exam has changes that are not saved yet.', () => document.getElementById('exam-edit-save').click());
+  // Cancel, Escape or the gear again: back where it was opened from, after the check for changes
+  // (saved by it, it has gone back already).
+  async function leaveExamSettings() {
+    if (!(await confirmLeaveIfDirty()) || EX.view !== 'settings') return;
+    if (_settings.from !== 'list' && examById(EX.examId)) return openExamView(_settings.from, EX.examId);
+    return reloadExams();
   }
 
   // Leaving a dialog with changes (a click outside, Escape, the ×, Back, or another
@@ -1009,18 +1005,13 @@
     return choice === 'alt';
   }
 
-  // An exam or grading dialog with changes not saved yet: course-editor.js asks before the page
-  // closes, and keeps the sign-in while it is open.
-  function examDraftOpen() {
-    const open = id => !!document.getElementById(id)?.classList.contains('open');
-    return (open('exam-edit') && _editorSnapshot !== null && editorSnapshot() !== _editorSnapshot) ||
-      (onGradingPage() && gradingChanged());
-  }
+  // A grading page with changes not saved yet: course-editor.js asks before the page closes, and
+  // keeps the sign-in while it is open.
+  const examDraftOpen = () => onGradingPage() && gradingChanged();
 
-  // The exam's settings, on one grid of four columns: what it is (Assessment, Label; Type,
-  // Weight, Base, Hall), when (Date, Time, Duration with its end) and how students sign in
-  // (Sign-in, then the password with Generate and Copy, the rule in one line under them); then
-  // the four switches in a row, what each does in its tooltip.
+  // The exam's settings, on the grid of every form (four fields to a line): what it counts for, when
+  // and where, how students sign in, then the switches, what each does in its tooltip. Its title is
+  // in the header.
   function examFormHtml(src, { isNew, duplicate }) {
     const typeOptions = Object.entries(EXAM_TYPES).map(([id, t]) => `<option value="${id}" ${src.type === id ? 'selected' : ''}>${x(t.label)}</option>`).join('');
     const gradingOptions = ['<option value="">Custom</option>', ...EX.grading.map(g =>
@@ -1034,43 +1025,48 @@
     const password = duplicate ? '' : src.password || '';
     const passwordOn = isNew ? needsPassword(signIn) : !!src.has_password;
     const lock = settings.leave === 'cooldown';
-    const field = (id, label, control, extra = '', span = 1) => `<div class="form-group${span > 1 ? ` ef-span-${span}` : ''}">
+    const field = (id, label, control, extra = '') => `<div class="form-group w-3">
       <label class="form-label" for="${id}">${label}</label>${control}${extra}</div>`;
     const toggle = (id, on, title, tip, extra = '') => `<label class="exam-switch" title="${x(tip)}"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}>
       <span class="exam-switch-title">${title}</span>${extra}</label>`;
     const halls = [...new Set(EX.data.exams.map(e => (e.hall || '').trim()).filter(Boolean))].sort();
     return `
       <div class="exam-form">
-        ${field('exam-f-grading', 'Assessment', `<select id="exam-f-grading">${gradingOptions}</select>`,
-          EX.grading.length ? '' : `<p class="form-hint">Add weights in ${WEIGHTS_PLACE} to choose one here.</p>`, 2)}
-        ${field('exam-f-label', 'Label', `<input type="text" id="exam-f-label" autocomplete="off" value="${x(duplicate ? `${src.label || typeLabel(src.type)} (copy)` : src.label || '')}">`, '', 2)}
-        ${field('exam-f-type', 'Type', `<select id="exam-f-type">${typeOptions}</select>`)}
-        ${field('exam-f-weight', 'Weight (%)', `<input type="number" id="exam-f-weight" autocomplete="off" min="0" max="100" step="0.1" value="${x(src.weight ?? '')}">`)}
-        ${field('exam-f-base', 'Base', `<input type="number" id="exam-f-base" autocomplete="off" min="1" step="1" value="${x(src.base ?? 100)}">`)}
-        ${field('exam-f-hall', 'Hall', `<input type="text" id="exam-f-hall" value="${x(src.hall || '')}" list="exam-f-halls" autocomplete="off">
-          <datalist id="exam-f-halls">${halls.map(h => `<option value="${x(h)}">`).join('')}</datalist>`)}
-        ${field('exam-f-date', 'Date', `<input type="date" id="exam-f-date" autocomplete="off" value="${x(date)}">`)}
-        ${field('exam-f-time', 'Time', `<input type="time" id="exam-f-time" autocomplete="off" value="${x(time)}">`)}
-        ${field('exam-f-duration', 'Duration (min)', `<input type="number" id="exam-f-duration" autocomplete="off" min="1" step="1" value="${x(src.duration_minutes ?? '')}">`,
-          '<p class="form-hint" id="exam-f-ends" aria-live="polite"></p>')}
-        ${field('exam-f-signin', 'Sign-in', `<select id="exam-f-signin" ${taken ? 'disabled' : ''}>${Object.entries(SIGN_INS).map(([id, s]) => `<option value="${id}" ${signIn === id ? 'selected' : ''}>${x(s.label)}</option>`).join('')}</select>`)}
-        <div class="ef-groups-slot" id="exam-f-groups-slot">${groupFieldsHtml(src, signIn)}</div>
-        <div class="ef-clashes ef-span-4" id="exam-f-clashes" role="status" aria-live="polite" hidden></div>
-        <div class="form-group exam-password ef-span-4">
-          <label class="exam-switch exam-switch-label"><input type="checkbox" id="exam-f-password-on" ${passwordOn ? 'checked' : ''}><span class="exam-switch-title">Password</span></label>
-          <div class="exam-password-row" ${passwordOn ? '' : 'hidden'}>
-            <span class="exam-password-field">
-              <input type="text" id="exam-f-password" class="secret-field" value="${x(password)}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other" aria-label="Exam password"
-                placeholder="${!duplicate && src.has_password && !password ? 'Saved' : ''}">
-              <button type="button" class="exam-password-peek" id="exam-f-password-peek" title="Show" aria-label="Show the password" aria-pressed="false"><i class="fa-regular fa-eye"></i></button>
-            </span>
-            <button type="button" class="btn-sm btn-secondary" id="exam-f-password-new" title="A new password, easy to read out"><i class="fa-solid fa-dice"></i>Generate</button>
-            <button type="button" class="btn-sm btn-secondary" id="exam-f-password-copy" title="Copy" aria-label="Copy the password" ${password ? '' : 'disabled'}><i class="fa-regular fa-copy"></i></button>
-            <span class="form-hint" id="exam-f-password-hint" ${passwordOn ? '' : 'hidden'}>${x(passwordHint(signIn))}</span>
-          </div>
+        <div class="iep-grid">
+          ${field('exam-f-grading', 'Assessment', `<select id="exam-f-grading">${gradingOptions}</select>`,
+            EX.grading.length ? '' : `<p class="form-hint">Add weights in ${WEIGHTS_PLACE} to choose one here.</p>`)}
+          ${field('exam-f-weight', 'Weight (%)', `<input type="number" id="exam-f-weight" autocomplete="off" min="0" max="100" step="0.1" value="${x(src.weight ?? '')}">`)}
+          ${field('exam-f-type', 'Type', `<select id="exam-f-type">${typeOptions}</select>`)}
+          ${field('exam-f-base', 'Base', `<input type="number" id="exam-f-base" autocomplete="off" min="1" step="1" value="${x(src.base ?? 100)}">`)}
         </div>
-        <p class="form-hint ef-span-4 ef-signin-hint" id="exam-f-signin-hint">${taken ? '<i class="fa-solid fa-lock" aria-hidden="true"></i> Sign-in fixed: students have taken this exam.' : x(signInHint(signIn))}</p>
-        <div class="ef-switches ef-span-4">
+        <div class="iep-grid">
+          ${field('exam-f-date', 'Date', `<input type="date" id="exam-f-date" autocomplete="off" value="${x(date)}">`)}
+          ${field('exam-f-time', 'Time', `<input type="time" id="exam-f-time" autocomplete="off" value="${x(time)}">`)}
+          ${field('exam-f-duration', 'Duration (min)', `<input type="number" id="exam-f-duration" autocomplete="off" min="1" step="1" value="${x(src.duration_minutes ?? '')}">`,
+            '<p class="form-hint" id="exam-f-ends" aria-live="polite"></p>')}
+          ${field('exam-f-hall', 'Hall', `<input type="text" id="exam-f-hall" value="${x(src.hall || '')}" list="exam-f-halls" autocomplete="off">
+            <datalist id="exam-f-halls">${halls.map(h => `<option value="${x(h)}">`).join('')}</datalist>`)}
+          <div class="ef-groups-slot" id="exam-f-groups-slot">${groupFieldsHtml(src, signIn)}</div>
+          <div class="form-group ef-clashes" id="exam-f-clashes" role="status" aria-live="polite" hidden></div>
+        </div>
+        <div class="iep-grid">
+          ${field('exam-f-signin', 'Sign-in', `<select id="exam-f-signin" ${taken ? 'disabled' : ''}>${Object.entries(SIGN_INS).map(([id, s]) => `<option value="${id}" ${signIn === id ? 'selected' : ''}>${x(s.label)}</option>`).join('')}</select>`)}
+          <div class="form-group w-9 exam-password">
+            <label class="exam-switch exam-switch-label"><input type="checkbox" id="exam-f-password-on" ${passwordOn ? 'checked' : ''}><span class="form-label">Password</span></label>
+            <div class="exam-password-row" ${passwordOn ? '' : 'hidden'}>
+              <span class="exam-password-field">
+                <input type="text" id="exam-f-password" class="secret-field" value="${x(password)}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other" aria-label="Exam password"
+                  placeholder="${!duplicate && src.has_password && !password ? 'Saved' : ''}">
+                <button type="button" class="exam-password-peek" id="exam-f-password-peek" title="Show" aria-label="Show the password" aria-pressed="false"><i class="fa-regular fa-eye"></i></button>
+              </span>
+              <button type="button" class="btn-sm btn-secondary" id="exam-f-password-new" title="A new password, easy to read out"><i class="fa-solid fa-dice"></i>Generate</button>
+              <button type="button" class="btn-sm btn-secondary" id="exam-f-password-copy" title="Copy" aria-label="Copy the password" ${password ? '' : 'disabled'}><i class="fa-regular fa-copy"></i></button>
+              <span class="form-hint" id="exam-f-password-hint" ${passwordOn ? '' : 'hidden'}>${x(passwordHint(signIn))}</span>
+            </div>
+          </div>
+          <p class="form-group form-hint" id="exam-f-signin-hint">${taken ? '<i class="fa-solid fa-lock" aria-hidden="true"></i> Sign-in fixed: students have taken this exam.' : x(signInHint(signIn))}</p>
+        </div>
+        <div class="ef-switches">
           ${toggle('exam-f-shuffle', src.shuffle_questions !== false, 'Shuffle questions', 'Each student gets their own order')}
           ${toggle('exam-f-lock', lock, 'Lock on leaving', 'Taken in full screen (not with file questions); back after leaving the page, the exam stays locked for these seconds each time. Leaving is always recorded.',
             `<span class="ef-lock-seconds" data-cooldown><input type="number" id="exam-f-cooldown" class="exam-inline-number" autocomplete="off" min="5" max="300" step="1" value="${x(settings.cooldown_seconds)}" aria-label="Seconds"> s</span>
@@ -1079,7 +1075,6 @@
           ${toggle('exam-f-visible', !duplicate && src.visible, 'Published','On students\' dashboards and the course page; they can start it when it opens')}
           ${toggle('exam-f-published', !duplicate && src.results_published, 'Grades released','Students see their grade and your feedback')}
         </div>
-        <p class="form-hint ef-span-4">Locked exams run in full screen. File questions get their own page, where students may leave.</p>
       </div>`;
   }
 
@@ -1141,13 +1136,12 @@
     const only = plan.only || '';
     const on = saved.length > 0 && !only;
     const takers = [...own, ...(only && !own.includes(only) ? [only] : [])];
-    const takenBy = `<div class="ef-taken-by">
+    const takenBy = `<div class="form-group w-3 ef-taken-by">
         <label class="form-label" for="exam-f-only">Taken by</label>
         <select id="exam-f-only">
           <option value="">${K.everyone}</option>
           ${takers.map(g => `<option value="${x(g)}" ${only === g ? 'selected' : ''}>${x(groupLabel(g))} only${own.includes(g) ? ` (${countOfKind(kind, K.size(g))})` : ', no longer a group'}</option>`).join('')}
         </select>
-        <span class="form-hint" id="exam-f-only-hint"></span>
       </div>`;
     const row = g => {
       const s = saved.find(t => t.group === g);
@@ -1167,11 +1161,12 @@
     const live = own.length ? own : groups;
     const moves = plan.moves && typeof plan.moves === 'object' ? plan.moves : {};
     const people = [...EX.data.students].sort((a, b) => (a.full_name || a.email).localeCompare(b.full_name || b.email, undefined, { sensitivity: 'base' }));
-    return `<div class="ef-groups ef-span-4" id="exam-f-groups-block" data-kind="${kind}">
+    return `<div class="ef-groups" id="exam-f-groups-block" data-kind="${kind}">
       ${takenBy}
-      <label class="exam-switch" id="exam-f-groups-switch" ${only ? 'hidden' : ''} title="Each group at its own time">
+      <label class="exam-switch form-group w-3" id="exam-f-groups-switch" ${only ? 'hidden' : ''} title="Each group at its own time">
         <input type="checkbox" id="exam-f-groups-on" ${on ? 'checked' : ''}><span class="exam-switch-title">Groups at different times</span></label>
-      <div class="ef-sittings" id="exam-f-sittings" ${on ? '' : 'hidden'}>
+      <p class="form-group w-9 form-hint" id="exam-f-only-hint" hidden></p>
+      <div class="form-group ef-sittings" id="exam-f-sittings" ${on ? '' : 'hidden'}>
         <div class="data-table-container"><table class="data-table ef-sittings-table">
           <thead><tr><th>Group</th><th>Date</th><th>Time</th><th>Ends</th><th>Hall <span class="label-note">if not the exam's</span></th><th>${kind === 'codes' ? 'Exam Codes' : 'Students'}</th></tr></thead>
           <tbody>${groups.map(row).join('')}</tbody></table></div>
@@ -1280,9 +1275,9 @@
     if (!select) return;
     const codes = document.getElementById('exam-f-signin')?.value === 'anonymous';
     const only = select.value;
-    document.getElementById('exam-f-only-hint').textContent = only
-      ? `Only ${groupLabel(only)}${codes ? '\'s exam codes' : ''} can take it${codes ? '' : ', and sees it; for the others it is not in the gradebook or their total'}. For another group, make a copy for it (each exam's ⋯).`
-      : `Everyone takes it. One group only: its own paper, say.`;
+    const hint = document.getElementById('exam-f-only-hint');
+    hint.hidden = !only || codes;
+    hint.textContent = only ? "The others don't see it, and it doesn't count for them." : '';
   }
 
   // ── A copy for each group ──
@@ -1460,14 +1455,14 @@
   // The countdown's seconds only with the lock.
   function onLeaveChange() {
     const lock = document.getElementById('exam-f-lock').checked;
-    document.querySelectorAll('#exam-edit-body [data-cooldown]').forEach(el => { el.hidden = !lock; });
-    document.querySelectorAll('#exam-edit-body [data-no-cooldown]').forEach(el => { el.hidden = lock; });
+    document.querySelectorAll('#exam-settings [data-cooldown]').forEach(el => { el.hidden = !lock; });
+    document.querySelectorAll('#exam-settings [data-no-cooldown]').forEach(el => { el.hidden = lock; });
   }
 
   // The password field, Generate and Copy only with the password on.
   function onPasswordToggle() {
     const on = document.getElementById('exam-f-password-on').checked;
-    document.querySelector('#exam-edit-body .exam-password-row').hidden = !on;
+    document.querySelector('#exam-settings .exam-password-row').hidden = !on;
     document.getElementById('exam-f-password-hint').hidden = !on;
     if (on && !document.getElementById('exam-f-password').value) document.getElementById('exam-f-password').focus();
   }
@@ -1476,6 +1471,7 @@
   // additional exams, the student ID otherwise.
   function onTypeChange() {
     const type = document.getElementById('exam-f-type').value;
+    document.getElementById('exam-f-icon').outerHTML = `<i class="${typeIcon(type)}" id="exam-f-icon" aria-hidden="true"></i>`;
     const signin = document.getElementById('exam-f-signin');
     if (!signin.dataset.touched) { signin.value = EXAM_TYPES[type]?.anonymous ? 'anonymous' : 'student_id'; onSignInChange(); }
   }
@@ -1502,10 +1498,11 @@
     if (!label.value.trim() || label.value === label.dataset.filled) { label.value = opt.dataset.label; label.dataset.filled = label.value; }
   }
 
-  async function saveExam(original, source, returnTo = null) {
+  async function saveExam({ original, source, from }) {
     const val = id => document.getElementById(id).value.trim();
     const questions = source.questions || [];
-    const problems = [];
+    const problems = []; // [a field's id, what is wrong with it]
+    document.querySelectorAll('#exam-settings [aria-invalid]').forEach(field => fieldNote(field, ''));
     // Groups at different times: each group's start; the exam starts with the first.
     const inTurns = groupsOnInForm();
     const sittings = [];
@@ -1514,10 +1511,10 @@
         const d = row.querySelector('.ef-s-date').value, t = row.querySelector('.ef-s-time').value;
         if ((!d || !t) && !Number(row.dataset.students)) return; // a group with nobody in it (or no longer one), left out
         const at = d && t ? new Date(`${d}T${t}`) : null;
-        if (!at || isNaN(at)) { problems.push(`Give ${groupLabel(row.dataset.sitting)} a date and a time.`); return; }
+        if (!at || isNaN(at)) { problems.push([null, `Give ${groupLabel(row.dataset.sitting)} a date and a time.`]); return; }
         sittings.push({ group: row.dataset.sitting, starts_at: at.toISOString(), hall: row.querySelector('.ef-s-hall').value.trim() });
       });
-      if (!sittings.length && !problems.length) problems.push('Give the groups their dates and times, or turn off Groups at different times.');
+      if (!sittings.length && !problems.length) problems.push([null, 'Give the groups their dates and times, or turn off Groups at different times.']);
     }
     const first = sittings.length ? new Date(Math.min(...sittings.map(s => Date.parse(s.starts_at)))) : null;
     const date = inTurns ? (first ? toLocalInput(first.toISOString()).slice(0, 10) : '') : val('exam-f-date');
@@ -1530,22 +1527,27 @@
     const password = passwordOn ? val('exam-f-password') : '';
     const clearPassword = !passwordOn && !!original?.has_password;
     const hasPassword = passwordOn && (!!password || !!original?.has_password);
-    if (time && !date) problems.push('Choose the date as well.');
-    if (date && isNaN(starts)) problems.push('Enter a valid date and time.');
-    if (inTurns && !duration) problems.push('Give the duration: each group has it.');
-    if (questions.length && (!starts || dateOnly || !duration)) problems.push('An exam with questions needs a date, time and duration: students can start it only then.');
-    if (needsPassword(signIn) && questions.length && !hasPassword) {
-      problems.push(signIn === 'anonymous' ? 'Anonymous exams need an exam password.' : 'Exams by Student ID No. need an exam password: students sign in with it.');
-    }
     const weight = val('exam-f-weight');
-    if (weight && (parseFloat(weight) < 0 || parseFloat(weight) > 100)) problems.push('The weight is a percentage from 0 to 100.');
+    if (weight && (parseFloat(weight) < 0 || parseFloat(weight) > 100)) problems.push(['exam-f-weight', 'From 0 to 100.']);
+    if (time && !date) problems.push(['exam-f-date', 'Choose the date as well.']);
+    if (date && isNaN(starts)) problems.push(['exam-f-date', 'Not a valid date.']);
+    if (questions.length || inTurns) {
+      const missing = !starts ? 'exam-f-date' : dateOnly ? 'exam-f-time' : !duration ? 'exam-f-duration' : '';
+      if (missing) problems.push([missing, 'Needed: the exam has questions.']);
+    }
+    if (needsPassword(signIn) && questions.length && !hasPassword) problems.push([passwordOn ? 'exam-f-password' : 'exam-f-password-on', 'Students sign in with it.']);
     const leave = document.getElementById('exam-f-lock').checked ? 'cooldown' : 'record';
     const cooldown = Number(val('exam-f-cooldown'));
-    if (leave === 'cooldown' && !(Number.isInteger(cooldown) && cooldown >= 5 && cooldown <= 300)) problems.push('The countdown is 5 to 300 seconds.');
-    if (problems.length) { toast(problems[0], 'err'); return; }
+    if (leave === 'cooldown' && !(Number.isInteger(cooldown) && cooldown >= 5 && cooldown <= 300)) problems.push([null, 'The countdown is 5 to 300 seconds.']);
+    if (problems.length) {
+      const [id, text] = problems[0], field = id && document.getElementById(id);
+      if (!field) toast(text, 'err');
+      else { fieldNote(field, text); setTimeout(() => field.focus()); } // once the save is over (trackSave)
+      return false;
+    }
     if (signIn === 'anonymous' && questions.length && !EX.data.codes.length && original?.sign_in !== 'anonymous') {
       if (!(await confirmDialog('There are no exam codes on the Students tab yet, so nobody can sign in to this exam. Save it anyway?',
-        { title: 'No Exam Codes', okLabel: 'Save anyway' }))) return;
+        { title: 'No Exam Codes', okLabel: 'Save anyway' }))) return false;
     }
 
     const exam = {
@@ -1579,14 +1581,10 @@
       const only = document.getElementById('exam-f-only')?.value || null;
       exam.group_plan = only ? { only } : { sittings: inTurns ? sittings : [], others: document.getElementById('exam-f-others')?.value || null, moves };
     }
-    const btn = document.getElementById('exam-edit-save');
-    btn.disabled = true;
     try {
       const id = await rpc('exam_save_exam', { p_sheet: EX.course, p_archive: EX.isArchive, p_exam: exam,
         p_password: clearPassword ? '' : (password || null) });
       if (original) original.password = password || (clearPassword ? null : original.password);
-      _editorSnapshot = null;
-      overlay('exam-edit').close();
       if (original?.results_published && !exam.results_published && original.grading_key) {
         original.results_published = false; // no longer counts as showing the entry's grades
         markGradingDone(EX.course, EX.isArchive, [original.grading_key], false)
@@ -1594,20 +1592,19 @@
       }
       toast(original ? 'Saved' : 'Exam added', 'ok');
       // A new exam goes on to its questions; settings opened from one of its views return there.
-      if (original && ['questions', 'submissions', 'stats'].includes(returnTo)) {
-        EX.view = returnTo;
-        EX.examId = original.id;
+      if (from !== 'list') {
+        EX.view = from;
         lockHeight(document.getElementById('section-body'));
         await loadExamsSection();
-        return;
+        return true;
       }
       const next = !original && !questions.length ? id : null;
       await reloadExams();
       if (next && examById(next)) showQuestions(next);
+      return true;
     } catch (error) {
       toast('Save failed: ' + error.message, 'err');
-    } finally {
-      btn.disabled = false;
+      return false;
     }
   }
 
@@ -3131,7 +3128,7 @@ ${HELP_BTN}
     if (action.startsWith('select')) return onSelectAction(action);
     if (action === 'settings') {
       if (!(await confirmLeaveIfDirty())) return;
-      return openExamEditor(exam, false, 'questions');
+      return showExamSettings(exam, { from: 'questions' });
     }
     if (action === 'preview') return tryAsStudent(exam, collectQuestionCards({ strict: false }));
     if (action === 'export') { await loadImages(exam); return exportQuestions(exam, collectQuestionCards({ strict: false })); }
@@ -3468,7 +3465,7 @@ ${HELP_BTN}
     return true;
   }
   // Ctrl+S: the questions editor or the pool, or the grading page's points (staying on the page).
-  const saveExamsSection = () => (EX.view === 'questions' ? saveQuestions() : EX.view === 'pool' ? savePool()
+  const saveExamsSection = () => (EX.view === 'settings' ? saveExam(_settings) : EX.view === 'questions' ? saveQuestions() : EX.view === 'pool' ? savePool()
     : EX.view === 'grading' && onGradingPage() ? saveGrades(null, { leave: false }) : true);
 
 
@@ -11995,6 +11992,7 @@ Figures:
   // For course-editor.js: leaving the grading page (another course, tab or Settings) asks first.
   const examLeaveGrading = () => (onGradingPage() ? confirmLeaveGrading() : Promise.resolve(true));
   const examGradingBack = () => leaveGradingPage();
+  const examLeaveSettings = () => leaveExamSettings();
 
   // For js/course-uploads.js, whose lists and dialogs look and work as the ones here.
   const ExamTools = { overlay, showInfo, jsonListHtml, deviceFacts, factsHtml, fillPlaces, describeAgent, sortRows, nextSort, sortHeadHtml, ariaSort,
@@ -12002,5 +12000,5 @@ Figures:
     copyEmails, saveBlob, fileSafe, titleCase, formatWhen, formatShortWhen, formatSeconds, formatBytes };
 
   Object.assign(window, { loadExamsSection, saveExamsSection, loadStudentsSection, saveStudentsSection, followExamMove, followExamDelete,
-    examGradingLinks, applyGradingLocks, followGradingKeys, examDraftOpen, examLeaveGrading, examGradingBack, ExamTools });
+    examGradingLinks, applyGradingLocks, followGradingKeys, examDraftOpen, examLeaveGrading, examGradingBack, examLeaveSettings, ExamTools });
 })();

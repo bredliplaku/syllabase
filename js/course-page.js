@@ -1897,7 +1897,7 @@ function applySearch() {
     const text = (part, ...selectors) => selectors.map(selector => part.querySelector(selector)?.textContent || '').join(' ');
     let shown = 0;
     content.querySelectorAll('.module').forEach(module => {
-        const title = foldText(text(module, '.module-title', '.module-background-number'));
+        const title = foldText(text(module, '.module-name', '.module-background-number'));
         const has = value => words.every(word => title.includes(word) || value.includes(word));
         const whole = has('');
         let found = false;
@@ -2235,7 +2235,7 @@ function processCourseData(rows) {
             moduleNumber: row[4] || '',
             isInitiallyCollapsed: colFValue === 'hide',
             materials: [], funFacts: [],
-            ...(type === 'project' ? { groups: [] } : {})
+            ...(type === 'project' ? { groups: [], assessment: row[6] || '', weight: row[7] || '' } : {})
         };
     };
 
@@ -2304,6 +2304,8 @@ function processCourseData(rows) {
 
     // A group shows once it has a member.
     data.modules.forEach(module => { if (module.groups) module.groups = module.groups.filter(group => group.students.length); });
+    // What an assignment counts for: the weight typed for it, else that of the assessment it is.
+    data.modules.forEach(module => { if (module.type === 'project') module.weight = parseFloat(module.weight || data.metadata[module.assessment]) || 0; });
     data.announcements.reverse(); // Show newest announcements first (opposite of backend)
 
     // Modules and projects share one Order number (col b); highest first, as in the admin.
@@ -2534,6 +2536,16 @@ function mountUploads() {
 
 const SUBMISSION_CARDS = { pigeon: pigeonCardHtml, upload: uploadCardHtml };
 
+// A module's or an assignment's header, with what the assignment counts for beside its title.
+function moduleBarHtml(module) {
+    return `<div class="module-header" role="button" tabindex="0">
+            ${module.moduleNumber ? `<span class="module-background-number">${courseHtmlText(module.moduleNumber)}</span>` : ''}
+            <span class="module-title"><i class="${courseHtmlText(module.icon)}"></i> <span class="module-name">${courseHtmlText(module.title)}</span>${module.weight > 0
+                ? `<span class="module-weight" title="${module.weight}% of the grade">${module.weight}%</span>` : ''}</span>
+            <i class="fa-solid fa-chevron-down module-toggle-chevron"></i>
+        </div>`;
+}
+
 function generateProjectModuleHtml(module, slug) {
     const moduleId = `module-${module.id}`;
     let filesHtml = '';
@@ -2629,11 +2641,7 @@ function generateProjectModuleHtml(module, slug) {
 
     return `
     <div class="module module-project" id="${courseHtmlText(moduleId)}" data-slug="${courseHtmlText(slug)}" data-initially-collapsed="${module.isInitiallyCollapsed === true}">
-        <div class="module-header" role="button" tabindex="0">
-            ${module.moduleNumber ? `<span class="module-background-number">${courseHtmlText(module.moduleNumber)}</span>` : ''}
-            <span class="module-title"><i class="${courseHtmlText(module.icon)}"></i> ${courseHtmlText(module.title)}</span>
-            <i class="fa-solid fa-chevron-down module-toggle-chevron"></i>
-        </div>
+        ${moduleBarHtml(module)}
         <div class="module-content">
             ${filesHtml}
             ${groupsHtml}
@@ -3388,11 +3396,7 @@ function generateCourseContentHtml(modules) {
 
             html += `
             <div class="module" id="module-${courseHtmlText(module.id)}" data-slug="${courseHtmlText(slug)}" data-initially-collapsed="${module.isInitiallyCollapsed === true}">
-                <div class="module-header" role="button" tabindex="0">
-                    ${module.moduleNumber ? `<span class="module-background-number">${courseHtmlText(module.moduleNumber)}</span>` : ''}
-                    <span class="module-title"><i class="${courseHtmlText(module.icon)}"></i> ${courseHtmlText(module.title)}</span>
-                    <i class="fa-solid fa-chevron-down module-toggle-chevron"></i>
-                </div>
+                ${moduleBarHtml(module)}
                 <div class="module-content">`;
 
             let inGrid = false;

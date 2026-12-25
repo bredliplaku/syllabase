@@ -212,7 +212,8 @@
   color: var(--primary-color);
 }
 
-/* On the homepage it is small and in the corner, where the person's photo comes once signed in. */
+/* On the homepage it is small and in the corner, as the person's photo is once signed in; on a
+   computer the left one, for the browser puts Google's prompt in the right, over what is there. */
 #login-screen.is-home :is(.signin-btn, .account) {
   position: absolute;
   top: 16px;
@@ -227,6 +228,13 @@
   border-radius: 19px;
   background: var(--finder-surface);
   color: var(--finder-text);
+}
+
+@media (min-width: 769px) {
+  #login-screen.is-home .signin-btn {
+    right: auto;
+    left: 16px;
+  }
 }
 
 #login-screen.is-home .signin-btn:hover {
@@ -954,6 +962,13 @@ html[data-skeleton-finder="open"] .skel-home+.skel-footer {
 
 .skel-home-signin>.skeleton {
   width: 56px;
+}
+
+@media (min-width: 769px) {
+  html:not([data-skeleton-account], [data-skeleton-admin]) .skel-home-row>.skel-home-signin {
+    right: auto;
+    left: 16px;
+  }
 }
 
 html[data-skeleton-account]:not([data-skeleton-admin]) .skel-home-signin {
