@@ -1267,6 +1267,11 @@
       gap: 7px;
     }
 
+    /* Deleted courses, for admins only (js/recently-deleted.js). */
+    .sidebar-label[hidden] {
+      display: none;
+    }
+
     /* A programme's courses in the sidebar, once they span two or more programmes: its
        code, then its name. */
     .sb-programme {

@@ -1277,10 +1277,11 @@ What is deleted in the editor is kept for **30 days** and can be put back:
   admins. One entry per action, newest first: content removed in a save (a module with its
   files, an announcement, a link, an Info field), an exam with its submissions, questions
   taken out of an exam or the question pool, a submission, students or exam codes taken off
-  the lists. **Restore** puts it back where it was: a question at its old place in its exam
+  the lists. **Restore** puts it back where it was: a module with its files, a file in its
+  module (also when the modules were reordered since), a question at its old place in its exam
   (answers and grades follow it, as when the questions are saved), a student back to their
   submissions. What can't go back stays, with the reason (a student who has submitted again,
-  a question whose exam is deleted: restore the exam first).
+  a question whose exam is deleted, a file whose module is: restore that first).
 - **Whole courses:** the sidebar's **Deleted courses**, for admins: the course with its
   content, lecturers and exam data. Not while another course has its name.
 
@@ -1289,8 +1290,8 @@ there, so deleting doesn't make the database bigger, it only frees the space 30 
 The bin keeps at most 50 MB, the oldest going first past that. **Files students uploaded are
 not kept** (Storage's free 1 GB would fill): download them before deleting an exam, an upload
 box or their files. Submissions handed back are kept with the attempt, not here. Run
-[supabase/backup/recently-deleted.sql](supabase/backup/recently-deleted.sql) once in Supabase;
-until then the editor doesn't show Recently deleted.
+[supabase/backup/recently-deleted.sql](supabase/backup/recently-deleted.sql) in Supabase, again
+after it changes; until the first time the editor doesn't show Recently deleted.
 
 ### Installing as an app
 
