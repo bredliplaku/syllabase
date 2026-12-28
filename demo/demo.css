@@ -1,0 +1,72 @@
+/* Only the demo's own parts: the bar, the people, the open quiz's password. */
+:root { --demo-bar: 44px; }
+#demo-bar { position: sticky; top: 0; z-index: 310; display: flex; align-items: center; gap: 10px; height: var(--demo-bar); padding: 0 12px; box-sizing: border-box; background: #1a237e; color: #fff; font: 600 14px/1 'Google Sans Flex', system-ui, sans-serif; }
+#demo-bar > b { padding: 5px 9px; border-radius: 7px; background: #ffa726; color: #2a1500; font-weight: 800; }
+#demo-bar .demo-note { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: .85; font-weight: 500; }
+#demo-bar button { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 11px; border: 0; border-radius: 16px; background: rgba(255, 255, 255, .16); color: inherit; font: inherit; cursor: pointer; white-space: nowrap; }
+#demo-bar button:hover { background: rgba(255, 255, 255, .26); }
+#demo-bar .demo-who img { width: 24px; height: 24px; margin-left: -7px; border-radius: 50%; object-fit: cover; }
+#demo-bar .demo-again { padding: 0 10px; }
+@media (max-width: 620px) { #demo-bar .demo-again span { display: none; } }
+@media (max-width: 420px) { #demo-bar .demo-note { visibility: hidden; } }
+
+.demo-back { position: fixed; inset: 0; z-index: 30010; display: grid; place-items: center; padding: 16px; box-sizing: border-box; background: rgba(10, 14, 40, .55); overflow: auto; }
+.demo-sheet { position: relative; width: 100%; max-width: 440px; box-sizing: border-box; padding: 24px 22px 20px; border-radius: 24px; background: #fff; color: #1c1c28; font: 400 15px/1.45 'Google Sans Flex', system-ui, sans-serif; box-shadow: 0 24px 70px rgba(0, 0, 0, .35); }
+#demo-back h2 { margin: 0 34px 6px 0; font-size: 26px !important; line-height: 1.15; font-weight: 750 !important; color: inherit; text-align: left; }
+#demo-back p { margin: 0 0 16px; color: #555b6e; }
+#demo-back .demo-x { position: absolute; top: 18px; right: 16px; display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 50%; background: #eceef6; color: #333a55; cursor: pointer; }
+.demo-people { display: grid; gap: 8px; }
+#demo-back .demo-people button { display: flex; align-items: center; gap: 13px; padding: 11px 13px; border: 2px solid transparent; border-radius: 16px; background: #eef0fa; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+#demo-back .demo-people button:hover { background: #e2e6f8; }
+#demo-back .demo-people button.on { border-color: #3949ab; }
+.demo-people img { flex: none; width: 46px; height: 46px; border-radius: 50%; object-fit: cover; }
+.demo-people b { display: block; font-size: 16.5px; font-weight: 700; }
+.demo-people small { display: block; font-size: 13.5px; line-height: 1.35; color: #5a6078; }
+.demo-made { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 9px; margin-top: 18px; font-size: 14px; font-weight: 600; }
+.demo-made img { width: 25px; height: 18px; border-radius: 3px; }
+.demo-made img.bp { width: 27px; height: auto; margin-left: auto; border-radius: 0; }
+.demo-made a { color: #283593; }
+.demo-choice { display: flex; gap: 10px; }
+#demo-back .demo-choice button { flex: 1; height: 44px; border: 0; border-radius: 22px; background: #eceef6; color: inherit; font: 650 15px 'Google Sans Flex', system-ui, sans-serif; cursor: pointer; }
+#demo-back .demo-choice .demo-yes { background: #3949ab; color: #fff; }
+.demo-places { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+#demo-back .demo-places a { padding: 7px 13px; border-radius: 16px; box-shadow: inset 0 0 0 1.5px rgba(57, 73, 171, .4); color: #283593; font-size: 14px; font-weight: 600; text-decoration: none; }
+[data-theme="dark"] #demo-back .demo-sheet { background: #1f2027; color: #eceef6; }
+[data-theme="dark"] #demo-back .demo-sheet p, [data-theme="dark"] #demo-back .demo-people small { color: #a9afc4; }
+[data-theme="dark"] #demo-back .demo-people button, [data-theme="dark"] #demo-back .demo-x, [data-theme="dark"] #demo-back .demo-choice button:not(.demo-yes) { background: #2c2e39; color: inherit; }
+[data-theme="dark"] #demo-back .demo-people button.on { border-color: #9fa8da; }
+[data-theme="dark"] #demo-back .demo-made a { color: #9fa8da; }
+[data-theme="dark"] #demo-back .demo-places a { color: #9fa8da; }
+@media (prefers-color-scheme: dark) {
+    html:not([data-theme="light"]) #demo-back .demo-sheet { background: #1f2027; color: #eceef6; }
+    html:not([data-theme="light"]) #demo-back .demo-sheet p, html:not([data-theme="light"]) #demo-back .demo-people small { color: #a9afc4; }
+    html:not([data-theme="light"]) #demo-back .demo-people button, html:not([data-theme="light"]) #demo-back .demo-x, html:not([data-theme="light"]) #demo-back .demo-choice button:not(.demo-yes) { background: #2c2e39; color: inherit; }
+    html:not([data-theme="light"]) #demo-back .demo-people button.on { border-color: #9fa8da; }
+    html:not([data-theme="light"]) #demo-back .demo-made a { color: #9fa8da; }
+    html:not([data-theme="light"]) #demo-back .demo-places a { color: #9fa8da; }
+}
+
+.demo-say { position: fixed; left: 50%; bottom: max(22px, env(safe-area-inset-bottom)); z-index: 30020; display: flex; align-items: center; gap: 10px; width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; padding: 10px 16px 10px 10px; border-radius: 18px; background: #1a237e; color: #fff; font: 550 14.5px/1.35 'Google Sans Flex', system-ui, sans-serif; box-shadow: 0 10px 34px rgba(0, 0, 0, .3); transform: translateX(-50%); animation: demo-in .3s ease-out; transition: opacity .35s; }
+.demo-say b { flex: none; padding: 4px 8px; border-radius: 9px; background: #ffa726; color: #2a1500; font-weight: 800; font-size: 13px; }
+.demo-say.out { opacity: 0; }
+@keyframes demo-in { from { opacity: 0; transform: translate(-50%, 10px); } }
+
+/* The site's own bars and lists start under the demo's. */
+.top-bar { top: var(--demo-bar); }
+.sidebar { top: calc(52px + var(--demo-bar)); height: calc(100dvh - 52px - var(--demo-bar)); }
+.sidebar-backdrop { top: calc(52px + var(--demo-bar)); }
+.section-topbar, .access-directory { top: calc(66px + var(--demo-bar)); }
+.access-directory { max-height: calc(100dvh - 82px - var(--demo-bar)); }
+.no-course { min-height: calc(100dvh - 52px - var(--demo-bar)); }
+.exam-away { inset: calc(52px + var(--demo-bar)) 0 0; }
+.question-group.is-figure[data-figure="side"] > .question-group-figure { top: calc(64px + var(--demo-bar)); }
+body { min-height: calc(100dvh - var(--demo-bar)); }
+#sb-bin[hidden] { display: none; }
+
+/* The open quiz's password, on the exam page's sign-in. */
+#demo-quiz { display: flex; align-items: center; gap: 12px; margin-top: 14px; padding: 11px 12px 11px 15px; border-radius: 16px; background: #1a237e; color: #fff; font: 500 14px/1.45 'Google Sans Flex', system-ui, sans-serif; text-align: left; }
+#demo-quiz[hidden] { display: none; }
+#demo-quiz span { flex: 1; min-width: 0; }
+#demo-quiz code { font: 700 14px ui-monospace, monospace; background: none; color: #ffcc80; padding: 0; }
+#demo-quiz button { flex: none; height: 38px; padding: 0 15px; border: 0; border-radius: 19px; background: #ffa726; color: #2a1500; font: 700 14px 'Google Sans Flex', system-ui, sans-serif; cursor: pointer; }
+@media print { #demo-bar { display: none; } }

@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>Sample file</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon/favicon.svg">
+  <style>
+    :root { color-scheme: light dark; --page: #eceef6; --card: #fff; --text: #1c1c28; --soft: #5a6078; }
+    @media (prefers-color-scheme: dark) { :root { --page: #101116; --card: #1f2027; --text: #eceef6; --soft: #a9afc4; } }
+    body { margin: 0; min-height: 100dvh; display: grid; place-items: center; background: var(--page); color: var(--text); font: 400 17px/1.5 'Google Sans Flex', system-ui, sans-serif; }
+    main { width: min(560px, calc(100vw - 40px)); box-sizing: border-box; margin: 20px; padding: clamp(24px, 6vw, 44px); border-radius: 26px; background: var(--card); }
+    svg { width: 62px; height: auto; } h1 { margin: 16px 0 8px; font-size: clamp(28px, 7vw, 38px); line-height: 1.15; }
+    p { margin: 0 0 20px; color: var(--soft); }
+    button { height: 46px; margin: 0 8px 8px 0; padding: 0 20px; border: 0; border-radius: 23px; background: #3949ab; color: #fff; font: 600 16px system-ui, sans-serif; cursor: pointer; }
+    button + button { background: transparent; color: var(--text); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--text) 25%, transparent); }
+  </style>
+  <script src="files.js"></script>
+</head>
+
+<body>
+  <main>
+    <svg viewBox="0 0 62 74" aria-hidden="true"><path d="M8 0h32l22 22v44a8 8 0 0 1-8 8H8a8 8 0 0 1-8-8V8a8 8 0 0 1 8-8Z" fill="#3949ab"/><path d="M40 0v16a6 6 0 0 0 6 6h16Z" fill="#9fa8da"/><path d="M13 37h36M13 48h36M13 59h22" stroke="#fff" stroke-width="4" stroke-linecap="round"/></svg>
+    <h1 id="name"></h1>
+    <p id="text"></p>
+    <button type="button" id="get">Download a sample</button><button type="button" id="back">Close</button>
+  </main>
+  <script>
+    (function () {
+      const asked = new URLSearchParams(location.search), name = (asked.get('name') || 'Sample file').slice(0, 80), link = asked.get('kind') === 'link';
+      document.title = document.getElementById('name').textContent = name;
+      document.getElementById('text').textContent = link ? 'A sample of the demo. In Syllabase this button opens whatever address the lecturer gave it.'
+        : 'A sample of the demo. In Syllabase this opens the lecturer\'s own file, from Google Drive or anywhere else on the web.';
+      const get = document.getElementById('get');
+      get.hidden = link;
+      get.onclick = function () {
+        const a = document.createElement('a'), url = URL.createObjectURL(DemoFiles.pdf(name, ['A sample file of the Syllabase demo.', 'Your lecturers\' own files open here.']));
+        a.href = url; a.download = name.replace(/[^\p{L}\p{N} _-]+/gu, '') + '.pdf'; document.body.append(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+      };
+      document.getElementById('back').onclick = function () { if (history.length > 1) history.back(); else window.close(); };
+      if (asked.has('download')) get.click();
+    })();
+  </script>
+</body>
+
+</html>

@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
+  <title>Syllabase demo</title>
+  <meta name="description" content="Course pages, exams and hand-ins for schools and universities. Try everything with sample data.">
+  <meta property="og:title" content="Syllabase demo">
+  <meta property="og:description" content="Course pages, exams and hand-ins for schools and universities. Try everything with sample data.">
+  <meta property="og:type" content="website">
+  <meta name="theme-color" content="#f4f4f4">
+  <!-- The browser itself refuses any connection to a database from this page. -->
+  <meta http-equiv="Content-Security-Policy" content="connect-src 'self' blob: data: https://bredliplaku.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://*.fontawesome.com">
+  <link rel="icon" type="image/svg+xml" href="/favicon/favicon.svg">
+  <link rel="apple-touch-icon" sizes="180x180" href="/favicon/apple-touch-icon.png">
+  <style id="teaching-startup-theme">
+    html { color-scheme: light; background: #f4f4f4; color: #333; }
+    @media (prefers-color-scheme: dark) { html { color-scheme: dark; background: #000; color: #e0e0e0; } }
+    body { margin: 0; background: inherit; }
+  </style>
+  <!-- The sample, the stand-in database over it, then the site's own live page. -->
+  <script src="sample.js"></script>
+  <script src="files.js"></script>
+  <script src="backend.js"></script>
+  <script src="demo.js" data-page="index.html"></script>
+</head>
+
+<body>
+  <noscript>Please enable JavaScript to try Syllabase.</noscript>
+</body>
+
+</html>
