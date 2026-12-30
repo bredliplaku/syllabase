@@ -4651,9 +4651,12 @@ html.syllatest #new-course-btn {
 }
 
 .syllatest-logo {
+    width: 24px;
+    height: 24px;
     margin-right: 8px;
-    color: var(--primary-color);
-    font-size: 0.95em;
+    position: relative;
+    top: -1px;
+    vertical-align: middle;
 }
 
 .syllatest-lead {

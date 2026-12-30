@@ -250,8 +250,9 @@ html[data-theme="dark"] .course-tinted {
 }
 
 .top-bar-logo {
-    color: var(--primary-color);
-    font-size: 0.95em;
+    flex: none;
+    width: 24px;
+    height: 24px;
 }
 
 .top-bar-spacer {

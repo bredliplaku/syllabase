@@ -82,7 +82,7 @@
       back.lastChild.textContent = 'Syllatest for students';
     }
     const topTitle = page.querySelector('#admin-app .top-bar-title');
-    if (topTitle) topTitle.innerHTML = '<i class="fa-solid fa-clipboard-question syllatest-logo" aria-hidden="true"></i><span class="top-bar-title-text">Syllatest</span>';
+    if (topTitle) topTitle.innerHTML = `<img class="syllatest-logo" src="${new URL('favicon/exam/favicon.svg', siteRoot).href}" width="24" height="24" alt=""><span class="top-bar-title-text">Syllatest</span>`;
     const empty = page.querySelector('.no-course p');
     if (empty) empty.textContent = 'Choose a course from the list to manage its exams.';
   }

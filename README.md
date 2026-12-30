@@ -1304,6 +1304,18 @@ start address on purpose: each folder installs as an app opening on itself. Each
 manifest needs its 192 and 512 pixel icons listed with `"purpose": "any"`;
 `maskable` alone is not enough for Chrome.
 
+### Icons and logos
+
+Syllabase's icons are in [favicon/](favicon/) and Syllatest's, under the same names, in
+[favicon/exam/](favicon/exam/). Other sites link to them: keep the names. `favicon.svg` holds
+two drawings, a simpler one for 40 px and less, and changes colour with the browser's theme.
+The PNG and the ICO cannot, so their colours show on both light and dark tabs. Keep
+`sizes="32x32"` on the pages' `favicon.ico` link: without it Chrome and Edge show the ICO
+instead of the SVG.
+
+The logos are in [miscellaneous/](miscellaneous/) (`syllabase_logo`, `syllatest_logo`): SVG,
+PNG, and PNG without background, each with a `_dark` version for dark backgrounds.
+
 ## File reference
 
 The folders follow the page URLs: `index.html` at the root is the editor;
