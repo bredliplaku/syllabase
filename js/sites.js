@@ -118,6 +118,7 @@
     // Generic on purpose: nothing here goes stale when a lecturer's name or icon changes.
     function loaderHtml(lecturerId) {
         if (!lecturerId) throw new Error('Save the lecturer account before downloading its website file.');
+        const icon = name => new URL(`favicon/${name}`, DOWNLOAD_APP_URL).href;
         return `<!doctype html>
 <html lang="en">
 <head>
@@ -126,8 +127,10 @@
   <meta name="theme-color" content="#ffffff">
   <title>Syllabase</title>
   <meta name="description" content="Course materials, syllabi and teaching resources.">
-  <!-- Replace /favicon.ico with the path to your website's own favicon. -->
-  <link rel="icon" href="/favicon.ico">
+  <!-- Syllabase's icon. To show your website's own, put its link here instead. -->
+  <link rel="icon" type="image/png" href="${icon('favicon-96x96.png')}" sizes="96x96">
+  <link rel="icon" type="image/svg+xml" href="${icon('favicon.svg')}">
+  <link rel="apple-touch-icon" sizes="180x180" href="${icon('apple-touch-icon.png')}">
   <!-- Keep the initial background in sync with the course page before it loads. -->
   <style id="teaching-startup-theme">
     html { color-scheme: light; background: var(--teaching-start-light, #fff); color: #333; }

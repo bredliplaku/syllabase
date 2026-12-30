@@ -9,7 +9,7 @@
     const PREFIX = 'syllabase-demo:', VERSION = '1', FILES = 'syllabase-demo';
     const MAX_AGE = 3 * 24 * 3600 * 1000; // The sample's dates follow the day, so an old one is made afresh.
     const here = new URL('./', document.currentScript.src).href;
-    const { build, week, copy, iso, mail, slug, PASSWORD, PRACTICE, CLASS_QUIZ, LECTURERS, ASSISTANT, STUDENT } = window.SyllabaseSample;
+    const { build, week, copy, iso, mail, slug, PASSWORD, PRACTICE, CLASS_QUIZ, LECTURERS, STUDENT } = window.SyllabaseSample;
     function own(name) {
         const memory = new Map();
         const disk = (() => {
@@ -53,9 +53,7 @@
     const face = name => `${here}faces/${slug(name)}.svg`;
     const PEOPLE = Object.fromEntries([
         ['lecturer', LECTURERS[0].name, 'Lecturer', 'Build course pages, set exams, grade, collect files'],
-        ['student', STUDENT, 'Student', 'Open your courses, take the open quiz, hand in a report'],
-        ['admin', LECTURERS[2].name, 'Administrator', 'Everything: courses, programmes, accounts, the timetable'],
-        ['assistant', ASSISTANT, 'Teaching assistant', 'Add materials and grade in one course']
+        ['student', STUDENT, 'Student', 'Open your courses, take the open quiz, hand in a report']
     ].map(([key, name, label, does]) => [key, { key, name, email: mail(name), label, does }]));
 
     // --- The sample, and what the visitor changed in it ---
@@ -889,7 +887,7 @@
     window.SyllabaseDemo = {
         PEOPLE, PASSWORD, face, me, say, request, restart, slug,
         signIn: key => signIn(PEOPLE[key]), signOut: () => local.api.removeItem(KEY),
-        role() { const a = account(me()?.email); return me() ? a ? { admin: 'Administrator', lecturer: 'Lecturer', student: 'Teaching assistant' }[a.role] : 'Student' : ''; },
+        role: () => Object.values(PEOPLE).find(p => p.email === me()?.email)?.label || '',
         // The open quiz, for whoever is on the exam page: the student's own number and its password.
         quiz() { load(); const e = db.exams.find(x => x.id === CLASS_QUIZ); if (!e || !isOpen(e) || e.sign_in !== 'student_id' || !e.password) return null; const email = me()?.email, s = db.students.find(x => same(x, e.sheet_name, e.is_archive) && x.email === (email || mail(STUDENT))); return s && s.student_no ? { label: e.label, name: s.full_name, student_no: s.student_no, password: e.password, done: !!handedIn(e, studentKey(s)) } : null; }
     };

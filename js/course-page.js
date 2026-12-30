@@ -528,13 +528,14 @@ function applySideNavState() {
     }
 }
 
-// What the cat companion says on the course pages. The cat itself, its bubble, and where and
-// when it shows come from bredliplaku.com/js/cat-companion.js (shared with the other websites)
-// and #cat-companion in courses/index.html. The page never waits for that script: this runs as
-// the page starts and again when the script arrives, which may be after the course is shown.
+// The cat companion of the course pages. What it says is in js/cat-lines.js. The cat itself, its
+// bubble, and where and when it shows come from bredliplaku.com/js/cat-companion.js (shared with
+// the other websites) and #cat-companion in courses/index.html. The page never waits for either
+// script: this runs as the page starts and again when each arrives, which may be after the
+// course is shown.
 let catExpected = false; // A course is shown: the cat may slide in.
 document.addEventListener('load', event => {
-    if (/\/cat-companion\.js(\?|$)/.test(event.target?.src || '')) setupCatCompanion();
+    if (/\/cat-(companion|lines)\.js(\?|$)/.test(event.target?.src || '')) setupCatCompanion();
 }, true);
 
 function setupCatCompanion() {
@@ -546,64 +547,8 @@ function setupCatCompanion() {
         return;
     }
     if (!window.CatCompanion) return;
-    const messages = [
-        // --- Study "Encouragement" ---
-        "That's a lot of reading material. Have you considered just absorbing it through osmosis while you nap? 😴",
-        "I see you have a deadline. I, too, have a deadline... for my next nap.",
-        "Remember to take breaks. I recommend a 4-hour break for every 15 minutes of work. It's about balance. ⚖️",
-        "You look stressed. Have you tried purring? It's been shown to lower heart rate. My heart rate, specifically.",
-        "Is that a textbook or a doorstop? The line is often blurry. 🤔",
-        "The key to productivity is a well-placed nap on the keyboard. It forces a mandatory break.",
-        "You're still here? I admire your dedication. I would have taken a nap three lectures ago.",
-
-        // --- Grade & Course Commentary ---
-        "A CC grade? Excellent. It obviously stands for 'Cat Companion' approved. 👍",
-        "Don't worry about that quiz score. The only thing that truly matters is the structural integrity of this cardboard box.",
-        "That final exam percentage looks... significant. 😬",
-        "Final exam coming up? Sounds stressful. You should probably pet me. It helps.",
-        "Ah, the homework section. Also known as the 'generous donation to my nap-time-on-warm-laptop fund'.",
-
-        // --- Technical "Support" ---
-        "Psst. I helped build this page... mostly by sitting on the keyboard.",
-        "I'm not sleeping, I'm compiling. It's a very complex process. ⏳",
-        "Your computer is warm. This is good. It is performing its primary function as a heated bed.",
-        "I have de-bugged your code by chasing the cursor. You're welcome. 😼",
-        "The page is loading slowly because the data packets have to travel around me. I am a significant physical object.",
-        "I've optimized the CSS. By sleeping on the warm laptop, I prevented the human from adding more `!important` tags.",
-
-        // --- Sassy & Interactive ---
-        "Go on, click me again. I dare you. 👀",
-        "I am not a button. I am a supervisor. Please show some respect.",
-        "Was that click necessary? I was in the middle of a very important... thought. 🤫",
-        "Ah, the human requires attention. A brief scratch behind the ears would be an acceptable offering. 👑",
-        "That clicking sound from your keyboard is disrupting my nap. Please type softer.",
-        "Don't worry, I'm supervising. Every click you make is being carefully monitored from this very comfortable spot.",
-
-        // --- Philosophical Musings ---
-        "The meaning of life is finding the perfect sunbeam. Everything else is just... filler. ☀️",
-        "If I fits, I sits. This is the first law of feline physics.",
-        "To nap, or not to nap? That is the question. And the answer is always to nap. 😌",
-        "My bones are merely a suggestion. It allows for optimal napping positions.",
-        "I think, therefore I am... sleepy. 🥱",
-
-        // --- General Commentary ---
-        "You work hard so I can live a life of leisure. I appreciate your contribution to my well-being.",
-        "Alert! The red dot has been sighted. All other tasks are now low priority. 🔴",
-        "Blinking slowly at you. That's a sign of trust, you know. 😉",
-        "Need a study buddy? I'm available for moral support, provided it doesn't involve moving.",
-        "I see the food bowl is only 98% full. We need to talk about these service levels. 📉",
-        "Sunbeam detected on the floor. Relocating to primary charging station.",
-
-        // --- Local Albanian Flavour ---
-        "Kalofsh një ditë të bukur!",
-        "Mirë se vjen!",
-        "Suksese në provime! 🤞",
-        "Si je? Shpresoj që ditën e ke pasur të mbarë.",
-        "Mos u streso, bëj një pushim.",
-        "Po vjen koha e kafes. ☕"
-    ];
-
-    window.CatCompanion.configure({ messages });
+    // Without cat-lines.js the cat has a few lines of its own.
+    window.CatCompanion.configure({ messages: window.catLine ? () => window.catLine(window.currentCourseData) : null });
     if (catExpected) {
         positionCatCompanion();
         window.CatCompanion.show();

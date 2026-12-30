@@ -8,4 +8,4 @@
 - `demo.js`: opens the live page, makes one institution's words general (`WORDS`), keeps links inside the demo, and adds the bar.
 - `file.html`, `files.js`: the sample's files.
 
-The page's own security rule (`connect-src`) refuses any connection to the database. `?as=lecturer`, `?as=student`, `?as=assistant` or `?as=admin` opens the demo as that person.
+The page's own security rule (`connect-src`) refuses any connection to the database. `?as=lecturer` or `?as=student` opens the demo as that person. The holidays and the cat stay out of it.

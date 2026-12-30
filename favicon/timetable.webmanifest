@@ -1,0 +1,37 @@
+{
+  "id": "/timetable/",
+  "name": "Timetable",
+  "short_name": "Timetable",
+  "description": "Class timetable for the Faculty of Architecture and Engineering.",
+  "start_url": "/timetable/",
+  "scope": "/timetable/",
+  "icons": [
+    {
+      "src": "/favicon/timetable/web-app-manifest-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/favicon/timetable/web-app-manifest-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/favicon/timetable/web-app-manifest-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/favicon/timetable/web-app-manifest-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "theme_color": "#f4f4f4",
+  "background_color": "#f4f4f4",
+  "display": "standalone"
+}

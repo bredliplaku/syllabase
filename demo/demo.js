@@ -55,7 +55,7 @@
         if (known) return known;
         if (!url || url.origin !== location.origin) return realFetch(input, init);
         const path = inside(url) ? rest(url, here) : url.href.startsWith(live.href) ? rest(url, live) : null;
-        if (path === null || (inside(url) && /^(crest|bp|faces\/)/.test(path))) return realFetch(input, init);
+        if (path === null || (inside(url) && /^(crest|faces\/)/.test(path))) return realFetch(input, init);
         if (/(^|\/)$|\.html$/.test(path)) {
             const file = path.replace(/(^|\/)$/, '$1index.html');
             if (inside(url) && !PAGES.test(path) && file !== 'timetable/manage.html') return new Response('', { status: 404 });
@@ -76,7 +76,7 @@
     async function prepare(file) {
         const from = new URL(file, live), doc = new DOMParser().parseFromString(general(await readText(file), file), 'text/html');
         doc.querySelectorAll('#cat-companion, link[rel="manifest"], link[rel="preload"][as="script"]').forEach(n => n.remove());
-        doc.querySelectorAll('script[src]').forEach(n => { if (/supabase-js|accounts\.google|apis\.google|cat-companion/.test(n.getAttribute('src'))) n.remove(); });
+        doc.querySelectorAll('script[src]').forEach(n => { if (/supabase-js|accounts\.google|apis\.google|cat-(companion|lines)|bredliplaku\.com\/js\/holidays/.test(n.getAttribute('src'))) n.remove(); });
         doc.querySelectorAll('script[src], img[src], source[src], link[href]').forEach(n => { const key = n.hasAttribute('src') ? 'src' : 'href'; n.setAttribute(key, absolute(n.getAttribute(key), from).href); });
         doc.querySelectorAll('a[href]').forEach(n => { const to = n.getAttribute('href'); if (!/^[#?]/.test(to)) n.setAttribute('href', toDemo(absolute(to, from)) || absolute(to, from).href); });
         const style = doc.createElement('link');
@@ -98,7 +98,6 @@
             await new Promise(ok => (document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', ok, { once: true }) : ok()));
             const script = document.createElement('script');
             script.setAttribute('data-teaching-lecturer', lecturer);
-            script.setAttribute('data-teaching-holiday', '');
             script.src = new URL('embed.js', live).href;
             document.head.append(script);
             follow();
@@ -146,7 +145,7 @@
         const keep = event => { const a = event.target.closest?.('a[href]'), to = a && toDemo(absolute(a.getAttribute('href'))); if (to) a.href = to; };
         for (const type of ['pointerdown', 'focusin', 'click', 'auxclick']) document.addEventListener(type, keep, true);
         window.addEventListener('demo:person', name);
-        window.addEventListener('demo:choose', event => welcome(event.detail));
+        window.addEventListener('demo:choose', event => welcome(event.detail, true));
         window.addEventListener('demo:say', event => say(event.detail));
         let seen = true; try { seen = !!sessionStorage.getItem('demo-seen'); sessionStorage.setItem('demo-seen', '1'); } catch { }
         if (!demo.me() && !seen && !lecturer && page === 'index.html') { const ready = () => (document.readyState === 'complete' ? welcome() : setTimeout(ready, 100)); ready(); }
@@ -162,10 +161,10 @@
     }
 
     // Who to be, and where to look around.
-    function sheet(html, label) {
+    function sheet(html, label, closed) {
         document.querySelector('.demo-back')?.remove();
         const el = make(`<div class="demo-back" id="demo-back"><div class="demo-sheet" role="dialog" aria-modal="true" aria-label="${label}">${html}</div></div>`), before = document.activeElement;
-        const key = e => { if (e.key === 'Escape') { e.stopPropagation(); shut(); } }, shut = () => { el.remove(); before?.focus?.({ preventScroll: true }); document.removeEventListener('keydown', key, true); };
+        const key = e => { if (e.key === 'Escape') { e.stopPropagation(); shut(); } }, shut = () => { el.remove(); before?.focus?.({ preventScroll: true }); document.removeEventListener('keydown', key, true); if (closed) closed(); };
         document.addEventListener('keydown', key, true);
         el.addEventListener('pointerdown', e => { if (e.target === el) shut(); });
         el.querySelectorAll('[data-shut]').forEach(b => { b.onclick = shut; });
@@ -173,20 +172,21 @@
         el.querySelector('button:not(.demo-x)')?.focus({ preventScroll: true });
         return shut;
     }
-    function welcome(back) {
-        const mine = demo.me()?.email;
+    // back: where a page's own Sign in was going. Closed without choosing, the page hears what it
+    // hears when someone comes back from Google with the browser's Back, so its button works again.
+    function welcome(back, asked = false) {
+        const mine = demo.me()?.email, closed = asked && (() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
         sheet(`<button type="button" class="demo-x" data-shut aria-label="Close">${icon.close}</button>
             <h2>Try Syllabase</h2>
             <p>Course pages, exams and hand-ins for schools and universities. The people and courses are invented, so change anything you like. It all stays in this browser.</p>
             <div class="demo-people">${Object.values(demo.PEOPLE).map(p => `<button type="button" data-as="${p.key}" class="${p.email === mine ? 'on' : ''}"><img src="${demo.face(p.name)}" alt=""><span><b>${p.label}</b><small>${p.does}</small></span></button>`).join('')}</div>
-            <nav class="demo-places" aria-label="Look around">${PLACES.filter(([path]) => at(path) !== location.origin + location.pathname).map(([path, label]) => `<a href="${at(path)}">${esc(label)}</a>`).join('')}</nav>
-            <div class="demo-made"><img src="${at('flag-albania.svg')}" alt=""><span>Made in Albania</span><img class="bp" src="${at('bp.png')}" alt="BP"><a href="mailto:bredliplaku@gmail.com?subject=Syllabase">bredliplaku@gmail.com</a></div>`, 'Try Syllabase');
+            <nav class="demo-places" aria-label="Look around">${PLACES.filter(([path]) => at(path) !== location.origin + location.pathname).map(([path, label]) => `<a href="${at(path)}">${esc(label)}</a>`).join('')}</nav>`, 'Try Syllabase', closed);
         document.querySelectorAll('.demo-people button').forEach(b => { b.onclick = () => become(b.dataset.as, typeof back === 'string' ? back : ''); });
     }
     // Each person starts where their work is, unless they were on the way somewhere.
     function become(key, back) {
         demo.signIn(key);
-        leave(back && absolute(back) ? toDemo(absolute(back)) || back : key === 'student' && page !== 'upload/index.html' ? at('exam/') : page === 'index.html' || page === 'exam/manage/index.html' || (page === 'timetable/index.html' && key === 'admin') || lecturer ? '' : at(''));
+        leave(back && absolute(back) ? toDemo(absolute(back)) || back : key === 'student' && page !== 'upload/index.html' ? at('exam/') : page === 'index.html' || page === 'exam/manage/index.html' || lecturer ? '' : at(''));
     }
     function ask(title, text, yes, then) {
         const shut = sheet(`<h2>${title}</h2><p>${text}</p><div class="demo-choice"><button type="button" class="demo-yes">${yes}</button><button type="button" data-shut>Cancel</button></div>`, title);
@@ -222,6 +222,8 @@
         say(upload ? 'In Syllabase this uploads to your own Google Drive. The demo added a sample file.' : 'In Syllabase this opens your own Google Drive. The demo picked a sample file.');
     };
 
+    // Someone the demo no longer offers, kept by this browser from before.
+    if (demo.me() && !Object.values(demo.PEOPLE).some(p => p.email === demo.me().email)) demo.signOut();
     // ?as=student opens the demo as that person.
     const as = new URLSearchParams(location.search).get('as');
     if (demo.PEOPLE[as]) {

@@ -214,10 +214,9 @@
         background-color 0.25s ease;
     }
 
-    .group-btn i,
-    .group-btn svg {
-      font-size: 1em;
-      color: var(--accent);
+    .group-btn img {
+      flex: none;
+      pointer-events: none;
     }
 
     /* Row-aware radii, set by the script at the end of the page. */
@@ -368,10 +367,10 @@
     <div class="button-groups">
       <div class="button-group">
         <a href="/">
-          <div class="group-btn"><i class="fa-solid fa-book-open"></i> Browse courses</div>
+          <div class="group-btn"><img src="/favicon/favicon.svg" width="22" height="22" alt=""> Browse courses</div>
         </a>
         <a href="/timetable/">
-          <div class="group-btn"><i class="fa-regular fa-calendar"></i> Class timetable</div>
+          <div class="group-btn"><img src="/favicon/timetable/favicon.svg" width="22" height="22" alt=""> Class timetable</div>
         </a>
       </div>
     </div>

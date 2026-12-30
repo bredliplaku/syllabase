@@ -606,12 +606,12 @@ once, as in [Several lecturers on one domain](#several-lecturers-on-one-domain).
 
 The file loads the current application and course data. It contains a public
 lecturer ID, not a password. Link previews show its title ("Syllabase"), a fixed
-one-line description and, in apps that show one, the website's own favicon;
+one-line description and, in apps that show one, Syllabase's icon;
 nothing in the file needs updating when a name or icon changes.
 
-The initial theme styles and favicon link live in the downloaded HTML itself.
+The initial theme styles and the icon's links live in the downloaded HTML itself.
 To update those in an existing upload, download and replace its `index.html` once.
-The favicon comment shows where to set the website's own icon; the loader keeps it.
+A comment shows where to put the website's own icon instead; the loader keeps it.
 
 **The cat companion** is off on lecturer websites unless their file asks for it.
 To show it, add `data-teaching-cat` to the `embed.js` script tag in the uploaded
@@ -629,9 +629,15 @@ attribute out, and a page without it never shows the cat, even briefly.
 
 The cat itself (its drawing, bubble and behaviour) is shared with the other
 websites and has one copy, `https://bredliplaku.com/js/cat-companion.js`, in the
-bredliplaku.github.io repository; change it there. What it says on the course
-pages is in [js/course-page.js](js/course-page.js), and during exams in
-[exam/js/cat.js](exam/js/cat.js).
+bredliplaku.github.io repository; change it there. What it says during
+exams is in [exam/js/cat.js](exam/js/cat.js).
+
+What it says on the course pages is in [js/cat-lines.js](js/cat-lines.js), and follows
+the open course by itself: general lines, lines filled in with the course's title and
+modules, and lines about its subject, found by the letters of the course's code (`MTH`
+for MTH 101). Every programme has its subject there, and so do mathematics, physics,
+chemistry, English and foreign languages. A new course needs nothing; a new subject is
+one more entry in `subjects`, and until then its courses have the other two kinds.
 
 **The holidays** come from `https://bredliplaku.com/js/holidays.js`, shared like
 the cat. There is Christmas so far: from 1 December to 5 January, every year, snow
@@ -1298,20 +1304,27 @@ after it changes; until the first time the editor doesn't show Recently deleted.
 Browsers offer to install the site as an app (Chrome's and Edge's Install, Safari's
 Add to Home Screen). [favicon/site.webmanifest](favicon/site.webmanifest) opens
 the homepage; [favicon/exam.webmanifest](favicon/exam.webmanifest), linked from
-`/exam/`, installs **Syllatest**, which opens the exam page. Lecturer folders use
-[favicon/epoka/site.webmanifest](favicon/epoka/site.webmanifest), which has no
+`/exam/`, installs **Syllatest**, which opens the exam page;
+[favicon/timetable.webmanifest](favicon/timetable.webmanifest), linked from `/timetable/`,
+installs the **Timetable**. Lecturer folders use
+[favicon/lecturer.webmanifest](favicon/lecturer.webmanifest), which has no
 start address on purpose: each folder installs as an app opening on itself. Each
 manifest needs its 192 and 512 pixel icons listed with `"purpose": "any"`;
 `maskable` alone is not enough for Chrome.
 
 ### Icons and logos
 
-Syllabase's icons are in [favicon/](favicon/) and Syllatest's, under the same names, in
-[favicon/exam/](favicon/exam/). Other sites link to them: keep the names. `favicon.svg` holds
+Syllabase's icons are in [favicon/](favicon/); under the same names, Syllatest's are in
+[favicon/exam/](favicon/exam/) and the timetable's in
+[favicon/timetable/](favicon/timetable/). Other sites link to them: keep the names. `favicon.svg` holds
 two drawings, a simpler one for 40 px and less, and changes colour with the browser's theme.
 The PNG and the ICO cannot, so their colours show on both light and dark tabs. Keep
 `sizes="32x32"` on the pages' `favicon.ico` link: without it Chrome and Edge show the ICO
 instead of the SVG.
+
+Lecturer folders use Syllabase's icons; [favicon/epoka/](favicon/epoka/), theirs until December
+2026, is no longer used here. The buttons of the homepages and the 404 page show the three
+`favicon.svg` files.
 
 The logos are in [miscellaneous/](miscellaneous/) (`syllabase_logo`, `syllatest_logo`): SVG,
 PNG, and PNG without background, each with a `_dark` version for dark backgrounds.
@@ -1329,6 +1342,7 @@ The folders follow the page URLs: `index.html` at the root is the editor;
 | [courses/index.html](courses/index.html) | Public course page |
 | [404.html](404.html) | Missing addresses; corrects mistyped lecturer links |
 | [js/course-page.js](js/course-page.js) | Public catalog, course content, navigation and interactions |
+| [js/cat-lines.js](js/cat-lines.js) | What the cat says on the course pages: general lines, the course's own, and those of its subject |
 | [js/config.js](js/config.js) | Shared service addresses, public keys, branding and theme |
 | [js/sites.js](js/sites.js) | Lecturer website URLs, public data requests and download HTML |
 | [js/account.js](js/account.js) | `Account`: the one Google sign-in of all pages, Google's prompt, and the person's photo with its menu |

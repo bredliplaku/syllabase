@@ -14,7 +14,7 @@
 .demo-sheet { position: relative; width: 100%; max-width: 440px; box-sizing: border-box; padding: 24px 22px 20px; border-radius: 24px; background: #fff; color: #1c1c28; font: 400 15px/1.45 'Google Sans Flex', system-ui, sans-serif; box-shadow: 0 24px 70px rgba(0, 0, 0, .35); }
 #demo-back h2 { margin: 0 34px 6px 0; font-size: 26px !important; line-height: 1.15; font-weight: 750 !important; color: inherit; text-align: left; }
 #demo-back p { margin: 0 0 16px; color: #555b6e; }
-#demo-back .demo-x { position: absolute; top: 18px; right: 16px; display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 50%; background: #eceef6; color: #333a55; cursor: pointer; }
+#demo-back .demo-x { position: absolute; top: 18px; right: 16px; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: #eceef6; color: #333a55; cursor: pointer; }
 .demo-people { display: grid; gap: 8px; }
 #demo-back .demo-people button { display: flex; align-items: center; gap: 13px; padding: 11px 13px; border: 2px solid transparent; border-radius: 16px; background: #eef0fa; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 #demo-back .demo-people button:hover { background: #e2e6f8; }
@@ -22,10 +22,6 @@
 .demo-people img { flex: none; width: 46px; height: 46px; border-radius: 50%; object-fit: cover; }
 .demo-people b { display: block; font-size: 16.5px; font-weight: 700; }
 .demo-people small { display: block; font-size: 13.5px; line-height: 1.35; color: #5a6078; }
-.demo-made { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 9px; margin-top: 18px; font-size: 14px; font-weight: 600; }
-.demo-made img { width: 25px; height: 18px; border-radius: 3px; }
-.demo-made img.bp { width: 27px; height: auto; margin-left: auto; border-radius: 0; }
-.demo-made a { color: #283593; }
 .demo-choice { display: flex; gap: 10px; }
 #demo-back .demo-choice button { flex: 1; height: 44px; border: 0; border-radius: 22px; background: #eceef6; color: inherit; font: 650 15px 'Google Sans Flex', system-ui, sans-serif; cursor: pointer; }
 #demo-back .demo-choice .demo-yes { background: #3949ab; color: #fff; }
@@ -35,14 +31,12 @@
 [data-theme="dark"] #demo-back .demo-sheet p, [data-theme="dark"] #demo-back .demo-people small { color: #a9afc4; }
 [data-theme="dark"] #demo-back .demo-people button, [data-theme="dark"] #demo-back .demo-x, [data-theme="dark"] #demo-back .demo-choice button:not(.demo-yes) { background: #2c2e39; color: inherit; }
 [data-theme="dark"] #demo-back .demo-people button.on { border-color: #9fa8da; }
-[data-theme="dark"] #demo-back .demo-made a { color: #9fa8da; }
 [data-theme="dark"] #demo-back .demo-places a { color: #9fa8da; }
 @media (prefers-color-scheme: dark) {
     html:not([data-theme="light"]) #demo-back .demo-sheet { background: #1f2027; color: #eceef6; }
     html:not([data-theme="light"]) #demo-back .demo-sheet p, html:not([data-theme="light"]) #demo-back .demo-people small { color: #a9afc4; }
     html:not([data-theme="light"]) #demo-back .demo-people button, html:not([data-theme="light"]) #demo-back .demo-x, html:not([data-theme="light"]) #demo-back .demo-choice button:not(.demo-yes) { background: #2c2e39; color: inherit; }
     html:not([data-theme="light"]) #demo-back .demo-people button.on { border-color: #9fa8da; }
-    html:not([data-theme="light"]) #demo-back .demo-made a { color: #9fa8da; }
     html:not([data-theme="light"]) #demo-back .demo-places a { color: #9fa8da; }
 }
 

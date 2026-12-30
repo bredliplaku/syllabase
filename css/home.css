@@ -248,8 +248,9 @@
   outline-offset: 2px;
 }
 
-.signin-row i {
-  color: var(--finder-accent-text);
+.signin-row img {
+  flex: none;
+  pointer-events: none;
 }
 
 .signin-row .finder-chevron {
@@ -839,10 +840,15 @@ html[data-theme="dark"] .finder-panel-inner {
   }
 
   .signin-row>* {
-    gap: 6px;
+    gap: 5px;
     height: 42px;
-    padding: 0 4px;
+    padding: 0 2px;
     font-size: 0.86em;
+  }
+
+  .signin-row img {
+    width: 18px;
+    height: 18px;
   }
 
   #login-screen.is-home .account {
@@ -899,10 +905,18 @@ html[data-theme="dark"] .finder-panel-inner {
 
 /* The narrowest phones. */
 @media (max-width: 350px) {
+  .signin-row {
+    padding-inline: 8px;
+  }
+
   .signin-row>* {
-    gap: 5px;
-    padding: 0 2px;
+    gap: 4px;
     font-size: 0.8em;
+  }
+
+  .signin-row img {
+    width: 16px;
+    height: 16px;
   }
 
   .signin-row .finder-chevron {
@@ -963,16 +977,18 @@ html[data-skeleton-account]:not([data-skeleton-admin]) .skel-home-photo {
   margin: 6px 0 11px;
 }
 
+/* A line of the title, in its size (.signin-card h1): a bar and the space around it are 1.25em. */
 .skel-home-line {
-  width: 300px;
+  width: 11.7em;
   max-width: 100%;
-  height: 22px;
-  margin: 5px 0;
+  height: 0.86em;
+  margin: 0.195em 0;
   border-radius: 7px;
+  font-size: min(1.6rem, 8.3vw - 7.7px);
 }
 
 .skel-home-line+.skel-home-line {
-  width: 270px;
+  width: 10.55em;
 }
 
 .skel-home-go {
@@ -1167,5 +1183,11 @@ html[data-theme="dark"] .skel-home .skel-signin-card {
 
   .skel-finder-row {
     padding: 0 12px;
+  }
+}
+
+@media (max-width: 350px) {
+  .skel-home-row {
+    padding-inline: 8px;
   }
 }
