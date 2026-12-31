@@ -11,10 +11,6 @@
     // Opt-in: the cat companion follows catCompanion in config.js, as on the central site.
     // Without it, lecturer websites never show the cat. The admin page never has a cat.
     const catOptIn = entry.hasAttribute('data-teaching-cat');
-    // Opt-in, on its own: the holidays (bredliplaku.com/js/holidays.js: at Christmas, snow,
-    // lights and a Santa hat for the cat if there is one), the scripts marked
-    // data-teaching-holiday. On a website that asks for them the admin page has them too.
-    const holidayOptIn = entry.hasAttribute('data-teaching-holiday');
     // data-teaching-cat="vector" or "pixel" picks its drawing (without a value, Syllabase's own: pixel).
     const catStyle = entry.getAttribute('data-teaching-cat');
     // ?admin is not an address any more (?manage is): like any page that does not exist, the
@@ -126,10 +122,10 @@
             optional: script.hasAttribute('data-teaching-optional'),
             // In no order with the others, and the page does not need it to start (Google's).
             async: script.hasAttribute('async'),
-            // Only on websites that ask for the holidays.
+            // The holiday decorations (bredliplaku.com/js/holidays.js has which, and their days):
+            // only where the lecturer has them on (finishPage).
             holiday: script.hasAttribute('data-teaching-holiday')
-        })).filter(script => (holidayOptIn || !script.holiday)
-            && !['js/config.js', 'js/sites.js', 'js/skeleton.js'].some(path => script.src === new URL(path, appBase).href));
+        })).filter(script => !['js/config.js', 'js/sites.js', 'js/skeleton.js'].some(path => script.src === new URL(path, appBase).href));
         // Inline scripts in the central document normalise its own path/theme.
         // Do not run its redirect on a lecturer's nested URL.
         page.querySelectorAll('script, base, #teaching-startup-theme').forEach(node => node.remove());
@@ -143,7 +139,7 @@
         page.querySelectorAll(iconLinks).forEach(link => link.remove());
         page.head.append(...uploadedIcons);
         // Downloaded now, so they run without delay, in order, once the lecturer is known.
-        for (const script of scripts) {
+        for (const script of scripts.filter(script => !script.holiday)) {
             const preload = document.createElement('link');
             preload.rel = 'preload';
             preload.as = 'script';
@@ -232,7 +228,9 @@
         };
         // Preserve dependency order. Page controllers start immediately if DOMContentLoaded
         // has already fired, which is the normal case for this asynchronous loader.
-        for (const script of scripts) {
+        // The lecturer whose website this is decides on the holidays (Settings, Holiday
+        // decorations), so a course shared by two has them on the one's page and not the other's.
+        for (const script of scripts.filter(script => !script.holiday || site.holidays !== false)) {
             const attributes = script.crossorigin ? { crossorigin: script.crossorigin } : {};
             if (script.async || script.optional) {
                 loadScript(script.src, attributes, !script.async, 0)

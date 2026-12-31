@@ -6306,48 +6306,6 @@ html[data-theme="dark"] .pool-link-head {
     font-size: 0.84em;
 }
 
-/* ── The pool: modules open with a little bounce, and fold quickly ── */
-.pool-group.is-opening > .pool-group-list,
-.pool-group.is-opening > .pool-pages,
-.pool-group.is-opening > .pool-group-foot {
-    animation: pool-open 0.42s cubic-bezier(0.34, 1.56, 0.64, 1) both;
-    transform-origin: top center;
-}
-
-.pool-group.is-opening > .pool-group-list > :nth-child(2) { animation-delay: 0.02s; }
-
-@keyframes pool-open {
-    0% { opacity: 0; transform: translateY(-10px) scaleY(0.94); }
-    100% { opacity: 1; transform: none; }
-}
-
-.pool-group.is-closing > :is(.pool-group-list, .pool-pages, .pool-group-foot) {
-    animation: pool-close 0.16s ease-in both;
-    transform-origin: top center;
-}
-
-@keyframes pool-close {
-    to { opacity: 0; transform: translateY(-6px) scaleY(0.97); }
-}
-
-.pool-group-chevron {
-    transition: transform 0.38s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-/* A question card opening, in the pool and in an exam: the same small bounce. */
-.qcard:not(.is-collapsed) > .qcard-body {
-    animation: pool-open 0.36s cubic-bezier(0.34, 1.56, 0.64, 1);
-    transform-origin: top center;
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .pool-group.is-opening > *,
-    .pool-group.is-closing > *,
-    .qcard:not(.is-collapsed) > .qcard-body {
-        animation: none !important;
-    }
-}
-
 /* ── Small icon animations, as in Stando ── */
 /* An exam open now: its status dot sends out a ring. */
 .exam-status-open::before {
@@ -6419,10 +6377,6 @@ html[data-theme="dark"] .pool-link-head {
     .exam-loading-text {
         animation: none;
     }
-}
-
-.pool-group.is-closing .pool-group-chevron {
-    transform: rotate(-90deg);
 }
 
 

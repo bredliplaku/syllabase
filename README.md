@@ -116,6 +116,9 @@ Select your photo and name in the top bar, then your account in Settings.
   empty to use the Google name.
 - **Photo address:** an `https://…` image shown instead of the Google photo.
   Leave it empty to use the Google photo.
+- **Holiday decorations** (lecturers and Admins, under **Teaching website**): on
+  their course page and in their editor. On unless unticked. A course shared by two lecturers has them on the page of the one who has them on, and not
+  on the other's. See [The holidays](#after-upload).
 
 Everyone can edit their own profile, and Admins can edit anyone's. A Lecturer
 cannot edit a Student's name or photo. An account with no name to show is left
@@ -208,8 +211,8 @@ button keeping its colours with a soft shadow over the cards. While it floats, P
 before the Add buttons (or the ⋯ menu). **Save** stays grey while the tab has
 nothing to save, and steps out of the floating toolbar altogether.
 
-**Fold all**, on Modules and Assignments, leaves only the headers, to find or drag one among
-many; the arrow on a header folds just that one. Folding changes nothing for students, and
+**Fold all**, in the ⋯ menu of Modules and Assignments, leaves only the headers, to find or drag
+one among many; the arrow on a header folds just that one. Folding changes nothing for students, and
 each browser remembers it per course.
 
 The tab stays as you go from course to course (from **Info** of one to **Info** of the next)
@@ -640,14 +643,15 @@ chemistry, English and foreign languages. A new course needs nothing; a new subj
 one more entry in `subjects`, and until then its courses have the other two kinds.
 
 **The holidays** come from `https://bredliplaku.com/js/holidays.js`, shared like
-the cat. There is Christmas so far: from 1 December to 5 January, every year, snow
-that settles on the modules and buttons, lights, and a Santa hat on the cat. The
-course, admin, exam and timetable pages load it. On lecturer websites they are a
-toggle of their own, apart from the cat: only where `data-teaching-holiday` is set
-on the embed's script tag (then on `?manage` too). Their script tags carry the same
-attribute, which [embed.js](embed.js) reads. Downloaded files leave it out. Lights
-stand on elements marked `data-holiday-decor` (the course header, the admin's
-course finder, the exam sign-in card).
+the cat. Which ones there are, their days and what each does are in that file; nothing
+here names one. The course, admin, upload and timetable pages load it. Syllatest never does, for students
+or lecturers ([js/manage-loader.js](js/manage-loader.js) leaves it out): it looks the
+same all year. On a lecturer's page they follow that lecturer's **Holiday decorations** in
+Settings: [embed.js](embed.js) leaves out the scripts marked `data-teaching-holiday` when it
+is off (nothing in the uploaded file decides it). The editor follows the person signed in.
+The pages everyone shares (the homepage, `/courses/`, the timetable, `/upload/`) always have
+them. Lights stand on elements marked `data-holiday-decor` (the course header, the sign-in
+cards).
 
 Icons are Font Awesome Free's font, from cdnjs, the same file on every page. To move to a new
 version, change its address in every HTML file that has it. The course page and the timetable
@@ -1262,6 +1266,7 @@ opens.
 | Exam functions ([supabase/exams/](supabase/exams/)) | Run the changed SQL in Supabase before publishing code that needs it. |
 | Uploads ([supabase/uploads/student-uploads.sql](supabase/uploads/student-uploads.sql)) | Run it once in Supabase, after the exam functions, and publish the website with its `upload/` folder; the editor hides **Upload** until then. |
 | Programmes ([supabase/teaching/programmes.sql](supabase/teaching/programmes.sql)) | Run it once in Supabase; the website hides programmes until then. |
+| Holiday decorations ([supabase/teaching/holidays.sql](supabase/teaching/holidays.sql)) | Run it once in Supabase; until then Settings has no **Holiday decorations** and they are on everywhere. |
 | Recently deleted ([supabase/backup/recently-deleted.sql](supabase/backup/recently-deleted.sql)) | Run it once in Supabase, after the exam functions; the editor hides Recently deleted until then. |
 | EIS timetable proxy | Redeploy the Supabase Edge Function; publishing the website does not deploy it. |
 
@@ -1417,6 +1422,7 @@ so existing uploads continue to work.
 | [functions/eis-timetable/index.ts](supabase/functions/eis-timetable/index.ts) | Fetches public EIS timetables, and passes EPOKA's pictures (lecturer photos) through, so browsers on EPOKA's network don't ask to allow access to the local network |
 | [teaching/shown-photo.sql](supabase/teaching/shown-photo.sql) | Profile photo: the photo address, else the Google photo |
 | [teaching/programmes.sql](supabase/teaching/programmes.sql) | Study programmes, a course's programmes, and Stando's programmes copied with the same ids |
+| [teaching/holidays.sql](supabase/teaching/holidays.sql) | Holiday decorations, on or off for each lecturer |
 | [backup/recently-deleted.sql](supabase/backup/recently-deleted.sql) | Recently deleted: keeps what is deleted for 30 days (the `bin` schema), and the `bin_*` functions that list and restore it |
 
 ## Troubleshooting
@@ -1441,6 +1447,7 @@ so existing uploads continue to work.
 | No **Upload** among the + buttons | Run [supabase/uploads/student-uploads.sql](supabase/uploads/student-uploads.sql) in Supabase, then reload. |
 | A student is told they are not on the class list on `/upload/` | Their Google email must match the email on the course's Students tab. |
 | Google sign-in on `/upload/` ends on the course list | Supabase's Redirect URLs must allow `https://syllabase.al/upload/` (for example through `https://syllabase.al/**`). |
+| No **Holiday decorations** in Settings | Run [supabase/teaching/holidays.sql](supabase/teaching/holidays.sql) in Supabase, then reload. Only lecturers and Admins have it. |
 | No **Recently deleted** in a course's ⋯ menu | Run [supabase/backup/recently-deleted.sql](supabase/backup/recently-deleted.sql) in Supabase, then reload. It shows for lecturers and admins only. |
 | A student is told they are signed in on another device | They should sign out there. If that computer crashed, they can sign in on another one 2 minutes after it stopped. |
 | A student's upload is refused by a security policy, or Add image fails | Run [supabase/exams/2-functions.sql](supabase/exams/2-functions.sql) again: it creates the images table, the `exam-uploads` bucket and its policies. |

@@ -37,7 +37,7 @@
       const n = EX.data?.codes.length || 0;
       return `Anonymous, with an exam code from the Students tab (${n || 'none yet'}).`;
     }
-    return 'From an hour before the start until the end, for this exam only.';
+    return 'From an hour before the start until the end.';
   }
   // Student ID and exam code sign-ins use the exam password; with Google it is optional.
   const needsPassword = signIn => signIn === 'student_id' || signIn === 'anonymous';
@@ -488,7 +488,7 @@
   // Archived courses stay on students' dashboards for their grades; their exams are closed.
   function archivedNote() {
     return EX.isArchive ? `<p class="form-hint exam-edit-warning exam-archived-note"><i class="fa-solid fa-box-archive" aria-hidden="true"></i>
-      <span>Archived: students still see their grades, but can't take its exams.</span></p>` : '';
+      <span>Archived: students see their grades but cannot take exams.</span></p>` : '';
   }
 
   function sectionError(body, error) {
@@ -1034,7 +1034,7 @@
       <div class="exam-form">
         <div class="iep-grid">
           ${field('exam-f-grading', 'Assessment', `<select id="exam-f-grading">${gradingOptions}</select>`,
-            EX.grading.length ? '' : `<p class="form-hint">Add weights in ${WEIGHTS_PLACE} to choose one here.</p>`)}
+            EX.grading.length ? '' : `<p class="form-hint">Add weights in ${WEIGHTS_PLACE}.</p>`)}
           ${field('exam-f-weight', 'Weight (%)', `<input type="number" id="exam-f-weight" autocomplete="off" min="0" max="100" step="0.1" value="${x(src.weight ?? '')}">`)}
           ${field('exam-f-type', 'Type', `<select id="exam-f-type">${typeOptions}</select>`)}
           ${field('exam-f-base', 'Base', `<input type="number" id="exam-f-base" autocomplete="off" min="1" step="1" value="${x(src.base ?? 100)}">`)}
@@ -1064,15 +1064,15 @@
               <span class="form-hint" id="exam-f-password-hint" ${passwordOn ? '' : 'hidden'}>${x(passwordHint(signIn))}</span>
             </div>
           </div>
-          <p class="form-group form-hint" id="exam-f-signin-hint">${taken ? '<i class="fa-solid fa-lock" aria-hidden="true"></i> Sign-in fixed: students have taken this exam.' : x(signInHint(signIn))}</p>
+          <p class="form-group form-hint" id="exam-f-signin-hint">${taken ? '<i class="fa-solid fa-lock" aria-hidden="true"></i> Fixed: students have taken this exam.' : x(signInHint(signIn))}</p>
         </div>
         <div class="ef-switches">
           ${toggle('exam-f-shuffle', src.shuffle_questions !== false, 'Shuffle questions', 'Each student gets their own order')}
-          ${toggle('exam-f-lock', lock, 'Lock on leaving', 'Taken in full screen (not with file questions); back after leaving the page, the exam stays locked for these seconds each time. Leaving is always recorded.',
+          ${toggle('exam-f-lock', lock, 'Lock on leaving', 'Full screen. After leaving the page, the exam locks for these seconds.',
             `<span class="ef-lock-seconds" data-cooldown><input type="number" id="exam-f-cooldown" class="exam-inline-number" autocomplete="off" min="5" max="300" step="1" value="${x(settings.cooldown_seconds)}" aria-label="Seconds"> s</span>
             <span class="ef-lock-seconds" data-no-cooldown>recorded only</span>`)}
-          ${toggle('exam-f-clipboard', settings.clipboard !== false, 'Clipboard check', 'Chrome and Edge: students allow it before they start. Text brought in from outside is recorded and removed.')}
-          ${toggle('exam-f-visible', !duplicate && src.visible, 'Published','On students\' dashboards and the course page; they can start it when it opens')}
+          ${toggle('exam-f-clipboard', settings.clipboard !== false, 'Clipboard check', 'Chrome and Edge. Text pasted from outside is removed and recorded.')}
+          ${toggle('exam-f-visible', !duplicate && src.visible, 'Published','Students see it, and can start it when it opens')}
           ${toggle('exam-f-published', !duplicate && src.results_published, 'Grades released','Students see their grade and your feedback')}
         </div>
       </div>`;
@@ -1173,7 +1173,7 @@
         ${none || plan.others ? `<label class="ef-others">${kind === 'codes' ? 'Exam Codes' : 'Students'} without a group (${NUMBER.format(none)}) take it with
           <select id="exam-f-others">${live.map(g => `<option value="${x(g)}" ${(plan.others || saved[0]?.group || live[0]) === g ? 'selected' : ''}>${x(groupLabel(g))}</option>`).join('')}</select></label>` : ''}
         ${kind === 'students' ? `<div class="ef-moves">
-          <p class="ef-moves-head">Moved to another group for this exam only <span class="label-note">their own group stays for the others</span></p>
+          <p class="ef-moves-head">Moved to another group for this exam only</p>
           <ul class="ef-move-list" id="exam-f-move-list"></ul>
           <div class="ef-move-add">
             <select id="exam-f-move-who" aria-label="Student to move"><option value="">Choose a student…</option>${people.map(s => `<option value="${x(s.id)}">${x(s.full_name || s.email)}${s.group_name ? ` (${x(groupLabel(s.group_name))})` : ''}</option>`).join('')}</select>
@@ -1183,7 +1183,7 @@
           </div>
         </div>` : ''}
         <input type="hidden" id="exam-f-moves" value="${x(JSON.stringify(kind === 'students' ? moves : {}))}">
-        ${hasPool(src.questions) ? '<p class="form-hint"><i class="fa-solid fa-layer-group" aria-hidden="true"></i> From the pool: each group draws its own share, so groups get different questions.</p>' : ''}
+        ${hasPool(src.questions) ? '<p class="form-hint"><i class="fa-solid fa-layer-group" aria-hidden="true"></i> Each group gets different questions from the pool.</p>' : ''}
       </div>
     </div>`;
   }
@@ -1414,7 +1414,7 @@
         ${NUMBER.format(students)} student${students === 1 ? '' : 's'} would have another exam at the same time</p>
       <ul class="ef-clash-list">${[...exams.values()].map(e => `<li><strong>${x(examName(e))}</strong> <span class="exam-muted">${x(when(e))}</span>
         <span class="ef-clash-who">${x(e.people.slice(0, MAX).map(person).join(', '))}${e.people.length > MAX ? x(`, and ${e.people.length - MAX} more`) : ''}</span></li>`).join('')}</ul>
-      <p class="form-hint">${document.getElementById('exam-f-groups-block') ? 'Choose another time, or move them to another group (above).' : 'Choose another time, or use groups (Students tab).'} You can still save.</p>`;
+      <p class="form-hint">${document.getElementById('exam-f-groups-block') ? 'Choose another time or another group.' : 'Choose another time, or use groups.'} You can still save.</p>`;
   }
 
   // Rows without a time: from the exam's own, each group after the one before.
@@ -1707,7 +1707,7 @@
       <div class="qe-empty" id="qe-empty">
         <i class="fa-solid fa-list-check" aria-hidden="true"></i>
         <p><strong>No questions yet.</strong> Add the first one, or import them.</p>
-        <p class="form-hint">Without questions, the exam is on paper: you enter its grades on its Grades page.</p>
+        <p class="form-hint">An exam without questions is on paper. Enter its grades on the Grades page.</p>
       </div>`;
   }
 
@@ -1765,13 +1765,11 @@
               <span class="qpool-who" aria-live="polite"></span>
               <button type="button" class="qcard-btn" data-qc="pool-next" title="Another student's" aria-label="The next student's questions"><i class="fa-solid fa-chevron-right"></i></button>
             </span>
-            <span class="form-hint">Each student draws their own when they start.</span>
           </div>
           <ol class="qpool-drawn"></ol>
         </details>
         <details class="qpool-more qpool-all">
           <summary></summary>
-          <p class="form-hint">Untick a question to leave it out of this exam. It stays in the pool.</p>
           <ul class="qpool-list"></ul>
         </details>
       </div>`;
@@ -2119,7 +2117,7 @@
           <div class="q-other-row" ${q.allow_other ? '' : 'hidden'}>
             <span class="q-opt-check is-other" aria-hidden="true"><i class="fa-solid fa-pen"></i></span>
             <span class="q-opt-letter" aria-hidden="true"></span>
-            <span class="q-other-text">Other: <span class="label-note">the student writes their own answer, graded by hand</span></span>
+            <span class="q-other-text">Other: <span class="label-note">written by the student, graded by hand</span></span>
             <button type="button" class="qcard-btn" data-qc="remove-other" title="Remove Other" aria-label="Remove Other"><i class="fa-solid fa-xmark"></i></button>
           </div>
           <input type="file" class="q-opt-image-input" hidden data-no-dirty accept="image/png,image/jpeg,image/webp,image/gif,image/bmp">
@@ -2135,7 +2133,7 @@
             `<label><input type="radio" class="q-tf-value" name="tf-${qid}" value="${value}" ${q.type === 'true_false' && String(q.answer) === value ? 'checked' : ''}><span>${label}</span></label>`).join('')}</div>
         </div>
         <div class="q-part" data-part="short_answer">
-          <p class="q-part-title">Accepted answers <span class="label-note">one per line; capitals and extra spaces don't matter; none: graded by hand</span></p>
+          <p class="q-part-title">Accepted answers <span class="label-note">one per line, capitals ignored; empty: graded by hand</span></p>
           <textarea class="q-accepted" rows="2" aria-label="Accepted answers">${x((q.accepted_answers || []).join('\n'))}</textarea>
         </div>
         <div class="q-part" data-part="numeric">
@@ -2150,7 +2148,7 @@
           </div>
         </div>
         <div class="q-part" data-part="fill_blanks">
-          <p class="q-part-title">Text with blanks <span class="label-note">write it, then select each answer and press Blank</span>
+          <p class="q-part-title">Text with blanks <span class="label-note">select an answer, then press Blank</span>
 ${HELP_BTN}
             <button type="button" class="btn-secondary q-tool q-tool-wide q-add-blank" data-qc="add-blank" title="Make the selection a blank"><i class="fa-solid fa-i-cursor" aria-hidden="true"></i><span>Blank</span></button></p>
           <textarea class="q-blanks" rows="3" spellcheck="false" aria-label="Text with blanks">${x(type === 'fill_blanks' ? joinBlanks(q.template, blankAnswersOf(q)) : '')}</textarea>
@@ -2165,7 +2163,7 @@ ${HELP_BTN}
             <input type="text" class="q-allowed-chars" value="${x(q.allowed_chars || '')}" aria-label="Allowed characters" spellcheck="false" autocomplete="off"></span>
         </div>
         <div class="q-part" data-part="long_answer">
-          <p class="q-part-title">Model answer <span class="label-note">autograde scores how much of it an answer covers</span></p>
+          <p class="q-part-title">Model answer <span class="label-note">used by Autograde</span></p>
           <textarea class="q-model" rows="3">${x(type === 'long_answer' && typeof q.answer === 'string' ? q.answer : '')}</textarea>
           <div class="q-shows-as q-model-shows" hidden><span class="q-shows-as-label">Shows as</span><div class="q-shows-as-text"></div></div>
           <details class="q-more"${type === 'long_answer' && q.content ? ' open' : ''}>
@@ -2194,7 +2192,7 @@ ${HELP_BTN}
           <p class="form-hint q-figures-hint" hidden></p>
         </div>
         <details class="q-explain"${q.explanation ? ' open' : ''}>
-          <summary>Notes for grading <span class="label-note">shown to you when grading</span></summary>
+          <summary>Notes for grading <span class="label-note">not shown to students</span></summary>
           <textarea class="q-explanation" rows="2">${x(q.explanation || '')}</textarea>
         </details>
       </div>`;
@@ -2545,13 +2543,20 @@ ${HELP_BTN}
   }
 
   // Each card opens and folds on its own: the others stay as they are. settle (a card the user
-  // opened or folded): the page then keeps the card in view (settleCard).
+  // opened or folded): it slides, and the page then keeps the card in view (settleCard).
   function setCollapsed(card, collapsed, settle = false) {
     if (card.classList.contains('is-collapsed') === collapsed) return;
-    card.classList.toggle('is-collapsed', collapsed);
-    card.querySelector('.qcard-toggle').setAttribute('aria-expanded', String(!collapsed));
+    const change = () => {
+      card.classList.toggle('is-collapsed', collapsed);
+      card.querySelector('.qcard-toggle').setAttribute('aria-expanded', String(!collapsed));
+    };
     if (!collapsed) EX.lastOpened = card;
-    if (settle) settleCard(card, !collapsed);
+    if (!settle) return change();
+    slide([card.querySelector('.qcard-body')], change).then(done => { if (done) settleCard(card, !collapsed); });
+  }
+  // Several at once, sliding together.
+  function setAllCollapsed(cards, collapsed) {
+    slide(cards.map(card => card.querySelector('.qcard-body')), () => cards.forEach(card => setCollapsed(card, collapsed)));
   }
 
   // The page after a card opened or folded: the card's head just under the floating bar, when it
@@ -2898,7 +2903,7 @@ ${HELP_BTN}
       formatQuestionText.loadMath?.();
       menu.innerHTML = MATH_TEMPLATES.map(([label, tex]) => `<button type="button" class="q-math-item" data-qc="math" data-tex="${x(tex)}" title="${x(tex)}">
         <span class="q-math-label">${x(label)}</span><span class="q-math-shows">${formatQuestionText.inline(tex)}</span></button>`).join('')
-        + '<p class="q-math-hint">Or write your own in LaTeX between $ signs: $…$ in the line, $$…$$ set apart, \\ce{…} for chemistry. Shows as, under the field, is how students see it.</p>';
+        + '<p class="q-math-hint">LaTeX: $…$ in the line, $$…$$ on its own line, \\ce{…} for chemistry.</p>';
     }
   }
   document.addEventListener('click', e => { if (!e.target.closest?.('.q-math-wrap')) toggleMath(null); });
@@ -3108,7 +3113,7 @@ ${HELP_BTN}
     if (action === 'pool-show-all') return clearPoolFilters();
     if (action === 'pool-open-all' || action === 'pool-fold-all') {
       document.querySelectorAll('#qe-list .pool-group').forEach(group => (group.classList.contains('is-searching')
-        ? setSearchFolded(group, action === 'pool-fold-all') : setGroupFolded(group, action === 'pool-fold-all')));
+        ? setSearchFolded(group, action === 'pool-fold-all', true) : setGroupFolded(group, action === 'pool-fold-all', { smooth: true })));
       return;
     }
     if (action === 'pool-add-module') return addPoolModule();
@@ -3122,7 +3127,7 @@ ${HELP_BTN}
     if (action === 'collapse') {
       const cards = questionCards();
       const open = cards.some(c => c.classList.contains('is-collapsed'));
-      cards.forEach(c => setCollapsed(c, !open));
+      setAllCollapsed(cards, !open);
       return refreshQuestions();
     }
     if (action.startsWith('select')) return onSelectAction(action);
@@ -3155,10 +3160,10 @@ ${HELP_BTN}
     const cards = questionCards();
     if (on) {
       EX.openBeforeSelect = cards.filter(c => !c.classList.contains('is-collapsed'));
-      cards.forEach(c => setCollapsed(c, true));
+      setAllCollapsed(cards, true);
     } else {
       cards.forEach(c => { c.querySelector('.qcard-select-box').checked = false; });
-      (EX.openBeforeSelect || []).filter(c => c.isConnected).forEach(c => setCollapsed(c, false));
+      setAllCollapsed((EX.openBeforeSelect || []).filter(c => c.isConnected), false);
       EX.openBeforeSelect = null;
     }
     EX.selectAnchor = null;
@@ -3618,7 +3623,7 @@ ${HELP_BTN}
     ov.title('New Module');
     ov.body.innerHTML = `<div class="form-group"><label class="form-label" for="pool-module-name">Name</label>
       <input type="text" id="pool-module-name" maxlength="120" autocomplete="off"></div>
-      <p class="form-hint">Kept once a question is in it.</p>`;
+      <p class="form-hint">Saved once it has a question.</p>`;
     ov.foot.innerHTML = '<button class="btn-sm btn-green" type="button" id="pool-module-add"><i class="fa-solid fa-plus" style="margin-right:5px"></i>Add module</button>';
     const add = () => {
       const name = document.getElementById('pool-module-name').value.replace(/\s+/g, ' ').trim();
@@ -3693,25 +3698,14 @@ ${HELP_BTN}
     const long = (EX.pool?.questions.length || 0) > 20;
     document.querySelectorAll('#qe-list .pool-group').forEach(group => {
       const folded = saved && group.dataset.module in saved ? !!saved[group.dataset.module] : long;
-      setGroupFolded(group, folded, false);
+      setGroupFolded(group, folded, { remember: false });
     });
   }
-  // Opening bounces a little and folding is quick (css/course-exams.css .is-opening, .is-closing);
-  // when remembered from before (remember false), it just is.
-  function setGroupFolded(group, folded, remember = true) {
-    const was = group.classList.contains('is-folded');
-    clearTimeout(group._foldTimer);
-    group.classList.remove('is-opening', 'is-closing');
-    if (remember && was !== folded && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      if (folded) {
-        group.classList.add('is-closing');
-        group._foldTimer = setTimeout(() => { group.classList.remove('is-closing'); group.classList.add('is-folded'); }, 150);
-      } else {
-        group.classList.remove('is-folded');
-        group.classList.add('is-opening');
-        group._foldTimer = setTimeout(() => group.classList.remove('is-opening'), 450);
-      }
-    } else group.classList.toggle('is-folded', folded);
+  const groupParts = group => [...group.querySelectorAll(':scope > :is(.pool-group-list, .pool-pages, .pool-group-foot)')];
+  // smooth (folded or opened by hand): it slides. remember: false as it is drawn as it was left.
+  function setGroupFolded(group, folded, { remember = true, smooth = false } = {}) {
+    const change = () => group.classList.toggle('is-folded', folded);
+    if (smooth) slide(groupParts(group), change); else change();
     group.querySelector('.pool-group-toggle')?.setAttribute('aria-expanded', String(!folded));
     if (!remember) return;
     const saved = poolFolds() || {};
@@ -3720,16 +3714,17 @@ ${HELP_BTN}
   }
   // While searching, a module with matches opens to show them, and its heading folds and opens it
   // for the search alone: what this browser remembers comes back once the search ends.
-  function setSearchFolded(group, folded) {
-    group.classList.toggle('is-search-folded', folded);
+  function setSearchFolded(group, folded, smooth = false) {
+    const change = () => group.classList.toggle('is-search-folded', folded);
+    if (smooth) slide(groupParts(group), change); else change();
     group.querySelector('.pool-group-toggle')?.setAttribute('aria-expanded', String(!folded));
   }
   function onPoolNav(btn) {
     const group = btn.closest('.pool-group');
     if (!group) return;
     if ('poolFold' in btn.dataset) {
-      if (group.classList.contains('is-searching')) return setSearchFolded(group, !group.classList.contains('is-search-folded'));
-      return setGroupFolded(group, !group.classList.contains('is-folded'));
+      if (group.classList.contains('is-searching')) return setSearchFolded(group, !group.classList.contains('is-search-folded'), true);
+      return setGroupFolded(group, !group.classList.contains('is-folded'), { smooth: true });
     }
     group.dataset.page = btn.dataset.poolPage;
     pagePool();
@@ -4566,7 +4561,7 @@ Figures:
         <textarea id="qi-text" class="qi-text" rows="8" spellcheck="false"></textarea>
         <div class="qi-file-row"><input type="file" id="qi-file" accept=".zip,application/zip,.json,application/json,.txt,text/plain" hidden>
           <button type="button" class="btn-sm btn-secondary qi-file" id="qi-file-choose"><i class="fa-solid fa-folder-open" aria-hidden="true"></i>Choose a file</button>
-          <span class="form-hint" id="qi-file-note">An exported or converted ZIP (questions and figures), or a .json file.</span></div></div>
+          <span class="form-hint" id="qi-file-note">A .zip or .json file.</span></div></div>
       ${others.length ? `<div class="form-group"><label class="form-label" for="qi-exam">Or copy them from ${toPool ? 'an exam' : 'another exam'} of this course</label>
         <select id="qi-exam"><option value="">Choose an exam</option>${others.map(e => `<option value="${x(e.id)}">${x(examTitle(e))} (${questionCount(e.questions)})</option>`).join('')}</select></div>` : ''}
       ${toPool ? `<div class="form-group"><label class="form-label" for="qi-module">Module</label>
@@ -5200,7 +5195,7 @@ Figures:
       <div class="exam-sub-head">
         <div class="exam-sub-facts">${facts.map(f => (Array.isArray(f) ? `<span title="${x(f[1])}">${x(f[0])}</span>` : `<span>${x(f)}</span>`)).join('')}</div>
       </div>
-      ${paper ? `<p class="form-hint exam-edit-warning"><i class="fa-solid fa-pen" aria-hidden="true"></i><span>On paper: type each grade (out of ${x(fmt(exam.base))}) and press Enter. Saved at once.</span></p>` : ''}
+      ${paper ? `<p class="form-hint exam-edit-warning"><i class="fa-solid fa-pen" aria-hidden="true"></i><span>Type each grade out of ${x(fmt(exam.base))}. Enter saves it.</span></p>` : ''}
       ${staleKeyNote(exam)}
       <div class="roster-tools" data-no-dirty>
         <div class="roster-filters" role="group" aria-label="Show">${filters.map(([id, label, test]) => {
@@ -5397,7 +5392,7 @@ Figures:
           <dt>Last saved</dt><dd>${d.draft_at ? x(formatWhen(d.draft_at)) : 'Never: no answers were saved'}</dd>
           <dt>Last on the page</dt><dd>${d.last_online ? x(formatWhen(d.last_online)) : 'Not known'}</dd>
         </dl>
-        <p class="form-hint">If the device kept newer answers offline, they replace these once it is back, unless graded.</p>`;
+        <p class="form-hint">Newer answers kept offline replace these, unless graded.</p>`;
     }
     const numbers = new Map();
     let n = 0;
@@ -5411,7 +5406,7 @@ Figures:
         <dt>Sent</dt><dd>${x(formatWhen(s.submitted_at))}</dd>
         <dt>Different from the last save</dt><dd>${changed.length ? x(changed.join(', ')) : 'Nothing'}</dd>
       </dl>
-      <p class="form-hint">Answers changed while offline: compare their time with the exam's end.</p>`;
+      <p class="form-hint">Answers changed offline. Compare their time with the exam's end.</p>`;
   }
 
   // The grade on the exam's base, and the points; or how far grading got.
@@ -6229,7 +6224,7 @@ Figures:
     const more = kind => (noteCount(a, kind) > notesOf(a, kind).length ? `<p class="form-hint">Only the first ${notesOf(a, kind).length} of ${noteCount(a, kind)} are listed.</p>` : '');
     const kept = n => `${x(n.text || '')}${n.length > (n.text || '').length ? `<span class="exam-muted"> … (${NUMBER.format(n.length)} characters)</span>` : ''}`;
     const parts = [];
-    if (rec.live) parts.push(`<p class="form-hint">Still taking the exam: this is as of the page's last check-in${rec.attempt.last_seen ? `, at ${x(when(rec.attempt.last_seen))}` : ''}.</p>`);
+    if (rec.live) parts.push(`<p class="form-hint">Still taking the exam. Last check-in${rec.attempt.last_seen ? `, at ${x(when(rec.attempt.last_seen))}` : ''}.</p>`);
     parts.push(timelineHtml(rec, numbers));
     parts.push(head('Leaving the page') + leavesHtml(a, review, rec.live, numbers));
 
@@ -6253,7 +6248,7 @@ Figures:
     if (programs.length || a.automated) {
       parts.push(`${head('A program answering')}
         ${a.automated ? '<p>The browser was driven by a program (automation).</p>' : ''}
-        ${programs.length ? `<p class="form-hint">Each question holds an option or an answer that people cannot see: only a program reading the page finds it.</p>
+        ${programs.length ? `<p class="form-hint">These options and answers are hidden: only a program can find them.</p>
         ${table(['At', { label: 'What', filter: true }, { label: 'Where', filter: true }], programs.map(n => `<tr><td data-v="${x(String(Date.parse(n.at) || ''))}">${x(when(n.at))}</td><td>${x(HOW[n.how] || n.how || '')}</td><td>${x(questionOf(n))}</td></tr>`))}` : ''}${more('hidden')}${more('program')}`);
     }
 
@@ -6265,7 +6260,7 @@ Figures:
   // Leaving the page: how often and how long, then each time, with Dismiss for the accidental.
   function leavesHtml(a, review, live = false, numbers = new Map()) {
     const brief = briefLeaves(a);
-    const noFullscreen = (a?.fullscreen === 'unavailable' ? '<p class="form-hint">Full screen was not available in this student\'s browser: the exam was taken without it.</p>' : '')
+    const noFullscreen = (a?.fullscreen === 'unavailable' ? '<p class="form-hint">Full screen was not available in this browser.</p>' : '')
       + (a?.screens ? '<p>This computer had <strong>more than one screen</strong>.</p>' : '');
     const allowed = allowedLeaves(a);
     const nowClues = a?.away?.clues ? leaveClues({ ...a.away.clues, box: undefined }, a, numbers) : [];
@@ -6292,7 +6287,7 @@ Figures:
       ${brief ? `<p><strong>${brief} short interruption${brief === 1 ? '' : 's'}</strong>: under 5 seconds, the page still in sight (a pop-up, a click outside). Not counted (the first 3).</p>` : ''}
       ${allowed.length ? `<p><strong>Away from the file uploads page ${allowed.length === 1 ? 'once' : `${allowed.length} times`}</strong>, ${x(formatSeconds(allowedSeconds))} in all: allowed there. Not counted.</p>` : ''}
       <div class="data-table-container exam-net-table"><table class="data-table">${ownHeadsHtml(['Left at', 'Away for', { label: 'How', filter: true }, ...(may ? [{ label: '', hidden: 'Dismiss' }] : [])], (a.leaves || []).length)}<tbody>${rows}</tbody></table></div>
-      ${anyClues ? '<p class="form-hint">No web page is told which program or site a student went to. Under each time: what the exam page saw just before and after.</p>' : ''}
+      ${anyClues ? '<p class="form-hint">Under each time: what the page saw just before and after. Where the student went is not known.</p>' : ''}
       ${listed < a.count ? `<p class="form-hint">Only the first ${a.leaves.length} are listed.</p>` : ''}${noFullscreen}`;
   }
 
@@ -6656,7 +6651,7 @@ Figures:
       ${!subs.length ? `<div class="empty-content" data-no-dirty>${group ? `Nothing from ${x(group)} yet.` : paper ? 'No grades yet: the statistics fill in as you grade.' : 'No submissions yet: the statistics fill in as students submit.'}</div>` : `
       <div class="stats-page" data-no-dirty>
         <dl class="stats-figures">${figures.map(([label, value, sub]) => `<div class="stats-figure"><dt>${label}</dt><dd><strong>${value}</strong>${sub ? `<span>${x(sub)}</span>` : ''}</dd></div>`).join('')}</dl>
-        ${grades.length ? histogramHtml(grades, base) : '<p class="form-hint stats-none">Nothing graded yet. What students answered is below.</p>'}
+        ${grades.length ? histogramHtml(grades, base) : '<p class="form-hint stats-none">Nothing graded yet.</p>'}
         ${stats.length ? similarPairsHtml(exam, subs, group || '') : ''}
         ${stats.length ? questionStatsHtml() : ''}
       </div>`}`;
@@ -6925,8 +6920,8 @@ Figures:
     EX.statsPairs = pairs;
     return `<section class="stats-block">
       <h4 class="stats-title">Similar answers</h4>
-      ${!pairs.length ? '<p class="form-hint stats-none">No two students\' answers agree more than their grades explain.</p>' : `
-      <p class="form-hint stats-none">Pairs whose answers agree far more than their grades explain. A reason to look closer, not proof.</p>
+      ${!pairs.length ? '<p class="form-hint stats-none">None found.</p>' : `
+      <p class="form-hint stats-none">More alike than their grades explain. Not proof.</p>
       <ul class="stats-pairs">${pairs.map((p, i) => `<li class="stats-pair">
           <div class="stats-pair-text"><div class="stats-pair-who"><strong>${x(subName(p.a))}</strong> and <strong>${x(subName(p.b))}</strong></div>
             <div class="stats-pair-what">${x(pairLine(p))}</div></div>
@@ -6963,7 +6958,7 @@ Figures:
         ${ownHeadsHtml(['Both got wrong', { label: 'Their answer', filter: true }, 'Others with the same'], p.both.length)}
         <tbody>${rows}</tbody></table></div>` : '<p class="exam-muted">No question that both got wrong.</p>'}
       <dl>${facts}</dl>
-      <p class="form-hint exam-net-note">Students who study together share mistakes too. Compare where they sat and when they submitted.</p>`);
+      <p class="form-hint exam-net-note">Compare where they sat and when they submitted.</p>`);
   }
 
 
@@ -7016,7 +7011,7 @@ Figures:
       title="Grades the questions that have an answer key"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>Autograde</button>`;
     const items = paper ? `<section class="gq" id="grading-q-total" data-q="total" data-max="${base}" data-status="ungraded">
         <div class="gq-head">${GQ_RING}<h4 class="gq-title">Grade</h4>${gradeScoreHtml('total', base, 'Grade')}</div>
-        <p class="form-hint">This exam is held on paper: the grade on its base of ${fmt(base)}.</p></section>`
+        <p class="form-hint">Paper exam, graded out of ${fmt(base)}.</p></section>`
     : questions.map((q, i) => {
       const n = i + 1;
       if (q.type === 'text_only') return `<section class="gq gq-text" id="grading-q-${n}"><div class="text-content">${promptHtml(q.prompt)}</div>${gradingFiguresHtml(q, n)}</section>`;
@@ -10361,12 +10356,12 @@ Figures:
           </table>
         </div>
         <nav class="student-pager" id="student-pager" aria-label="Students pages" hidden></nav>
-        <p class="form-hint student-tip">A name opens the record, a grade its submission. Heads sort (third click: list order) and filter.</p>`
+        <p class="form-hint student-tip">Click a name for the record, a grade for the submission.</p>`
         : `<div class="empty-content">No students yet.${manage ? ' Add the class list from EIS with <strong>Add</strong>.' : ''}</div>`}
       </section>
 
       <section class="st-view" data-st-view="codes" ${view === 'codes' ? '' : 'hidden'} data-no-dirty>
-        <p class="form-hint">For anonymous exams, as EIS lists them; new every semester.${manage ? ' To replace them, or add to them: <strong>Add</strong>, with the exam\'s grade list from EIS.' : ''}</p>
+        <p class="form-hint">For anonymous exams. New every semester.${manage ? ' <strong>Add</strong> takes the grade list from EIS.' : ''}</p>
         ${codes.length ? `<div class="student-toolbar">
           <input type="search" class="classlist-search" id="codes-search" placeholder="Search" aria-label="Search exam codes" value="${x(_codeQuery)}">
           ${hasCodeGroups() ? `<div class="roster-filters st-groups st-code-groups" id="st-code-groups" role="group" aria-label="Group">${codeGroupChipsHtml()}</div>` : ''}
@@ -10994,8 +10989,8 @@ Figures:
         </div>`;
       ov.body.innerHTML = `
         <p class="form-hint group-intro">${codes
-          ? 'For anonymous exams in turns, or a paper for one group. Use the students\' group names.'
-          : 'For exams in turns (a lab with fewer computers), or a paper for one group. Each exam\'s settings give each group its time.'}</p>
+          ? 'For anonymous exams in turns. Use the students\' group names.'
+          : 'For exams in turns. Set the times in each exam\'s settings.'}</p>
         <div class="group-tiles">${groups.length ? groups.map(g => tile(g, groupLabel(g), K.size(g))).join('') + (none ? tile(NO_GROUP, 'No group', none, true) : '')
           : `<p class="group-empty"><i class="fa-solid fa-people-group" aria-hidden="true"></i>No groups yet.</p>`}</div>
         <div class="group-tabs" role="tablist" aria-label="Make groups">
@@ -11017,8 +11012,8 @@ Figures:
         </section>
         <section class="group-panel group-paste" data-group-panel="paste" data-no-dirty ${tab === 'paste' ? '' : 'hidden'}>
           <p class="form-hint">${codes
-            ? 'Paste a group\'s exam codes, or their rows from EIS. Those found join the group; then the next group.'
-            : 'Paste a group\'s emails, or their rows from EIS. Those found (by email or student ID no.) join the group; then the next group.'}</p>
+            ? 'Exam codes, or rows from EIS. One group at a time.'
+            : 'Emails, student ID numbers or rows from EIS. One group at a time.'}</p>
           <div class="group-split-fields">
             <label class="group-field"><span class="form-label">Group</span><select id="group-paste-to">
               ${[...new Set([...groups, ...allGroups()])].sort(byGroupName).map(g => `<option value="${x(g)}">${x(groupLabel(g))}</option>`).join('')}
@@ -11031,8 +11026,8 @@ Figures:
         </section>
         <section class="group-panel" data-group-panel="copy" data-no-dirty ${tab === 'copy' ? '' : 'hidden'}>
           <p class="form-hint">${codes
-            ? 'Each exam code takes its group there. Only courses of the same semester: in another, exam codes are other students.'
-            : 'Each student takes their group there (by email or student ID no.); the others get none.'}</p>
+            ? 'Only from a course of the same semester.'
+            : 'Students who are not in that course get no group.'}</p>
           <div id="group-sources" class="group-sources"><p class="exam-muted"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Finding courses with groups…</p></div>
         </section>
         ${groups.length ? `<div class="group-danger"><button type="button" class="exam-link-btn group-clear" id="group-clear"><i class="fa-solid fa-trash" aria-hidden="true"></i>Remove every group</button></div>` : ''}`;
@@ -11442,7 +11437,7 @@ Figures:
       <section class="record-section"><h4 class="exam-edit-head"><i class="fa-solid fa-id-card" aria-hidden="true"></i>Details</h4>${studentFieldsHtml(student || preset)}</section>
       ${student ? `<section class="record-section"><h4 class="exam-edit-head"><i class="fa-solid fa-chart-simple" aria-hidden="true"></i>Grades</h4>
         <div id="record-grades"><div class="skeleton skeleton-card"></div></div>
-        <p class="form-hint">Every course you can see, by email and student ID no. Exams by exam code are never listed.</p></section>` : ''}`;
+        <p class="form-hint">Anonymous exams are not listed.</p></section>` : ''}`;
     ov.foot.innerHTML = `${student && manage ? '<button class="btn-sm btn-red foot-start" type="button" id="record-remove"><i class="fa-solid fa-trash" style="margin-right:5px"></i>Remove from the list</button>' : ''}
       ${manage && !student ? '<button class="btn-sm btn-secondary" type="button" id="record-next"><i class="fa-solid fa-user-plus" style="margin-right:5px"></i>Add and type another</button>' : ''}
       ${manage ? `<button class="btn-sm btn-green" type="button" id="record-save"><i class="fa-solid fa-floppy-disk" style="margin-right:5px"></i>${student ? 'Save' : 'Add student'}</button>` : ''}`;
@@ -11514,7 +11509,7 @@ Figures:
     const group = codeGroupOf(code), groups = allGroups();
     ov.body.innerHTML = `<div class="form-group"><label class="form-label" for="code-f-value">Exam Code</label>
       <input type="text" id="code-f-value" value="${x(code)}" autocomplete="off" spellcheck="false"></div>
-      <p class="form-hint">Submissions already made with the old code keep it.</p>
+      <p class="form-hint">Earlier submissions keep the old code.</p>
       ${groups.length ? `<div class="form-group"><label class="form-label" for="code-f-group">Group</label>
         <select id="code-f-group"><option value="">No group</option>${groups.map(g => `<option value="${x(g)}" ${g === group ? 'selected' : ''}>${x(groupLabel(g))}</option>`).join('')}</select></div>` : ''}`;
     ov.foot.innerHTML = `<button class="btn-sm btn-red foot-start" type="button" id="code-edit-remove"><i class="fa-solid fa-trash" style="margin-right:5px"></i>Remove</button>
@@ -11670,7 +11665,7 @@ Figures:
     ov.body.innerHTML = `
       <div class="form-group"><label class="form-label" for="add-paste">Paste from EIS</label>
         <textarea id="add-paste" class="add-paste" rows="4" spellcheck="false"></textarea>
-        <p class="form-hint">Paste the class list, or a grade list with exam codes, from EIS (a whole page works).</p></div>
+        <p class="form-hint">The class list or the grade list from EIS.</p></div>
       <div id="add-kind" class="add-kind" aria-live="polite"></div>
       <div id="add-preview" class="paste-preview"></div>`;
     ov.foot.innerHTML = `<button class="btn-sm btn-secondary foot-start" type="button" id="add-one"><i class="fa-solid fa-user-plus" style="margin-right:5px"></i>Type one student</button>

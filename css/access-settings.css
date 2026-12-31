@@ -282,17 +282,23 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  margin: 10px 0;
 }
 
-.access-website-upgrade {
-  margin-top: 10px;
+.access-holidays {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 12px;
+  font-size: 0.9em;
+  cursor: pointer;
 }
 
-.access-website-upgrade a {
-  display: inline-block;
-  margin-top: 8px;
-  text-decoration: none;
+.access-holidays input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--primary-color);
+  box-shadow: none;
 }
 
 .access-settings #access-download-status.is-error {

@@ -152,8 +152,7 @@
     })();
   </script>
   <!-- To show the cat companion, add data-teaching-cat to the script tag below
-       (data-teaching-cat="vector" or "pixel" picks which cat); for the holidays (Christmas:
-       snow and lights, 1 December to 5 January), add data-teaching-holiday. -->
+       (data-teaching-cat="vector" or "pixel" picks which cat). -->
   ${loaderScript(false, lecturerId)}
 </head>
 <body>

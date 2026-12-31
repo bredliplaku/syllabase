@@ -2293,6 +2293,13 @@
 
     .item-block.is-folded > .block-head > .block-count {
       display: inline;
+      animation: count-in 0.26s ease;
+    }
+
+    @keyframes count-in {
+      from {
+        opacity: 0;
+      }
     }
 
     .block-tools,
@@ -3448,23 +3455,25 @@
       text-decoration: underline;
     }
 
-    #fold-all {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-    }
-
-    #fold-all[hidden] {
+    .form-hint:empty {
       display: none;
     }
 
-    /* It stays at the top of the tab: over the cards it would cover their titles. */
-    .section-topbar.is-stuck #fold-all {
-      visibility: hidden;
+    /* A part sliding open or shut (slide() in js/course-editor.js). */
+    .is-sliding {
+      box-sizing: border-box !important;
+      min-height: 0 !important;
+      overflow: hidden !important;
+      overflow: clip !important;
+      pointer-events: none;
     }
 
     @media (prefers-reduced-motion: reduce) {
       .is-lit {
+        animation: none;
+      }
+
+      .item-block.is-folded > .block-head > .block-count {
         animation: none;
       }
 
@@ -3488,6 +3497,11 @@
       .block-head {
         gap: 10px;
         padding: 11px 10px 11px 8px;
+      }
+
+      /* No room for it beside a title. */
+      .item-block.is-folded > .block-head > .block-count {
+        display: none;
       }
 
       .item-row {

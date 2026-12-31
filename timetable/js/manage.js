@@ -501,10 +501,7 @@
                 <input type="number" id="set_holiday_weeks" min="0" max="8" step="1" value="${v('holiday_weeks') || '0'}">
               </div>
             </div>
-            <div class="form-hint" style="margin-top:10px">
-              During the break the week counter freezes on the last teaching week, and
-              weeks after it are shifted back so week numbers keep matching the syllabus.
-            </div>
+            <div class="form-hint" style="margin-top:10px">Break weeks are not counted.</div>
           </div>
         </div>
 
@@ -561,8 +558,8 @@
     document.getElementById('preview-progress').style.width = `${pct}%`;
 
     const note = document.getElementById('preview-note');
-    if (!start || !end) note.textContent = 'Set both dates to see the week counter.';
-    else if (new Date(end) <= new Date(start)) note.textContent = '⚠ End date is not after the start date.';
+    if (!start || !end) note.textContent = 'Set both dates.';
+    else if (new Date(end) <= new Date(start)) note.textContent = 'The end date must be after the start date.';
     else note.textContent = `${Math.round(pct)}% of the semester elapsed.`;
   }
 
@@ -702,7 +699,6 @@
         <button class="btn-sm btn-save-section" id="section-save-btn"><i class="fa-solid fa-floppy-disk" style="margin-right:6px"></i>Save</button>
       </div>
       <div class="settings-panel">
-        <div class="form-hint" style="margin-bottom:12px">Drag a category by its handle to reorder the public tabs; drag an entry to reorder its buttons.</div>
         <div id="category-list">
           ${cats.map(r => categoryBlockHtml(r.b, r.c, r.d)).join('') ||
       '<div class="form-hint" id="no-cat-msg" style="padding:4px 0">No categories yet.</div>'}
@@ -734,7 +730,7 @@
           <div class="category-config-row">
             <div class="form-group">
               <label class="form-label">Category Name</label>
-              <input type="text" name="cat_name" value="${x(name)}" placeholder="e.g. Civil Engineering Year 1" data-label-source="New Category">
+              <input type="text" name="cat_name" value="${x(name)}" data-label-source="New Category">
             </div>
             <div class="form-group">
               <label class="form-label">Tab Icon</label>
@@ -785,13 +781,13 @@
   function entryRowHtml(isLecturer, label = '', first = '', second = '', hidden = false) {
     const fields = isLecturer
       ? `<div class="entry-cell entry-cell-id">
-           <input type="text" name="entry_first" value="${x(first)}" placeholder="e.g. b3M3VlBz…">
+           <input type="text" name="entry_first" value="${x(first)}">
          </div>`
       : `<div class="entry-cell entry-cell-id">
-           <input type="text" name="entry_first" value="${x(first)}" inputmode="numeric" placeholder="e.g. 42">
+           <input type="text" name="entry_first" value="${x(first)}" inputmode="numeric">
          </div>
          <div class="entry-cell entry-cell-id">
-           <input type="text" name="entry_second" value="${x(second)}" inputmode="numeric" placeholder="e.g. 118">
+           <input type="text" name="entry_second" value="${x(second)}" inputmode="numeric">
          </div>`;
 
     return `<div class="entry-row${hidden ? ' is-hidden' : ''}" data-hidden="${hidden ? 'true' : 'false'}">
@@ -799,7 +795,7 @@
         <i class="fa-solid fa-grip-vertical drag-handle" title="Drag to reorder entry"></i>
       </div>
       <div class="entry-cell entry-cell-label">
-        <input type="text" name="entry_label" value="${x(label)}" placeholder="e.g. ${isLecturer ? 'Prof. Name' : 'Section / Group'}" data-label-source="New Entry">
+        <input type="text" name="entry_label" value="${x(label)}" data-label-source="New Entry">
       </div>
       ${fields}
       <div class="entry-cell entry-cell-actions">

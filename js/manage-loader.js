@@ -17,8 +17,8 @@
       src: new URL('index.html', siteRoot),
       name: 'Syllatest',
       // Not needed here: the homepage's course list and the Drive picker (the tabs that use
-      // Drive are not shown).
-      skip: [/\/js\/course-finder\.js$/, /accounts\.google\.com\/gsi\//, /apis\.google\.com\/js\/api\.js/],
+      // Drive are not shown). Nor the holidays: Syllatest looks the same all year.
+      skip: [/\/js\/holidays\.js$/, /\/js\/course-finder\.js$/, /accounts\.google\.com\/gsi\//, /apis\.google\.com\/js\/api\.js/],
       prepare: page => { makeSyllatest(page); window.TEACHING_SYLLATEST = true; },
       ownTitle: true, // this page's title, not the editor's
     },

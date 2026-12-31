@@ -179,7 +179,21 @@ async function refreshTeachingAccess() {
   S.access = data;
   S.admin = data;
   renderAccessControls();
+  applyHolidays();
   return data;
+}
+// The holiday decorations (another website's script, among index.html's) as the signed-in person
+// chose in Settings. Nothing to do while the database has no such choice
+// (supabase/teaching/holidays.sql), and never on Syllatest, which has none.
+function applyHolidays() {
+  const on = S.access?.holidays;
+  if (SYLLATEST || typeof on !== 'boolean') return;
+  const src = 'https://bredliplaku.com/js/holidays.js';
+  const script = document.querySelector(`script[src="${src}"]`);
+  if (window.Holidays) { if (on) window.Holidays.auto(); else window.Holidays.stop(); }
+  else if (script) script.addEventListener('load', applyHolidays, { once: true });
+  // Left out by embed.js: the website's lecturer had them off.
+  else if (on) document.head.append(Object.assign(document.createElement('script'), { src }));
 }
 async function saveCourseRows(rows = [], deleteUids = []) {
   try {
@@ -655,6 +669,7 @@ async function handleSession(session) {
   promoteToFullSkeleton();
   renderTopUser();
   renderAccessControls();
+  applyHolidays();
   if (EMBEDDED_ADMIN_SITE || window.location.href.includes('#')) window.history.replaceState(history.state, '', ADMIN_RETURN_URL);
   showScreen('admin');
   // The skeleton stays over the panel until its course list and last course are in place.
@@ -2219,7 +2234,7 @@ async function loadMetadataSettings() {
         </div>
         <div class="tp-body"><div class="tp-module"><i class="fa-solid fa-layer-group" aria-hidden="true"></i>Module</div></div>
       </div>
-      <div class="appearance-foot"><span class="form-hint">Click the icon to change it.</span><button type="button" class="link-btn" onclick="resetThemeColours()">Reset the colours</button></div>
+      <div class="appearance-foot"><button type="button" class="link-btn" onclick="resetThemeColours()">Reset the colours</button></div>
     </div>
   </div>`;
 
@@ -2232,7 +2247,7 @@ async function loadMetadataSettings() {
     <div class="settings-body">
       ${assigned.length ? `<div class="info-lecturers">${assigned.map(l =>
     `<span class="info-lecturer">${userAvatar(l.name, safeCourseUrl(l.photo), 'info-lecturer-avatar')}${x(l.name)}</span>`).join('')}</div>
-      <p class="form-hint">Names and photos come from their profiles.</p>` : '<p class="form-hint">No lecturers assigned yet.</p>'}
+` : '<p class="form-hint">No lecturers assigned yet.</p>'}
     </div>
   </div></div></div>`;
 
@@ -3334,27 +3349,65 @@ function readFolded() {
 }
 const foldableBlocks = () => [...document.querySelectorAll('#section-body > .item-block[data-uid]:not(.is-ref)')];
 
+// Slides parts of the page open or shut. change() gives them their new state (shut, their CSS hides
+// them); each one's height then runs from what it was to what it is now. Those out of sight change at
+// once. Resolves when all have stopped: false if another slide of theirs took over.
+const SLIDE = { duration: 260, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' };
+const _sliding = new WeakMap();
+function endSlide(part) {
+  _sliding.get(part)?.run.cancel();
+  _sliding.delete(part);
+  part.classList.remove('is-sliding');
+  part.style.removeProperty('display');
+}
+function slide(parts, change) {
+  const inSight = el => { const box = el.getBoundingClientRect(); return box.bottom > 0 && box.top < innerHeight; };
+  const look = part => ({ part, height: part.getBoundingClientRect().height, display: getComputedStyle(part).display, seen: inSight(part.parentElement) });
+  const before = parts.map(part => ({ ...look(part), whole: _sliding.get(part)?.whole }));
+  parts.forEach(endSlide); // one still moving goes on from where it is
+  change();
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return Promise.resolve(true);
+  const moves = parts.map((part, i) => [before[i], look(part)]).filter(([from, to]) => from.height !== to.height && (from.seen || to.seen));
+  return Promise.all(moves.map(([from, to]) => {
+    const { part } = to, style = getComputedStyle(part), whole = to.height || from.whole || from.height;
+    const gap = parseFloat(getComputedStyle(part.parentElement).rowGap) || 0; // goes with a part that is hidden
+    const [top, bottom, margin, opacity] = [style.paddingTop, style.paddingBottom, style.marginTop, style.opacity].map(parseFloat);
+    const at = height => { const k = height / whole; return { height: `${height}px`, paddingTop: `${top * k}px`, paddingBottom: `${bottom * k}px`, marginTop: `${margin * k - gap * (1 - k)}px`, opacity: opacity * k }; };
+    part.style.display = to.height ? to.display : from.display;
+    part.classList.add('is-sliding');
+    const run = part.animate([at(from.height), at(to.height)], SLIDE);
+    _sliding.set(part, { run, whole });
+    return run.finished.then(() => { endSlide(part); return true; }, () => false);
+  })).then(ended => ended.every(Boolean));
+}
+
 // Folds blocks, or unfolds them; with no `folded`, the other way round from now. One with a form
-// open in it stays as it is.
-function setFolded(blocks, folded = !blocks[0]?.classList.contains('is-folded')) {
-  blocks.filter(block => !block.querySelector('#inline-edit-panel')).forEach(block => block.classList.toggle('is-folded', folded));
+// open in it stays as it is. smooth: they slide (else at once, for what is shown inside them next).
+function setFolded(blocks, folded = !blocks[0]?.classList.contains('is-folded'), smooth = false) {
+  blocks = blocks.filter(block => !block.querySelector('#inline-edit-panel'));
+  const change = () => blocks.forEach(block => block.classList.toggle('is-folded', folded));
+  const slid = smooth ? slide(blocks.map(block => block.querySelector(':scope > .block-body')).filter(Boolean), change) : change();
   showFolds();
   try {
     if (_folded.size) localStorage.setItem(foldKey(), JSON.stringify([..._folded]));
     else localStorage.removeItem(foldKey());
   } catch { }
+  return slid;
 }
-function toggleFold(block) {
-  setFolded([block]);
-  if (!block.classList.contains('is-folded')) bringIntoView(block);
+async function toggleFold(block) {
+  const done = await setFolded([block], undefined, true);
+  if (done && !block.classList.contains('is-folded')) bringIntoView(block);
 }
-function foldAll() {
-  const blocks = foldableBlocks();
-  setFolded(blocks, blocks.some(block => !block.classList.contains('is-folded')));
+// From the toolbar's menu. Down the page, the block that was at the top of the screen stays there.
+async function foldAll(folded) {
+  closeRowMenus();
+  const blocks = foldableBlocks(), top = 74 + (document.querySelector('.section-topbar')?.offsetHeight || 0);
+  const first = blocks.find(block => block.getBoundingClientRect().bottom > top);
+  if (await setFolded(blocks, folded, true) && first?.isConnected && first.getBoundingClientRect().top < top) bringIntoView(first);
 }
 
-// The folds as they are now: each header's arrow and, folded, how much is inside; and what the
-// toolbar's button would do. After anything that draws or removes a block.
+// The folds as they are now: each header's arrow and, folded, how much is inside; and what is
+// left to fold or unfold in the toolbar's menu. After anything that draws or removes a block.
 function showFolds() {
   const blocks = foldableBlocks();
   _folded = new Set(blocks.filter(block => block.classList.contains('is-folded')).map(block => block.dataset.uid));
@@ -3367,21 +3420,24 @@ function showFolds() {
     button.setAttribute('aria-label', button.title);
     button.setAttribute('aria-expanded', String(!folded));
   }
-  const all = document.getElementById('fold-all');
-  if (!all) return;
-  all.hidden = blocks.length < 2;
-  const unfold = _folded.size === blocks.length;
-  all.innerHTML = `<i class="fa-solid ${unfold ? 'fa-angles-down' : 'fa-angles-up'}" aria-hidden="true"></i>${unfold ? 'Unfold all' : 'Fold all'}`;
+  const menu = document.querySelector('.section-topbar > .fold-menu');
+  if (!menu) return;
+  menu.hidden = blocks.length < 2;
+  menu.querySelector('[data-fold="all"]').disabled = _folded.size === blocks.length;
+  menu.querySelector('[data-fold="none"]').disabled = !_folded.size;
 }
+const foldMenuHtml = () => rowMenuHtml([
+  { label: 'Fold all', icon: 'fa-solid fa-angles-up', attrs: 'data-fold="all"', action: 'foldAll(true)' },
+  { label: 'Unfold all', icon: 'fa-solid fa-angles-down', attrs: 'data-fold="none"', action: 'foldAll(false)' },
+], { className: 'fold-menu' });
 
-// The toolbar of a tab: Fold all where it has blocks, its Add button, and Save (last, by its
-// style, whatever comes before it).
+// The toolbar of a tab: its Add button, its ⋯ menu (Fold all, where it has blocks), and Save
+// (last, by its style, whatever comes before it).
 function tabToolbarHtml(addHtml, { folds = false, menu = '' } = {}) {
   return `<div class="section-topbar">
     <button class="btn-sm btn-save-section is-clean" id="section-save-btn" disabled title="Nothing to save" onclick="saveCurrentSection()"><i class="fa-solid fa-floppy-disk" style="margin-right:6px"></i>Save</button>
-    ${folds ? '<div class="add-bar bar-nav"><button type="button" class="btn-sm btn-secondary" id="fold-all" onclick="foldAll()" hidden></button></div>' : ''}
     ${addHtml ? `<div class="add-bar">${addHtml}</div>` : ''}
-    ${menu}
+    ${folds ? foldMenuHtml() : menu}
   </div>`;
 }
 const addButtonHtml = (action, label) => `<button onclick="${action}" class="btn-sm btn-green"><i class="fa-solid fa-plus" style="margin-right:5px"></i>${label}</button>`;
@@ -4361,7 +4417,7 @@ function fieldHtml(row, f) {
     const field = linkFieldHtml(id, value, f.more ? `data-set-name="${x(f.label.replace(/ link$/, ''))}"` : f.pigeon ? 'oninput="checkPigeonLink(this)"' : '');
     if (!f.pigeon) return group(field);
     return group(`${field}<p class="form-hint pigeon-link-warning" role="status"${!value || PIGEON_LINK_RE.test(value.trim()) ? ' hidden' : ''}><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Not a PigeonFiles share link (https://pigeonfiles.com/u/…).</p>`,
-      { hint: `Create the upload page there with the same rules, then paste its share link.${PIGEON_URL ? ` <a href="${x(PIGEON_URL)}" target="_blank" rel="noopener noreferrer">Open PigeonFiles <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a>` : ''}` });
+      { hint: `The share link of its upload page.${PIGEON_URL ? ` <a href="${x(PIGEON_URL)}" target="_blank" rel="noopener noreferrer">Open PigeonFiles <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a>` : ''}` });
   }
   if (f.links) {
     const icons = String(row[f.links] || '').split(',').map(icon => icon.trim());
@@ -4598,8 +4654,8 @@ function refreshGroupPoolHint() {
   hint.hidden = !total;
   if (!total) return;
   const free = freeStudents(null).length;
-  hint.textContent = free ? `${free} of ${total} students on the class list are not in a group yet.`
-    : 'Everyone on the class list is in a group.';
+  hint.textContent = free ? `${free} of ${total} students have no group.`
+    : 'Every student has a group.';
 }
 
 SUGGEST_SOURCES.student = {
@@ -4977,8 +5033,8 @@ function openCopyDialog(button) {
     summary: copySourceHtml(head.d || (isModule ? 'fa-solid fa-folder' : 'fa-solid fa-diagram-project'),
       head.c || (isModule ? 'Untitled Module' : 'Untitled Assignment'),
       contents || (isModule ? 'No materials or fun facts' : 'No description or files')),
-    note: [children.some(row => row.type === 'project_group') && 'Groups are not copied: they list this course\'s students.',
-      children.some(isUpload) && 'Uploads are copied without the files and dates.'].filter(Boolean).join(' '),
+    note: [children.some(row => row.type === 'project_group') && 'Groups are not copied.',
+      children.some(isUpload) && 'Uploads are copied without files and dates.'].filter(Boolean).join(' '),
   });
 }
 
@@ -5214,7 +5270,7 @@ const COPY_TABS = {
   info: {
     title: 'Copy Course Info', heading: 'Fields', head: ['Field', 'Copy', 'Replaces'], pick: true,
     empty: 'This course has no info to copy yet.',
-    hint: () => isCourseAdmin() ? 'Academic year and semester start unticked: they usually differ between offerings. Dates start ticked only for a course of the same term.'
+    hint: () => isCourseAdmin() ? 'Check the term and the dates: they usually differ.'
       : 'Only Admins can copy Course Identity fields and dates.',
     source() {
       const value = key => document.querySelector(`#section-body .meta-field[data-metakey="${key}"]`)?.value || '';
@@ -5242,7 +5298,7 @@ const COPY_TABS = {
   grading: {
     title: 'Copy Weights', heading: 'Weights', head: ['Assessment', 'Copy', 'Replaces'], pick: false,
     empty: 'This course has no weights to copy yet.',
-    hint: () => 'The copy replaces all of that course\'s weights, in this order. Done marks are not copied.',
+    hint: () => 'Replaces all weights of that course. Done marks are not copied.',
     source: gradingFromDom,
     // One row per assessment either course has, in this course's order: Quiz "10% + 15% + 5%".
     rows(source, state) {
@@ -5271,7 +5327,7 @@ const COPY_TABS = {
   links: {
     title: 'Copy Links', heading: 'Links', head: ['Link', 'Copy', 'Replaces'], pick: true,
     empty: 'This course has no links or timetables yet.',
-    hint: () => 'Timetables start unticked: their IDs usually change each semester. A link replaces the one with the same label.',
+    hint: () => 'Timetable IDs usually change each semester. Links with the same label are replaced.',
     source() {
       const field = (card, name) => card.querySelector(`[name=${name}]`)?.value.trim() || '';
       const timetables = [...document.querySelectorAll('#timetables-list .timetable-card')].map(card => ({
@@ -5323,7 +5379,7 @@ const COPY_TABS = {
   announce: {
     title: 'Copy Announcements', heading: 'Announcements', head: ['Announcement', 'Copy', 'Replaces'], pick: true,
     empty: 'This course has no announcements yet.',
-    hint: () => 'Announcements start unticked, as most are about one semester. Copies are dated now, and replace an announcement with the same title.',
+    hint: () => 'Copies get today\'s date. Those with the same title are replaced.',
     source: () => [...document.querySelectorAll('#flat-list > [data-uid]')].map(el => ROW_STORE[el.dataset.uid])
       .filter(Boolean).map((row, i) => ({ id: String(i), row })),
     rows: (source, state) => source.map(({ id, row }) => {
@@ -5625,7 +5681,7 @@ async function openNewCourseModal() {
             <input type="number" id="nc_credits" min="1" max="10" step="1"></div>
           ${programmesFieldHtml('nc_programmes', '', { required: true })}
         </div>
-        <p class="form-hint" id="nc-key-hint" aria-live="polite">The course link is made from the code.</p>
+        <p class="form-hint" id="nc-key-hint" aria-live="polite"></p>
       </section>
       <section class="nc-section" aria-labelledby="nc-dates-title">
         <h4 class="nc-section-title" id="nc-dates-title">Dates</h4>
@@ -5640,12 +5696,11 @@ async function openNewCourseModal() {
           <div class="form-group"><label class="form-label" for="nc_holiday_startdate">Holiday start date</label>
             <input type="date" id="nc_holiday_startdate" data-date-key="holiday_startdate"></div>
         </div>
-        <p class="form-hint" id="nc-dates-hint" aria-live="polite">The academic year and semester fill these in.</p>
+        <p class="form-hint" id="nc-dates-hint" aria-live="polite">Filled in from the academic year and semester.</p>
       </section>
       <section class="nc-section" aria-labelledby="nc-lecturers-title">
         <h4 class="nc-section-title" id="nc-lecturers-title">Lecturers</h4>
         <div id="nc-lecturers" class="nc-lecturers"><div class="form-hint">Loading lecturers…</div></div>
-        <p class="form-hint">You can change this later in Settings.</p>
       </section>
       <p id="nc-status" class="access-form-status is-error" role="alert"></p>
     </form>`;
@@ -5711,10 +5766,10 @@ function updateNewCourseDates() {
   box.hidden = !presets.length;
   markNewCourseDates();
   document.getElementById('nc-dates-hint').textContent = !termKey(year, semester)
-    ? 'The academic year and semester fill these in.'
+    ? 'Filled in from the academic year and semester.'
     : !presets.length ? `No other ${termName(year, semester)} course has dates yet.`
-      : _newCourseDatesTouched && filled ? 'Your own dates. Choose a set above to use it instead.'
-        : presets.length > 1 ? 'The dates most courses of this term use.' : 'The dates of this term\'s other courses.';
+      : _newCourseDatesTouched && filled ? 'Your own dates.'
+        : presets.length > 1 ? 'Dates of most courses this term.' : 'Dates of the other courses this term.';
 }
 
 function updateNewCourseKey() {
@@ -5723,7 +5778,7 @@ function updateNewCourseKey() {
   const code = document.getElementById('nc_code').value;
   const result = sheetNameFromCode(code) ? newCourseKey(code, document.getElementById('nc_programmes')?.value || '') : null;
   hint.classList.toggle('is-error', !!result?.error);
-  hint.textContent = !result ? 'The course link is made from the code.' : result.error ||
+  hint.textContent = !result ? '' : result.error ||
     (result.key === result.base ? `Course link: …/#${result.key}` : `Course link: …/#${result.key} (…/#${result.base} is another programme's)`);
 }
 

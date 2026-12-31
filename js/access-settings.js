@@ -344,14 +344,12 @@
         <div class="sg-grid">
           <div class="form-group"><label class="form-label" for="access-custom-name">Display name</label>
             <input id="access-custom-name" type="text" maxlength="120" autocomplete="off"
-              placeholder="${x(account.name || 'Name shown on course pages')}" value="${x(account.custom_name || '')}"></div>
+              placeholder="${x(account.name || '')}" value="${x(account.custom_name || '')}"></div>
           <div class="form-group"><label class="form-label" for="access-custom-photo">Photo address</label>
             <input id="access-custom-photo" type="url" inputmode="url" maxlength="1000" autocomplete="off" pattern="https://.+"
-              placeholder="${account.google_photo ? 'Google photo' : 'https://…'}" value="${x(account.custom_photo || '')}"></div>
+              placeholder="${account.google_photo ? 'Google photo' : ''}" value="${x(account.custom_photo || '')}"></div>
         </div>
-        <div class="form-hint">${editable
-          ? 'Shown on course pages instead of the Google name and photo when set. Leave empty to use Google\'s.'
-          : 'Only this person or an Admin can change their name and photo.'}</div>
+        ${editable ? '' : '<div class="form-hint">Only they or an Admin can change these.</div>'}
       </fieldset>`;
   }
 
@@ -380,39 +378,35 @@
             <div class="sg-grid">
               <div class="form-group"><label class="form-label" for="access-email">Email</label>
                 <input id="access-email" name="email" type="email" required autocomplete="off" maxlength="320"
-                  placeholder="name@epoka.edu.al" value="${x(account?.email || '')}"${account ? ' readonly' : ''}></div>
+                  value="${x(account?.email || '')}"${account ? ' readonly' : ''}></div>
               <div class="form-group"><label class="form-label" for="access-role">Role</label>
                 <select id="access-role" name="role"${!isAdmin() || lastAdmin ? ' disabled' : ''}>${roles.map(role => `<option value="${role}"${defaultRole === role ? ' selected' : ''}>${roleLabels[role]}</option>`).join('')}
                 </select></div>
             </div>
           </fieldset>
-          ${!account ? '<div class="form-hint">Name and photo appear after their first Google sign-in.</div>' : ''}
+          ${!account ? '<div class="form-hint">Name and photo are added at their first sign-in.</div>' : ''}
         </div>
       </div>
       <div class="settings-group" id="access-website-group">
         <div class="settings-head"><span>Teaching website</span></div>
         <div class="settings-body">
-          <div class="form-hint">Upload this file to your website. It only shows your assigned courses.</div>
           <div class="access-website-actions">
-            <button type="button" class="btn-secondary btn-sm" id="access-download-loader"><i class="fa-solid fa-download" aria-hidden="true"></i> Download index.html</button>
+            <button type="button" class="btn-secondary btn-sm" id="access-download-loader" title="The assigned courses, as a page for a personal website"><i class="fa-solid fa-download" aria-hidden="true"></i> Download index.html</button>
+            ${typeof account?.holidays === 'boolean' ? `<label class="access-holidays" title="On the course page and in the editor">
+              <input type="checkbox" id="access-holidays"${account.holidays ? ' checked' : ''}${canEditProfile(account) ? '' : ' disabled'}>Holiday decorations</label>` : ''}
           </div>
           <p id="access-download-status" class="form-hint" role="status" aria-live="polite"></p>
-          <div id="access-website-upgrade" class="access-website-upgrade" hidden>
-            <p class="form-hint">Please try again later.</p>
-          </div>
         </div>
       </div>
       <div class="settings-group access-course-group">
         <div class="settings-head"><span>Assigned courses</span><span id="access-assigned-count" class="badge category-count-badge"></span></div>
         <div class="settings-body">
-          ${!isAdmin() && !locked ? '<div class="form-hint">Only your courses are shown.</div>' : ''}
           <div id="access-all-courses" class="form-hint" hidden>${account?.central_owner ?
-            'Admins can edit every course; the courses selected here are listed under My courses in the sidebar and on the main teaching page, which shows all courses while none are selected.' :
-            'Admins can edit every course; the courses selected here are listed under My courses in the sidebar.'}</div>
+            'Shown under My courses and on the main course page.' : 'Shown under My courses.'}</div>
           <fieldset id="access-course-fields">
             <div class="access-course-tools">
               <div class="access-search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-                <input type="search" id="access-course-search" aria-label="Search courses by code, name, lecturer, semester or year" placeholder="Search code, name, lecturer, semester or year" value="${x(courseQuery)}" autocomplete="off"></div>
+                <input type="search" id="access-course-search" aria-label="Search courses by code, name, lecturer, semester or year" placeholder="Search courses" value="${x(courseQuery)}" autocomplete="off"></div>
               <div class="access-course-filters" role="group" aria-label="Filter courses">
                 ${[['active', 'Active'], ['archived', 'Archived'], ['all', 'All'], ['assigned', 'Assigned']].map(([filter, label]) =>
       `<button type="button" class="btn-secondary btn-sm" data-course-filter="${filter}" aria-pressed="${filter === courseFilter}">${label}<span data-filter-count="${filter}"></span></button>`).join('')}
@@ -433,6 +427,7 @@
     editor.querySelector('#access-role').addEventListener('change', updateRoleFields);
     editor.querySelector('#access-email').addEventListener('input', updateDirtyIndicator);
     editor.querySelector('#access-profile-fields')?.addEventListener('input', updateDirtyIndicator);
+    editor.querySelector('#access-holidays')?.addEventListener('change', updateDirtyIndicator);
     editor.querySelector('#access-download-loader')?.addEventListener('click', downloadLoader);
     editor.querySelector('#access-remove')?.addEventListener('click', removeAccount);
     editor.querySelector('#access-course-search').addEventListener('input', event => { courseQuery = event.target.value; renderCourses(); });
@@ -621,6 +616,8 @@
       email: form.querySelector('#access-email').value.trim().toLowerCase(), role,
       custom_name: form.querySelector('#access-custom-name')?.value.trim() ?? null,
       custom_photo: form.querySelector('#access-custom-photo')?.value.trim() ?? null,
+      // null: the database has no such choice yet (supabase/teaching/holidays.sql).
+      holidays: form.querySelector('#access-holidays')?.checked ?? null,
       // For Admins these are their own list of courses, not an access limit.
       assignments: [...selectedCourses].sort().map(key => {
         const [sheet_name, is_archive] = JSON.parse(key); return { sheet_name, is_archive };
@@ -658,12 +655,11 @@
       '<i class="fa-solid fa-download" aria-hidden="true"></i> Download index.html';
     const error = downloadError?.email === selectedEmail ? downloadError.message : '';
     const status = document.getElementById('access-download-status');
-    status.textContent = websiteNeedsUpdate ? 'Website downloads are currently unavailable.' :
+    status.textContent = websiteNeedsUpdate ? 'Downloads are not available now.' :
       !savedWithWebsite ? 'Save this account first.' : downloadPending ? 'Preparing this website file…' :
         error || '';
     status.classList.toggle('is-error', websiteNeedsUpdate || !!error);
     status.setAttribute('role', websiteNeedsUpdate || error ? 'alert' : 'status');
-    document.getElementById('access-website-upgrade').hidden = !websiteNeedsUpdate;
   }
 
   // ── Programmes ──
@@ -710,23 +706,23 @@
         <div class="settings-body">
           <div class="sg-grid">
             <div class="form-group"><label class="form-label" for="programme-code">Code</label>
-              <input id="programme-code" type="text" maxlength="30" required autocomplete="off" placeholder="e.g. BA CE" value="${x(programme?.code || '')}"></div>
+              <input id="programme-code" type="text" maxlength="30" required autocomplete="off" value="${x(programme?.code || '')}"></div>
             <div class="form-group"><label class="form-label" for="programme-name">Full name</label>
-              <input id="programme-name" type="text" maxlength="150" autocomplete="off" placeholder="e.g. Bachelor in Civil Engineering" value="${x(programme?.name || '')}"></div>
+              <input id="programme-name" type="text" maxlength="150" autocomplete="off" value="${x(programme?.name || '')}"></div>
           </div>
           ${programme ? `<label class="programme-archived">
             <input type="checkbox" id="programme-archived"${programme.archived ? ' checked' : ''}>
-            <span><strong>Archived</strong><span class="form-hint">No longer offered: its courses keep it, but other courses can't choose it.</span></span>
+            <span><strong>Archived</strong><span class="form-hint">Cannot be added to more courses.</span></span>
           </label>` : ''}
         </div>
       </div>
       <div class="settings-group access-course-group">
         <div class="settings-head"><span>Courses</span><span id="programme-course-count" class="badge category-count-badge"></span></div>
         <div class="settings-body">
-          <div class="form-hint">Tick this programme's courses. A course shared by two degrees belongs to both; its Info tab lists them too.</div>
+          <div class="form-hint">A course can be in several programmes.</div>
           <div class="access-course-tools">
             <div class="access-search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-              <input type="search" id="programme-course-search" aria-label="Search courses by code, name, lecturer, semester, year or programme" placeholder="Search code, name, lecturer, semester or year" value="${x(programmeCourseQuery)}" autocomplete="off"></div>
+              <input type="search" id="programme-course-search" aria-label="Search courses by code, name, lecturer, semester, year or programme" placeholder="Search courses" value="${x(programmeCourseQuery)}" autocomplete="off"></div>
             <div class="access-course-filters" role="group" aria-label="Filter courses">
               ${[['active', 'Active'], ['archived', 'Archived'], ['all', 'All'], ['in', 'In programme']].map(([filter, label]) =>
         `<button type="button" class="btn-secondary btn-sm" data-programme-filter="${filter}" aria-pressed="${filter === programmeCourseFilter}">${label}<span data-programme-count="${filter}"></span></button>`).join('')}
@@ -965,6 +961,8 @@
     document.getElementById('access-account-fields').disabled = value || isLocked();
     const profile = document.getElementById('access-profile-fields');
     if (profile) profile.disabled = value || !canEditProfile(selectedAccount());
+    const holidays = document.getElementById('access-holidays');
+    if (holidays) holidays.disabled = value || !canEditProfile(selectedAccount());
     const save = document.getElementById('access-save');
     if (save) save.innerHTML = value ? '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Saving…' :
       '<i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> ' + (selectedAccount() ? 'Save' : isAdmin() ? 'Add account' : 'Add student');
@@ -988,7 +986,7 @@
     if (!form || !form.reportValidity()) return false;
     const values = formValues();
     if (!['admin', 'lecturer', 'student'].includes(values.role)) return false;
-    if (!isAdmin() && values.role !== 'student') return false;
+    if (!profileOnly && !isAdmin() && values.role !== 'student') return false; // your own profile: any role
     if (!selectedEmail && accounts.some(account => account.email.toLowerCase() === values.email)) {
       formStatus('This account already exists. Select it from the list.', true); return false;
     }
@@ -996,6 +994,8 @@
     const profileChanged = !!previous && canEditProfile(previous) && values.custom_name !== null &&
       (values.custom_name !== (previous.custom_name || '') ||
         (values.custom_photo !== null && values.custom_photo !== (previous.custom_photo || '')));
+    const holidaysChanged = !!previous && canEditProfile(previous) && values.holidays !== null &&
+      values.holidays !== previous.holidays;
     if (!isAdmin() && !previous && !values.assignments.length) {
       formStatus('Select at least one of your courses.', true); return false;
     }
@@ -1016,6 +1016,10 @@
           });
           if (error) throw error;
         }
+        if (holidaysChanged) {
+          const { error } = await sb.rpc('teaching_set_holidays', { p_email: values.email, p_on: values.holidays });
+          if (error) throw error;
+        }
         baseline = formFingerprint(); selectedEmail = values.email;
         if (values.email === S.access?.email && values.role !== (isAdmin() ? 'admin' : S.access?.role)) {
           baseline = ''; window.location.reload(); return true;
@@ -1033,7 +1037,8 @@
         const site = values.role === 'lecturer' ? previous?.site :
           previous?.site ? { ...previous.site, hostname: null, base_path: null } : null;
         accounts.push({ ...previous, ...values, site, name: previous?.name || '', central_owner: !!previous?.central_owner, photo: previous?.photo,
-          custom_name: values.custom_name ?? previous?.custom_name ?? '', custom_photo: values.custom_photo ?? previous?.custom_photo ?? '' });
+          custom_name: values.custom_name ?? previous?.custom_name ?? '', custom_photo: values.custom_photo ?? previous?.custom_photo ?? '',
+          holidays: values.holidays ?? previous?.holidays });
         accounts.sort(byName);
         // Reload Google names and the database-filtered student list.
         try { accounts = await readAccounts(); } catch { /* Keep the successful save visible. */ }

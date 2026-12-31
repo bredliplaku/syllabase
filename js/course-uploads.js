@@ -705,7 +705,7 @@
       </section></div>
       ${row.versions.length > 1 ? `<h4 class="exam-net-head">Versions</h4>
       <div class="data-table-container exam-net-table"><table class="data-table">${tools.ownHeadsHtml(['Version', 'Name', 'Size', 'Uploaded', { label: 'Now', filter: true }], row.versions.length)}<tbody>${versions}</tbody></table></div>` : ''}
-      <p class="form-hint exam-net-note">Provider and place are approximate. What a file says about itself can be changed by whoever has it.</p>
+      <p class="form-hint exam-net-note">Provider and place are approximate. File details can be altered.</p>
       <details class="exam-net-raw"><summary>Everything recorded</summary>${tools.jsonListHtml({ ...own, ...device })}</details>`);
     const body = document.getElementById('exam-info-body');
     const place = [...body.querySelectorAll('.up-info dt')].find(dt => dt.textContent === 'Provider and place').nextElementSibling;
